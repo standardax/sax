@@ -101,11 +101,17 @@ func rpcResult(body []byte) json.RawMessage {
 //
 // With discovery (d, nil for none), the docs hosts it found (found) are read as docs roots after the given
 // ones, and llms.txt there and at the URLs robots.txt named (hinted) is read through d, within its cap.
-func readDocs(ctx context.Context, c *Client, t Target, domains []string, notes *[]string, d *discovery, found, hinted []string) ([]LLMSFile, []Page) {
+//
+// The static probe's own record (read: the llms.txt files it read, where each landed) is the source of truth for which
+// exist: those come first, from what it read, so the brief never says "none" beside a probe that found one (the probe
+// asks where the home page landed, example.com/ moving to www.example.com/, and the given URLs may never lead there).
+// landed is the host the home page landed on (""), whose pages llms.txt lists are the product's too.
+func readDocs(ctx context.Context, c *Client, t Target, domains []string, notes *[]string, d *discovery, found, hinted, read []string,
+	landed string) ([]LLMSFile, []Page) {
 	llms := []LLMSFile{}
 	var queue []string
 	roots := append(append([]string{t.URL}, t.Docs...), found...)
-	var cands []string
+	cands := append([]string(nil), read...)
 	for _, root := range roots {
 		u, err := url.Parse(root)
 		if err != nil || u.Host == "" {
@@ -137,12 +143,21 @@ func readDocs(ctx context.Context, c *Client, t Target, domains []string, notes 
 		if r == nil {
 			continue
 		}
-		if r.Status != 200 || looksHTML(r.Body) {
+		// The probe's own test of an llms.txt (a 200 that isn't a page), so both read the same files.
+		if r.Status != 200 || probe.LooksHTML(r.Body, r.Header["content-type"]) {
 			continue
 		}
-		f := LLMSFile{URL: lu, Links: []Link{}}
+		// Where it landed: a file asked for at two URLs (one redirecting to the other) is read once.
+		at := lu
+		if r.FinalURL != "" {
+			at = r.FinalURL
+		}
+		if hasLLMS(llms, at) {
+			continue
+		}
+		f := LLMSFile{URL: at, Links: []Link{}}
 		for _, m := range mdLinkRE.FindAllStringSubmatch(string(r.Body), 200) {
-			abs := absolute(lu, m[2])
+			abs := absolute(at, m[2])
 			if abs == "" {
 				continue
 			}
@@ -165,7 +180,7 @@ func readDocs(ctx context.Context, c *Client, t Target, domains []string, notes 
 		if !c.local && strings.HasPrefix(u, "http://") {
 			u = "https://" + strings.TrimPrefix(u, "http://") // as an agent's fetch tool reads it
 		}
-		if seen[u] || (i >= len(given) && !ownHost(u, domains)) || strings.HasSuffix(u, ".txt") || strings.HasSuffix(u, ".json") ||
+		if seen[u] || (i >= len(given) && !ownHost(u, domains) && !sameHost(u, landed)) || strings.HasSuffix(u, ".txt") || strings.HasSuffix(u, ".json") ||
 			strings.HasSuffix(u, ".yaml") || strings.HasSuffix(u, ".yml") {
 			continue
 		}
@@ -188,6 +203,12 @@ func readDocs(ctx context.Context, c *Client, t Target, domains []string, notes 
 		*notes = append(*notes, "no llms.txt was found at the site's root or the docs roots")
 	}
 	return llms, pages
+}
+
+// sameHost reports whether u is on host (with its port, as a URL's Host), "" for none.
+func sameHost(u, host string) bool {
+	p, err := url.Parse(u)
+	return err == nil && host != "" && strings.EqualFold(p.Host, host)
 }
 
 func hasLLMS(l []LLMSFile, u string) bool {
