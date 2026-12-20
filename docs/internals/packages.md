@@ -370,7 +370,7 @@ needs its row in the table, by hand.
 
 - `apianswer`: 300 lines; imports nothing from the module.
 
-- `checkconfig`: 2.3k lines; imports checkcatalog, checks, crawl, detect, harness, harness/builtin, llm, mcptool, measure, pattern, price, proxy, ready, redact, results, secrets, srcscan, standin, textfmt.
+- `checkconfig`: 3.1k lines; imports checkcatalog, checks, crawl, detect, harness, harness/builtin, llm, mcptool, measure, pattern, price, proxy, ready, redact, results, secrets, srcscan, standin, textfmt.
 
 - `checks`: 2.7k lines; imports apianswer, sax.
 
@@ -404,7 +404,7 @@ needs its row in the table, by hand.
 
 - `internal/checkcatalog`: 380 lines; imports runfiles.
 
-- `internal/cli`: 5.9k lines; imports bundle, detect, harness, inbox, llm, lock, manifest, mcpauth, measure, netguard, optin, outrec, price, proxy, rec, redact, refusal, runfiles, runner, sandbox, saxlock, saxrev, secrets, spendplan, srcscan, store, suite, textfmt, verdict.
+- `internal/cli`: 5.9k lines; imports bundle, detect, harness, inbox, llm, lock, manifest, mcpauth, measure, netguard, optin, outrec, price, proxy, ready, rec, redact, refusal, runfiles, runner, sandbox, saxlock, saxrev, secrets, spendplan, srcscan, store, suite, textfmt, verdict.
 
 - `internal/clicontract`: 1.8k lines; imports stats, textfmt.
 
@@ -560,7 +560,7 @@ needs its row in the table, by hand.
 
 - `internal/verdict`: 1.1k lines; imports nothing from the module.
 
-- `ready`: 2.2k lines; imports apianswer, pattern, query, results, sse, verdict.
+- `ready`: 3.7k lines; imports apianswer, detect, pattern, query, redact, results, scan, sse, verdict.
 
 - `results`: 780 lines; imports proctrace, rec, runfiles, verdict.
 

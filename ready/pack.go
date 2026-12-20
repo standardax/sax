@@ -1007,7 +1007,7 @@ func bodyExcerptSource(body []byte, contentType string) string {
 	ct, _, _ := mime.ParseMediaType(contentType)
 	switch {
 	case ct == "application/x-www-form-urlencoded", strings.HasPrefix(ct, "multipart/"):
-		return "[form: " + strings.Join(bodyFieldNames(body, contentType), ", ") + "]"
+		return "[form: " + strings.Join(packFieldNames(body, contentType), ", ") + "]"
 	}
 	var obj map[string]json.RawMessage
 	if json.Unmarshal(body, &obj) == nil && obj != nil {

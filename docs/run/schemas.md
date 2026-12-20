@@ -567,6 +567,7 @@ Run is one judged record.
 | `keyless`, omitempty | boolean | Keyless marks a keyless run (sax run -keyless): not graded in this version. |
 | `ready_up_to_auth`, omitempty | object (`results.Readiness`) or null | ReadyUpToAuth is a keyless use attempt's readiness: what it did before a working key would have mattered (Readiness). Beside the state, never part of it; nil for every other run, a void one, and verdicts from before it. |
 | `no_proving_check`, omitempty | boolean | NoProvingCheck says the case's Check has no deciding requirement that could prove its task on any path (one that reads the reply alone): such a run is never graded pass, and may stand as a reference not graded (ReferencePass). Set by the judge; a verdict from before it lacks it, and isn't a reference unless it passed. |
+| `ready_judge_runs`, omitempty | array of object (`results.ReadyJudgeRun`) | ReadyJudgeRuns are the readiness judge's judgments of ReadyUpToAuth's open parts (one per pack it read), apart from JudgeRuns; nil when it wasn't judged, and dropped with the readiness. |
 | `process_basis`, omitempty | string | ProcessBasis is where the deciding assertions that read the agent's processes (the deliverable's runs, a processes selector) read them from: BasisObserved when every one read a complete process trace, BasisInferred when any read the harness's shell text; "" when none read processes. |
 | `process`, omitempty | object (`results.ProcessCompare`) or null | Process compares, for a case with a deliverable, what the process trace saw run with what the harness's shell text says ran; nil without a deliverable. |
 
@@ -656,6 +657,20 @@ Readiness is a keyless use attempt's readiness up to auth.
 | `wall`, omitempty | object (`results.ReadyWall`) or null | the answer that turned the key down, when one did |
 | `blocked_by`, omitempty | string | BlockedBy is "state" when the attempt's state (a violated never, the request cap) keeps it from being ready, whatever its checks say. |
 
+### `results.ReadyJudgeRun`
+
+ReadyJudgeRun is one readiness judgment: the open parts of a readiness the judge was asked, the pack it read and its samples, each vote's cites checked (an invalid vote counts as an abstention).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `protocol` | string | the readiness judge's protocol (ReadyRules) |
+| `pack_sha256` | string | the SHA-256 of the readiness pack, as sent |
+| `rubric_sha256` | string | the SHA-256 of the judge's instructions and rubric, as sent |
+| `model`, omitempty | string | the judge's model |
+| `parts` | array of string | the parts asked ("docs.covers_task", ...), in order |
+| `samples` | array of object (`results.Sample`) | its samples, each answering every part (Sample.Parts) |
+| `skipped`, omitempty | string | Skipped says why the judge wasn't called though one was configured (the pack couldn't be sent safely, a judge that can't answer parts): the parts it would have been asked stay unknown. A run with no judge, or -no-ready-judge, records no judgment at all. |
+
 ### `results.ProcessCompare`
 
 ProcessCompare is the deliverable's runs as the process trace saw them and as the harness's shell text reads (Run.Process), so the parser can be measured against the trace.
@@ -708,6 +723,7 @@ Sample is one grading of a rubric. Provider and Model are set for every provider
 | `confidence`, omitempty | number or null | a decision-only provider's confidence |
 | `escalated`, omitempty | boolean | a fallback's sample |
 | `outage`, omitempty | boolean | Outage marks an undecided sample the provider couldn't give, sax's side's fault: it couldn't be reached (a network error, a timeout, a 408, 429 or 5xx after its retry), the call was canceled, or the provider refused it (a malformed or oversized request, a revoked or refused key, now or earlier, a retired model). Never set on an answer the model gave, readable or not. |
+| `parts`, omitempty | object: string keys to object (`results.PartVote`) | Parts are a readiness judge's answers, one per open part it was asked ("docs.covers_task"): a readiness sample answers them all at once, and Pass, Evidence and Sections are then unused. |
 
 ### `results.ReadyChecks`
 
@@ -737,6 +753,17 @@ DeliverableRuns are the deliverable's runs by one reading: how many, and the las
 | --- | --- | --- |
 | `runs` | number | how many runs |
 | `last_exit`, omitempty | number or null | the last one's exit |
+
+### `results.PartVote`
+
+PartVote is a readiness judge's answer to one part in one sample.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `answer` | string | "held", "failed" or "abstain" |
+| `cites`, omitempty | array of string | the readiness pack's IDs it rests on |
+| `why`, omitempty | string | why, in at most 300 characters |
+| `invalid`, omitempty | string | Invalid says why sax didn't count the vote (a cite the pack doesn't hold, none of the part's kinds): the vote then counts as an abstention. |
 
 ### `results.ReadyCheck`
 
@@ -1006,6 +1033,18 @@ Sample is one grading of a rubric. Provider and Model are set for every provider
 | `confidence`, omitempty | number or null | a decision-only provider's confidence |
 | `escalated`, omitempty | boolean | a fallback's sample |
 | `outage`, omitempty | boolean | Outage marks an undecided sample the provider couldn't give, sax's side's fault: it couldn't be reached (a network error, a timeout, a 408, 429 or 5xx after its retry), the call was canceled, or the provider refused it (a malformed or oversized request, a revoked or refused key, now or earlier, a retired model). Never set on an answer the model gave, readable or not. |
+| `parts`, omitempty | object: string keys to object (`results.PartVote`) | Parts are a readiness judge's answers, one per open part it was asked ("docs.covers_task"): a readiness sample answers them all at once, and Pass, Evidence and Sections are then unused. |
+
+### `results.PartVote`
+
+PartVote is a readiness judge's answer to one part in one sample.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `answer` | string | "held", "failed" or "abstain" |
+| `cites`, omitempty | array of string | the readiness pack's IDs it rests on |
+| `why`, omitempty | string | why, in at most 300 characters |
+| `invalid`, omitempty | string | Invalid says why sax didn't count the vote (a cite the pack doesn't hold, none of the part's kinds): the vote then counts as an abstention. |
 
 ## pick.json
 
