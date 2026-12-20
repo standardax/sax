@@ -47,6 +47,9 @@ type Config struct {
 	// (provider.go).
 	ProviderHosts []string     `json:"provider_hosts,omitempty"`
 	Credentials   []Credential `json:"credentials"`
+	// Harness is where the harness's key (the HarnessCredential credential) may go: its CLI's
+	// calls alone (harnesscall.go). Required with that credential.
+	Harness *HarnessKey `json:"harness,omitempty"`
 	// Keyless are credentials the agent holds as placeholders the proxy never swaps, with a cap
 	// on their requests (keyless.go).
 	Keyless []Keyless `json:"keyless,omitempty"`
@@ -243,6 +246,9 @@ func (c *Config) Validate() error {
 		}
 	}
 	if err := validateKeyless(c); err != nil {
+		return err
+	}
+	if err := c.validateHarness(); err != nil {
 		return err
 	}
 	for _, ph := range c.ProviderHosts {

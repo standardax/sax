@@ -18,6 +18,7 @@ import (
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/query"
+	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/saxhook"
 )
 
@@ -331,7 +332,7 @@ func (sr *stepRunner) request(n *node, st *step) {
 	raw, _ := l.str(n.get("url"))
 	u, err := url.Parse(tmplRE.ReplaceAllString(raw, "x"))
 	if err != nil || u.Host == "" {
-		l.bad(n.at("url"), "url: want an absolute https URL, not %q", raw)
+		l.bad(n.at("url"), "url: want an absolute https URL, not %q", redact.ShownURL(raw))
 		return
 	}
 	scheme, rest, _ := strings.Cut(raw, "://")

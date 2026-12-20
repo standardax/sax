@@ -164,12 +164,17 @@ func Tail(b []byte, n int) string {
 // proxy swaps the real key only on the provider's API (its scope).
 func ModelProviders() map[string]harness.Provider {
 	return map[string]harness.Provider{
-		"anthropic":  {KeyVar: "ANTHROPIC_API_KEY", Scope: []harness.Scope{{Host: "api.anthropic.com", Path: "/*"}}},
-		"openai":     {KeyVar: "OPENAI_API_KEY", Scope: []harness.Scope{{Host: "api.openai.com", Path: "/*"}}},
-		"openrouter": {KeyVar: "OPENROUTER_API_KEY", Scope: []harness.Scope{{Host: "openrouter.ai", Path: "/api/*"}}},
-		"fireworks":  {KeyVar: "FIREWORKS_API_KEY", Scope: []harness.Scope{{Host: "api.fireworks.ai", Path: "/inference/*"}}},
-		"baseten":    {KeyVar: "BASETEN_API_KEY", Scope: []harness.Scope{{Host: "inference.baseten.co", Path: "/*"}}},
-		"together":   {KeyVar: "TOGETHER_API_KEY", Scope: []harness.Scope{{Host: "api.together.xyz", Path: "/*"}}},
+		"anthropic": {KeyVar: "ANTHROPIC_API_KEY", Scope: []harness.Scope{{Host: "api.anthropic.com", Path: "/*"}}, Calls: harness.AnthropicCalls()},
+		"openai":    {KeyVar: "OPENAI_API_KEY", Scope: []harness.Scope{{Host: "api.openai.com", Path: "/*"}}, Calls: harness.OpenAICalls()},
+		"openrouter": {KeyVar: "OPENROUTER_API_KEY", Scope: []harness.Scope{{Host: "openrouter.ai", Path: "/api/*"}},
+			Calls: harness.ChatCalls("openrouter.ai", "/api/v1")},
+		// Fireworks serves the Messages API too, which OpenCode uses for some of its models.
+		"fireworks": {KeyVar: "FIREWORKS_API_KEY", Scope: []harness.Scope{{Host: "api.fireworks.ai", Path: "/inference/*"}},
+			Calls: append(harness.ChatCalls("api.fireworks.ai", "/inference/v1"), harness.AnthropicCallsAt("api.fireworks.ai", "/inference/v1")...)},
+		"baseten": {KeyVar: "BASETEN_API_KEY", Scope: []harness.Scope{{Host: "inference.baseten.co", Path: "/*"}},
+			Calls: harness.ChatCalls("inference.baseten.co", "/v1")},
+		"together": {KeyVar: "TOGETHER_API_KEY", Scope: []harness.Scope{{Host: "api.together.xyz", Path: "/*"}},
+			Calls: harness.ChatCalls("api.together.xyz", "/v1")},
 		// A compatible API at the run's base URL: its key's variable is a neutral one the harness's
 		// configuration names, and its scope the URL's host and path (harness.ProviderScope).
 		"openai-compatible":    {KeyVar: "MODEL_API_KEY", Compatible: "openai"},
