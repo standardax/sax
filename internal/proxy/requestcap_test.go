@@ -138,7 +138,7 @@ func TestRequestCapCountsEgressPolicyRequests(t *testing.T) {
 	if n := e.upstreamCount(); n != 2 {
 		t.Errorf("the vendor saw %d requests, want 2", n)
 	}
-	// Mixed: the header can't reset or skip the count either.
+	// The count the header's requests made holds for a plain request after them.
 	resp, _ := e.get("https://api.vendor.test/v1/x", "X-Secret", realSign)
 	if resp.StatusCode != http.StatusForbidden {
 		t.Errorf("a plain request after the cap: %d, want 403", resp.StatusCode)
