@@ -127,8 +127,8 @@ Matches hosted's `PUT /v1/tests/{test_id}/findings` (`Findings`) schema (`additi
 2. **What agents did**, one line per stage (each agent's count before the total when they differ), quoting hosted's stage lines or `report.json`'s `summary.brief`, each with denominator and stage ([names.md](names.md)'s `report-words`). Untested stages read `"not tested"` with the reason.
 3. **The other findings**, ranked, each with fault, counts, evidence and suggestion. (Then **Unsure**, if any.)
 4. **What wasn't tested**: `limits`, not-tested/not-settled checks, and test failures (`infrastructure`, `guard`, `setup`). If `use` ran keyless (not when `tasks: []` / `not_run`), note which tasks stopped for a working key.
-5. **What more would show**: signing in (more tasks, a test key past the first call, history) and how to verify the top fix (`fix` for a use finding; `re-check` once live for find or pick).
+5. **What more would show**: a new test with a test key past the first call (`sax key upload`, no account needed), more tasks, and history once signed in and how to verify the top fix (`fix` for a use finding; `re-check` once live for find or pick).
 6. **Sources**: what you read and what you were offered but didn't use.
 7. **What would sharpen this**, only when ranking rested on centrality to the goal: one or two figures or sources (e.g. weekly sign-ups on the goal's flow) that would rank it better.
 
-In chat, show a short version: the top fix, one line per stage, and where the full report is (hosted's link when there is one, else `sax/report.md`), in under 25 lines.
+In chat, show a short version: the top fix, one line per stage, and where the full report is (hosted's link when there is one, else `sax/report.md`), in under 25 lines, then ask step 7's question in the same turn.

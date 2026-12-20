@@ -23,7 +23,7 @@ Test my product with Standard AX: https://raw.githubusercontent.com/standardax/s
 
 ![Four-step hosted test flow from prompt to verified report and top fix](docs/images/self-serve-flow.svg)
 
-To test authenticated `use` calls, upload a test key from your own terminal with `sax key upload` so your coding agent never sees it. If hosted is closed, rate-limited, or not open yet, the [sax skill](skills/sax/SKILL.md) falls back to the local `find` test ([how the hosted test works](docs/hosted.md)).
+To test authenticated `use` calls, upload a test key from your own terminal with `sax key upload` so your coding agent never sees it. If hosted is closed, rate-limited or unreachable, the [sax skill](skills/sax/SKILL.md) falls back to the local `find` test ([how the hosted test works](docs/hosted.md)).
 
 ### Choose your path
 
