@@ -162,7 +162,7 @@ func (c *capture) keep(q probe.Request, r *probe.Response) {
 			u = r.FinalURL
 		}
 		// An llms.txt is kept as the probe reads it (a 200 that isn't a page), whatever its Content-Type says.
-		llms := r.Status == 200 && strings.HasSuffix(u, "/llms.txt") && !probe.LooksHTML(r.Body, r.Header["content-type"])
+		llms := r.Status == 200 && (llmsPath(r.URL) || llmsPath(u)) && !probe.LooksHTML(r.Body, r.Header["content-type"])
 		if !llms && !readable(r.Header["content-type"]) {
 			return
 		}
@@ -293,6 +293,12 @@ func Run(ctx context.Context, c *Client, t Target) (*Brief, *probe.Report) {
 	derive(b)
 	b.Found.Requests = len(c.Exchanges())
 	return b, rep
+}
+
+// llmsPath reports a URL whose path is an llms.txt (asked for, or where it landed).
+func llmsPath(u string) bool {
+	p, err := url.Parse(u)
+	return err == nil && strings.HasSuffix(p.Path, "/llms.txt")
 }
 
 // landedHost is the host the home page landed on when it moved to another (example.com/ to www.example.com/): the

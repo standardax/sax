@@ -29,7 +29,9 @@ func redirectSite(t *testing.T) *httptest.Server {
 			fmt.Fprint(w, "<!doctype html><html><head><title>Flagly</title></head><body><h1>Flagly</h1><p>Feature flags.</p></body></html>")
 		case landed && r.URL.Path == "/llms.txt":
 			w.Header().Set("Content-Type", "text/plain")
-			fmt.Fprint(w, "# Flagly\n\n- [Quickstart](/docs/quickstart)\n- [Identities](/docs/identities)\n")
+			fmt.Fprint(w, "# Flagly\n\n- [Quickstart](/docs/quickstart)\n- [Identities](/docs/identities)\n- [Elsewhere](https://elsewhere.test/x)\n")
+		case landed && strings.HasPrefix(r.URL.Path, "/docs/"):
+			fmt.Fprint(w, "<!doctype html><html><head><title>"+r.URL.Path+"</title></head><body><h2>Docs</h2><p>"+strings.Repeat("Evaluate a flag for an identity. ", 12)+"</p></body></html>")
 		default:
 			http.NotFound(w, r)
 		}
@@ -53,8 +55,17 @@ func TestBriefReadsTheLLMSTxtTheProbeFound(t *testing.T) {
 	if !b.Found.LLMS || len(b.LLMS) == 0 {
 		t.Fatalf("the brief found no llms.txt beside a probe that did (%v): %+v %v", rep.LLMSTxt.URLs, b.Found, b.Notes)
 	}
-	if !strings.HasPrefix(b.LLMS[0].URL, "http://localhost:") || len(b.LLMS[0].Links) != 2 {
+	if !strings.HasPrefix(b.LLMS[0].URL, "http://localhost:") || len(b.LLMS[0].Links) != 3 {
 		t.Errorf("llms.txt read: %+v", b.LLMS[0])
+	}
+	// Its pages on the host the home page landed on are the product's and read; another host's never.
+	var read []string
+	for _, p := range b.Pages {
+		read = append(read, p.URL)
+	}
+	all := strings.Join(read, " ")
+	if !strings.Contains(all, "/docs/quickstart") || !strings.Contains(all, "/docs/identities") || strings.Contains(all, "elsewhere.test") {
+		t.Errorf("pages read: %v", read)
 	}
 	md := b.Markdown()
 	if !strings.Contains(md, "- llms.txt: found;") || strings.Contains(md, "no llms.txt was found") {

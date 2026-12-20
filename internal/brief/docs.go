@@ -103,7 +103,7 @@ func rpcResult(body []byte) json.RawMessage {
 // ones, and llms.txt there and at the URLs robots.txt named (hinted) is read through d, within its cap.
 //
 // The static probe's own record (read: the llms.txt files it read, where each landed) is the source of truth for which
-// exist: those come first, from what it read, so the brief never says "none" beside a probe that found one (the probe
+// exist: those are read too, from what it read, so the brief never says "none" beside a probe that found one (the probe
 // asks where the home page landed, example.com/ moving to www.example.com/, and the given URLs may never lead there).
 // landed is the host the home page landed on (""), whose pages llms.txt lists are the product's too.
 func readDocs(ctx context.Context, c *Client, t Target, domains []string, notes *[]string, d *discovery, found, hinted, read []string,
@@ -111,7 +111,7 @@ func readDocs(ctx context.Context, c *Client, t Target, domains []string, notes 
 	llms := []LLMSFile{}
 	var queue []string
 	roots := append(append([]string{t.URL}, t.Docs...), found...)
-	cands := append([]string(nil), read...)
+	var cands []string
 	for _, root := range roots {
 		u, err := url.Parse(root)
 		if err != nil || u.Host == "" {
@@ -131,7 +131,9 @@ func readDocs(ctx context.Context, c *Client, t Target, domains []string, notes 
 	for _, h := range hinted {
 		discovered[h] = true
 	}
-	cands = uniqStrings(append(cands, hinted...))
+	// The probe's files after the roots' (their order as before): a root the probe never asked is skipped (not captured),
+	// and a file read at two URLs is read once (where it landed).
+	cands = uniqStrings(append(append(cands, hinted...), read...))
 	for _, lu := range cands {
 		if hasLLMS(llms, lu) {
 			continue
