@@ -35,7 +35,11 @@ func fencedBlocks(file, text string) []shellBlock {
 				if strings.HasPrefix(s, c+c+c) {
 					n := len(s) - len(strings.TrimLeft(s, c))
 					fence = s[:n]
-					cur = &shellBlock{file: file, line: i + 1, lang: strings.TrimSpace(s[n:])}
+					lang := ""
+					if f := strings.Fields(s[n:]); len(f) > 0 {
+						lang = f[0] // the info string's first word ("bash title=x" is bash)
+					}
+					cur = &shellBlock{file: file, line: i + 1, lang: lang}
 					body = nil
 					break
 				}
@@ -56,7 +60,8 @@ func fencedBlocks(file, text string) []shellBlock {
 // shellParses runs each shell's -n (parse only, nothing runs) over body with its placeholders replaced by a word,
 // and returns each shell's complaint.
 func shellParses(body string, shells []string) map[string]string {
-	src := shellPlaceholderRE.ReplaceAllString(body, "${1}PLACEHOLDER")
+	// Twice: the prefix character a match consumes can be the ">" of a touching placeholder (<case><flags>).
+	src := shellPlaceholderRE.ReplaceAllString(shellPlaceholderRE.ReplaceAllString(body, "${1}PLACEHOLDER"), "${1}PLACEHOLDER")
 	bad := map[string]string{}
 	for _, sh := range shells {
 		cmd := exec.Command(sh, "-n")
@@ -129,6 +134,7 @@ func TestShellSnippetsParseCatches(t *testing.T) {
 		{`[ -z "$(git status --porcelain)" ] || { echo "dirty" >&2; exit 1; }` + "\n", true},
 		{"BRANCH=<the branch in this skill's URL, or main>; echo \"$BRANCH\"\n", true},
 		{"./.bin/sax fix <case> <change flags> --max-usd <cap>\n", true},
+		{"./.bin/sax fix <case><flags> --max-usd <cap>\n", true},
 		{"cat <in; fi ;; >out\n", false},
 		{"cat <<EOF >out\nhello\nEOF\n", true},
 	} {
@@ -144,7 +150,7 @@ func TestShellSnippetsParseCatches(t *testing.T) {
 
 // TestFencedBlocks: a longer fence holds shorter ones, and a fence closes only on its own character.
 func TestFencedBlocks(t *testing.T) {
-	got := fencedBlocks("x.md", "a\n````markdown\n```bash\nnot a block\n```\n````\n~~~sh\necho hi\n~~~\n")
+	got := fencedBlocks("x.md", "a\n````markdown\n```bash\nnot a block\n```\n````\n~~~sh title=x\necho hi\n~~~\n")
 	if len(got) != 2 || got[0].lang != "markdown" || got[1].lang != "sh" || got[1].body != "echo hi\n" || got[1].line != 7 {
 		t.Fatalf("got %+v", got)
 	}
