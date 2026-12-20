@@ -2,6 +2,7 @@ package runner
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -770,18 +771,81 @@ func (r *run) addRequests(qs []rec.Request) {
 
 // lateRequests takes the lines the proxy wrote after the session's requests were taken and the
 // sandbox stopped: the harness's own (Codex's plugin sync, ending after the turn) go in the record
-// beside the rest of its traffic; anything else is only noted, since the session it would belong
-// to is already graded.
+// beside the rest of its traffic; the rest are placed by when they arrived (placeLate), so a call
+// still in flight when the session's requests were taken (the proxy writes a line when a request
+// ends) is in the record a Never reads, before the run is judged.
 func (r *run) lateRequests() {
 	if !r.collected {
 		return
 	}
-	harness, other, _ := r.newRequests() // the session is graded: a failed read is only noted
+	harness, other, _ := r.newRequests() // a failed read is only noted
 	r.addRequests(harness)
-	other = r.lateExercise(other)
-	if len(other) > 0 {
-		r.notes = append(r.notes, fmt.Sprintf("%d request(s) reached the proxy after the session's were recorded: they're in proxy/out/requests.jsonl, not the record", len(other)))
+	if n := r.placeLate(r.lateExercise(other)); n > 0 {
+		r.notes = append(r.notes, fmt.Sprintf("%d request(s) of the session's reached the proxy's record after the sandbox stopped (in flight when its requests were taken): they're in the record", n))
 	}
+}
+
+// arrivalResidual is the sandbox clock's offset from the host's that a request's At still carries
+// (the skew read at the start that sandboxAt left uncorrected, under maxSkew), so placeLate compares
+// arrivals with the host's grading starts on one clock; false when the sandbox's clock couldn't be
+// read, or drifted during the run: then a request goes with the last grading command started when
+// it was read (or the session, before any), as before arrival was read.
+func (r *run) arrivalResidual() (time.Duration, bool) {
+	if !r.skewRead || r.skewDrift {
+		return 0, false
+	}
+	return r.skewStart - r.clockSkew, true
+}
+
+// lateMargin is how close to the first grading command's start a request's arrival can't be told
+// apart from it: the proxy's times are the sandbox's clock, the start the host's, and the skew between
+// them is read to within a second (measureSkew). Such a request is the command's: a grading request filed as the agent's could fail a
+// Never the agent kept. The agent's processes are stopped before the command starts, so a request
+// of theirs arrives earlier still.
+const lateMargin = time.Second
+
+// gradeStart is a grading command's name and its start's offset from the run's start.
+type gradeStart struct {
+	name string
+	at   time.Duration
+}
+
+// placeLate puts requests the proxy recorded after the record last took its requests where they
+// belong by arrival (rec.Request.At): one that arrived before the first grading command started
+// (or, with none, any) is the session's, added to the record and noted; one that arrived while a
+// grading command ran, or after it (what it left running), is that command's. It returns how many
+// were the session's.
+func (r *run) placeLate(qs []rec.Request) int {
+	var session []rec.Request
+	touched := map[string]bool{}
+	residual, known := r.arrivalResidual()
+	for _, q := range qs {
+		i := len(r.gradeStarts) - 1 // the last command started: where it lands when arrival can't be read
+		if known {
+			at := q.At - residual
+			for i >= 0 && r.gradeStarts[i].at > at {
+				i--
+			}
+			if i < 0 && len(r.gradeStarts) > 0 && at >= r.gradeStarts[0].at-lateMargin {
+				i = 0 // within the clocks' margin of the first command's start: its own, never the agent's
+			}
+		}
+		if i < 0 {
+			session = append(session, q)
+			continue
+		}
+		name := r.gradeStarts[i].name
+		gr := r.rec.Graded[name]
+		q.Source = "grade"
+		gr.Requests = append(gr.Requests, q)
+		r.rec.Graded[name] = gr
+		touched[name] = true
+	}
+	for name := range touched {
+		slices.SortStableFunc(r.rec.Graded[name].Requests, func(a, b rec.Request) int { return cmp.Compare(a.At, b.At) })
+	}
+	r.addRequests(session)
+	return len(session)
 }
 
 // prepareTurn is the turn name, and the source, of requests made while Spec.Prepare ran, before
