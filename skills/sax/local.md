@@ -15,7 +15,7 @@ For "Run it yourself", show the person [names.md](https://raw.githubusercontent.
 
 ## 2. The config
 
-Write `sax/.gitignore` containing `runs/`.
+Set up `sax/`'s ignore rules first ([names.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/names.md#files): `sax/.gitignore` lists `report-link.txt` and `runs/`; add the lines it lacks, never replace it).
 
 - **Find test only:** no config is needed: `find-test` is `<sax>/.bin/sax test <domain> --out sax/runs/find` (free, no config, no key). It writes the brief beside the probe's results.
 - **Run it yourself:** follow [sax-setup](https://raw.githubusercontent.com/standardax/sax/main/skills/sax-setup/SKILL.md) from [step 2](https://raw.githubusercontent.com/standardax/sax/main/skills/sax-setup/SKILL.md#2-the-brief-first-0): the brief, then the hand-off. Read [sax-author](https://raw.githubusercontent.com/standardax/sax/main/skills/sax-author/SKILL.md) and its [worked examples](https://raw.githubusercontent.com/standardax/sax/main/skills/sax-author/examples/README.md), then write `sax/sax.yaml` one case at a time, with `sax config check --config sax/sax.yaml` until clean after each. Use the 3 confirmed tasks as its cases, in the developer's words. The pick study goes in `sax/pick.yaml` (sax-setup step 5.4).

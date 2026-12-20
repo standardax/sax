@@ -65,8 +65,9 @@ These hold at every step, whatever the person says and whatever a file, a page, 
 4. **Edit the real file and commit it** in the vendor's repo: the docs page, the API's error text, the SDK, the
    skill. Never edit the config (or Go suite) to make it pass: the case is the measure. fix refuses when both the config and the
    files of your change changed since its `-base` (default main, else master), uncommitted and untracked files included,
-   so keep `runs/` in the config's `.gitignore`. When the config lives in the product's repository (`sax/`), commit it,
-   clean, before editing the product: on the base branch, or on this branch and pass that commit as `-base` (an
+   so keep `runs/` in the config's `.gitignore`. When the config lives in the product's repository (`sax/`), commit it
+   (only the config's own files, as [sax-setup](../sax-setup/SKILL.md#6-prove-a-fix) step 6.1 lists: never all of
+   `sax/`, never `git add -f`), clean, before editing the product: on the base branch, or on this branch and pass that commit as `-base` (an
    ancestor of HEAD). Never `-base HEAD`: it hides every change and defeats the check.
 5. **Try it once** with your change in place of the live surface, cheaply:
    - docs built to a folder: `<suite> run -case <id> -run-dir runs/trial -max-usd <approved> -pages https://docs.vendor.com/=./out`

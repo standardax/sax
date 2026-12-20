@@ -42,9 +42,9 @@ Reports group findings under **Find**, **Pick**, and **Use** (sign up, connect, 
 
 Keep `sax/` inside your product repository, separate from your `github.com/standardax/sax` checkout:
 
-- **With the `sax` skill:** `sax/AGENTS.md` (latest test ID and private report link), `sax/findings.json`, and
-  `sax/report.md`. In public repos, the skill adds `sax/` to `.git/info/exclude` so private links and business context
-  stay untracked; once you adopt local `sax fix` or CI, commit `sax/sax.yaml` (and `sax/reference/`, `sax/repo/`,
+- **With the `sax` skill:** `sax/AGENTS.md` (latest test ID), `sax/report-link.txt` (the private report link, always
+  ignored by `sax/.gitignore`), `sax/findings.json`, and `sax/report.md`. In public repos, the skill also adds `sax/`
+  to `.git/info/exclude` so business context stays untracked; once you adopt local `sax fix` or CI, commit `sax/sax.yaml` (and `sax/reference/`, `sax/repo/`,
   `sax/samples/`, `sax/pick.yaml`, `sax/sax.lock`, and `sax/.gitignore` ignoring `runs/`) clean while keeping
   `sax/runs/` and local notes out of git.
 - **With a Go suite:** `sax/` is its own Go module (`sax/go.mod`, `sax/cmd/<product>`, `sax/sax.lock`,
