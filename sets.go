@@ -61,6 +61,9 @@ type phrase struct {
 	// reads and proves are what the filter reads of an event and what keeping it proves
 	// (reads.go): its matchers' operands', and the event's part it reads itself (own).
 	reads, proves string
+	// liveProves is proves read live (classedM): with what its matchers' operands prove on this
+	// record (an aggregate over nothing, a value of sax's own request, proves nothing).
+	liveProves string
 	// guards are the guards the filter keeps blocks of (BlockedBy; "*" for Blocked, any guard).
 	guards []string
 	// gate marks a requests filter setSpec.answered reads: gateOK (OK) or gateTo (To); "" for none.
@@ -130,6 +133,7 @@ func (sp *setSpec) guardsNamed() []string {
 // file's content), with its matchers ms: it proves c unless a matcher can match an absent value.
 func (ph phrase) own(c string, ms ...Matcher) phrase {
 	ph.reads, ph.proves = filterClass(c, ms...)
+	_, ph.liveProves = filterClassAt(c, true, ms...)
 	ph.ownResp = c == runfiles.ReadsResponse && (len(ms) == 0 || !allClass(ms).neg)
 	ph.readsResp = c == runfiles.ReadsResponse
 	return ph
@@ -174,6 +178,7 @@ func noneGiven(n int, call, what string) string {
 func words(slot int, text string, ms ...Matcher) phrase {
 	ph := phrase{text: text, slot: slot, custom: anyCustom(ms), invalid: anyInvalid(ms)}
 	ph.reads, ph.proves = filterClass("", ms...)
+	_, ph.liveProves = filterClassAt("", true, ms...)
 	for _, m := range ms {
 		ph.token = ph.token || tiesToken(m)
 		ph.needs = appendNew(ph.needs, needsOfM(m)...)
@@ -290,6 +295,7 @@ func (sp *setSpec) orWith(o *setSpec) *setSpec {
 		out.needsTrace = cmp.Or(sp.needsTrace, o.needsTrace)
 		out.killed = append(slices.Clip(sp.killed), o.killed...)
 		out.needs = appendNew(slices.Clone(sp.needs), o.needs...)
+		out.verify = sp.verify || o.verify // sax's own reads on either side prove nothing alone
 	case sp != nil || o != nil:
 		// One side is empty (a zero set): the other's evidence is the Or's.
 		one := cmp.Or(sp, o)
@@ -297,6 +303,7 @@ func (sp *setSpec) orWith(o *setSpec) *setSpec {
 		out.killed, out.needs, out.exercise = slices.Clone(one.killed), slices.Clone(one.needs), one.exercise
 		out.exerciseOnly = one.exerciseOnly
 		out.answers = one.answers
+		out.verify = one.verify
 	}
 	return out
 }
@@ -537,6 +544,64 @@ func answeredOutcome[E any](r *Record, items Set[E], proves string, o outcome, i
 		}
 	}
 	return o
+}
+
+// classesOf sets a's classes from sp, a count's set: static, and live (classedM).
+func (a *Assertion) classesOf(sp *setSpec) {
+	a.reads, a.proves = sp.classes()
+	_, a.liveProves = sp.classesAt(true)
+	a.lives = true
+}
+
+// ownEvidence is o, a count of items at idx that holds, proving nothing when what it proves is a
+// response (a one-off case's proof, or an answered read's fallback) and none of the events it kept
+// is evidence of the agent's work: a request of sax's own (World.Prepare's, a grading command's, a
+// verify read's), the person's or the harness's fetch tool's, or one the vendor didn't answer (a
+// guard's block, sax's refusal, a recording's or an edge's answer). Events of other kinds count.
+func ownEvidence[E any](items Set[E], proves string, o outcome, idx []int, need int) outcome {
+	if !o.ok || proves != runfiles.ReadsResponse && proves != runfiles.ReadsAnswer {
+		return o
+	}
+	own := 0
+	for _, i := range idx {
+		if items.meta[i].ref.Kind != "request" {
+			return o
+		}
+		if q, ok := any(items.items[i]).(Request); ok && agentResponse(q) {
+			own++
+		}
+	}
+	if own >= max(need, 1) {
+		return o
+	}
+	// Too few of the agent's own (sax's requests padding the count): it proves nothing.
+	o.dyn, o.held, o.noProof, o.witnesses = true, "", true, nil
+	return o
+}
+
+// countNeed is how many of a holding count's events (matched of them) its holding rests on:
+// enoughWitnesses' rule.
+func countNeed(kind string, n, matched int) int {
+	switch kind {
+	case "exactly":
+		return matched
+	case "atleast":
+		return n
+	case "morethan", "rate":
+		return n + 1
+	}
+	return 1
+}
+
+// agentResponse reports whether q is the agent's own request the vendor answered (vendorAnswered):
+// never World.Prepare's, a grading command's, a verify read's, the person's or the harness's fetch
+// tool's. A value read from any other proves nothing.
+func agentResponse(q Request) bool {
+	switch q.Source {
+	case FromPrepare, FromGrade, FromHarness, FromVerify, personSource:
+		return false
+	}
+	return vendorAnswered(q)
 }
 
 // enoughWitnesses is o, a count of kind (n its count, of matched events) that held, proving an
@@ -1188,7 +1253,7 @@ func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
 	}
 	items := s
 	a := Assertion{desc: desc, custom: s.spec.custom(), invalid: s.spec.invalid()}
-	a.reads, a.proves = s.spec.classes()
+	a.classesOf(s.spec)
 	undecided := ""
 	if s.spec != nil {
 		a.basis = s.spec.basis
@@ -1199,7 +1264,7 @@ func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
 	}
 	a.guards, a.needs = s.spec.guardsNamed(), s.spec.needsOf()
 	if n <= 0 && (kind == "exactly" || kind == "atleast") {
-		a.proves = "" // none of them, or any number: it holds with nothing there
+		a.proves, a.liveProves = "", "" // none of them, or any number: it holds with nothing there
 	}
 	if a.proves == runfiles.ReadsAnswer {
 		a.untied.answer, a.untied.tied = s.spec.exercise && !s.spec.correlated() && !s.spec.sendsToken(), tiedCount(s.spec, kind, n)
@@ -1221,7 +1286,7 @@ func (s Set[E]) terminal(kind string, n int, per time.Duration) Assertion {
 			return outcome{undecided: true, why: undecided}
 		}
 		held := func(o outcome, idx []int) outcome {
-			return exerciseCountHolds(r, items.spec, enoughWitnesses(answeredOutcome(r, items, proves, o, idx), kind, n, len(idx)), kind, n, len(idx))
+			return ownEvidence(items, proves, exerciseCountHolds(r, items.spec, enoughWitnesses(answeredOutcome(r, items, proves, o, idx), kind, n, len(idx)), kind, n, len(idx)), idx, countNeed(kind, n, len(idx)))
 		}
 		c := len(items.items)
 		all := make([]int, c)
@@ -1323,7 +1388,20 @@ func (s Set[E]) val(rd reader[E]) Val {
 	if !ok {
 		return absentVal(desc, o)
 	}
-	return newVal(v, desc, o)
+	out := newVal(v, desc, o)
+	out.noProof = !ownEvent(e, m)
+	return out
+}
+
+// ownEvent reports whether e, an event a set kept, is evidence of the agent's work: any event but
+// a request that isn't the agent's own answered one (agentResponse). A value read from one proves
+// nothing (Val.noProof).
+func ownEvent[E any](e E, m evMeta) bool {
+	if m.ref.Kind != "request" {
+		return true
+	}
+	q, ok := any(e).(Request)
+	return !ok || agentResponse(q)
 }
 
 func (s Set[E]) vals(rd reader[E]) Vals {
@@ -1340,13 +1418,18 @@ func (s Set[E]) vals(rd reader[E]) Vals {
 		}
 		// A multi-valued path (items.*.id) reads a list from each event: its values are the
 		// set's values, as the path's own matching takes them, not one list per event.
+		own := ownEvent(e, m)
 		if arr, isArr := v.([]any); multi && isArr {
 			for _, x := range arr {
-				out.vs = append(out.vs, newVal(x, desc, o))
+				nv := newVal(x, desc, o)
+				nv.noProof = !own
+				out.vs = append(out.vs, nv)
 			}
 			continue
 		}
-		out.vs = append(out.vs, newVal(v, desc, o))
+		nv := newVal(v, desc, o)
+		nv.noProof = !own
+		out.vs = append(out.vs, nv)
 	}
 	return out
 }
