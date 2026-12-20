@@ -223,6 +223,10 @@ type setSpec struct {
 	// base, when set, is what the set reads by being there in place of its kind's (reads.go): a
 	// grading command's requests are the vendor's state.
 	base string
+	// verify says the set is sax's own verify reads of the vendor's state: what their responses
+	// hold proves nothing alone (it may have been so before the work), not even in a one-off case;
+	// only a Transition across them does.
+	verify bool
 	// basis, for processes and the deliverable's runs, is where they were read from:
 	// verdict.BasisObserved (a complete process trace) or verdict.BasisInferred (the harness's
 	// shell text); "" for other sets.

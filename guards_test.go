@@ -216,7 +216,7 @@ func TestBodyGuardBlocksInARun(t *testing.T) {
 	}
 	var reqs []rec.Request
 	for _, q := range rc.Requests {
-		if !q.Harness {
+		if !q.Harness && q.Method != "CONNECT" { // the tunnel's row, written when it closes after the session
 			reqs = append(reqs, q)
 		}
 	}

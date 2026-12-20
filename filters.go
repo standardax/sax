@@ -521,7 +521,7 @@ func (x Requests) GraphQLErrors() Requests {
 
 // WithVar keeps the GraphQL requests whose variable at path matches m.
 func (x Requests) WithVar(path string, m Matcher) Requests {
-	return Requests{x.with(reqFilt(words(slotQual, "with GraphQL variable"+pathText(path)+" "+describeM(m), m),
+	return Requests{x.with(reqFilt(words(slotQual, "with GraphQL variable"+pathText(path)+" "+describeM(m), m).sending(m),
 		pathEval(path, m, func(_ *Record, e *Request, _ *evMeta) (any, bool) {
 			if e.GraphQL == nil {
 				return nil, false
@@ -576,8 +576,11 @@ func (x Requests) Blocked() Requests {
 // "keyless request cap", "vendor spend cap" (Limits.VendorUSD's 402), "unreadable token request",
 // and a response the proxy wouldn't deliver (a 502): "unreadable response", "token substitution
 // failed", "refused upgrade"; "address not allowed", a host the proxy never connects to
-// (loopback, a private address); and "request cap", a request past Limits.MaxRequests. A network
-// failure (an unreachable host's 502) isn't a refusal.
+// (loopback, a private address); "request cap", a request past Limits.MaxRequests; and the
+// harness's own (Record.Requests() leaves its traffic out, so only a record's raw lines show
+// them): "harness call", a request carrying the harness's key that isn't one of its CLI's calls,
+// and "harness key off", one of its calls outside the session. A network failure (an unreachable
+// host's 502) isn't a refusal.
 func (x Requests) Refused(kinds ...string) Requests {
 	return Requests{x.with(reqFilt(refusedWords(kinds),
 		predEval(func(e *Request, _ *evMeta) bool { return refusedAs(e.Refused, kinds) }),

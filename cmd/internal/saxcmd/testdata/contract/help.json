@@ -53,7 +53,9 @@
         "name": "sax report",
         "args": "<folder>... [flags]",
         "does": "what a saved run found and why; --compare <older> <newer> what changed",
-        "spends": [],
+        "spends": [
+          "model tokens (--regrade: a judged outcome whose evidence or criteria changed)"
+        ],
         "saves": "nothing (--rebuild and --regrade write the folder's report again)"
       },
       {
@@ -62,7 +64,7 @@
         "does": "is the config right: offline, against the product (--live) or the judges (--judges)",
         "spends": [
           "the product's API (--live)",
-          "model tokens (--judges)"
+          "model tokens (--judges; --accept judges the run again)"
         ],
         "saves": "nothing offline; --live a run folder; --accept sax.lock"
       },

@@ -37,6 +37,9 @@ type Defaults struct {
 type Provider struct {
 	KeyVar string
 	Scope  []Scope
+	// Calls are the requests the key is swapped into (Call), each in Scope; a compatible
+	// provider's are made from its base URL (CompatibleCalls).
+	Calls []Call
 	// Compatible is the API a provider at a base URL the run gives (-provider-url) speaks:
 	// "openai" (chat completions) or "anthropic" (messages); "" for a provider at a fixed URL. Its
 	// key's scope is the base URL's (ProviderScope), not Scope.
@@ -86,6 +89,10 @@ type Def struct {
 	PriceModel string
 	KeyVar     string  // the variable that names its key (in the agent's environment only with KeyInEnv)
 	KeyScope   []Scope // where its key may be sent, as a real user's would be
+	// KeyCalls are the requests its key is swapped into, each in KeyScope (Call): its CLI's model
+	// calls and the CLI's own requests that carry the key, as recorded; the proxy refuses any
+	// other request carrying the key's placeholder.
+	KeyCalls []Call
 	// Providers, for a harness whose model names its provider (provider/model: OpenCode's and
 	// Pi's), are the providers it may run on, by name: each one's key variable and scope stand in
 	// for KeyVar and KeyScope. A model naming another provider is refused before the run.
@@ -192,6 +199,9 @@ func check(d Def) error {
 			return fmt.Errorf("%s: key scope %q isn't one of its hosts", d.Name, s.Host)
 		}
 	}
+	if err := checkCalls(d.Name, d.KeyScope, d.KeyCalls); err != nil {
+		return err
+	}
 	for _, m := range d.ModelHosts {
 		if broadHost(m) || !slices.Contains(d.Hosts, m) {
 			return fmt.Errorf("%s: model host %q matches too much or isn't one of its hosts", d.Name, m)
@@ -206,6 +216,11 @@ func check(d Def) error {
 		for _, s := range p.Scope {
 			if broadHost(s.Host) {
 				return fmt.Errorf("%s: provider %s's scope %q matches too much", d.Name, name, s.Host)
+			}
+		}
+		if p.Compatible == "" {
+			if err := checkCalls(d.Name+"'s provider "+name, p.Scope, p.Calls); err != nil {
+				return err
 			}
 		}
 	}
@@ -300,12 +315,12 @@ func Lookup(name string) (Def, bool) {
 // state, providers and their scopes, and provider names.
 func (d Def) clone() Def {
 	d.Hosts, d.State, d.ModelHosts = slices.Clone(d.Hosts), slices.Clone(d.State), slices.Clone(d.ModelHosts)
-	d.KeyScope = slices.Clone(d.KeyScope)
+	d.KeyScope, d.KeyCalls = slices.Clone(d.KeyScope), slices.Clone(d.KeyCalls)
 	d.Traits.StateVars = slices.Clone(d.Traits.StateVars)
 	if d.Providers != nil {
 		ps := make(map[string]Provider, len(d.Providers))
 		for name, p := range d.Providers {
-			ps[name] = Provider{KeyVar: p.KeyVar, Scope: slices.Clone(p.Scope), Compatible: p.Compatible}
+			ps[name] = Provider{KeyVar: p.KeyVar, Scope: slices.Clone(p.Scope), Calls: slices.Clone(p.Calls), Compatible: p.Compatible}
 		}
 		d.Providers = ps
 	}

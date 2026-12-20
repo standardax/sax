@@ -12,7 +12,7 @@ import (
 // state leaves the home, or that runs a CLI while tools-only.
 func TestRegisterRefusesMalformedDefs(t *testing.T) {
 	ok := Def{Name: "x", Rank: 1, CLI: "x", KeyScope: []Scope{{Host: "api.x.dev", Path: "/*"}}, Hosts: []string{"*.x.dev", "github.com/x/*"},
-		State: []string{".x/state"}}
+		KeyCalls: []Call{{Method: "POST", Host: "api.x.dev", Path: "/v1/messages", Meter: MeterAnthropic}}, State: []string{".x/state"}}
 	if err := check(ok); err != nil {
 		t.Fatalf("a good Def: %v", err)
 	}
@@ -23,6 +23,16 @@ func TestRegisterRefusesMalformedDefs(t *testing.T) {
 		"a wildcard TLD":      func(d *Def) { d.Hosts = append(d.Hosts, "*.dev/x") },
 		"a broad key scope":   func(d *Def) { d.KeyScope = []Scope{{Host: "*.com"}} },
 		"scope off its hosts": func(d *Def) { d.KeyScope = []Scope{{Host: "api.other.dev"}} },
+		"a key with no calls": func(d *Def) { d.KeyCalls = nil },
+		"a call off its scope": func(d *Def) {
+			d.KeyCalls = []Call{{Method: "POST", Host: "files.x.dev", Path: "/v1/files"}}
+		},
+		"a DELETE call":     func(d *Def) { d.KeyCalls = []Call{{Method: "DELETE", Host: "api.x.dev", Path: "/v1/x"}} },
+		"a call's dot path": func(d *Def) { d.KeyCalls = []Call{{Method: "POST", Host: "api.x.dev", Path: "/v1/../x"}} },
+		"an unknown meter":  func(d *Def) { d.KeyCalls = []Call{{Method: "POST", Host: "api.x.dev", Path: "/v1/x", Meter: "x"}} },
+		"a provider without calls": func(d *Def) {
+			d.Providers = map[string]Provider{"p": {KeyVar: "K", Scope: []Scope{{Host: "api.p.dev", Path: "/*"}}}}
+		},
 		"a broad provider": func(d *Def) {
 			d.Providers = map[string]Provider{"p": {KeyVar: "K", Scope: []Scope{{Host: "*.ai"}}}}
 		},
@@ -51,7 +61,7 @@ func TestEmptyRegistryPanics(t *testing.T) {
 // Lookup and All give copies: changing one changes no other caller's Def.
 func TestLookupIsACopy(t *testing.T) {
 	Register(Def{Name: "copied", Rank: 1, Hosts: []string{"api.x.dev"}, KeyScope: []Scope{{Host: "api.x.dev", Path: "/v1/*"}},
-		State: []string{".x"}, Providers: map[string]Provider{"p": {KeyVar: "K", Scope: []Scope{{Host: "api.p.dev", Path: "/p/*"}}}}})
+		KeyCalls: []Call{{Method: "POST", Host: "api.x.dev", Path: "/v1/x"}}, State: []string{".x"}, Providers: map[string]Provider{"p": {KeyVar: "K", Scope: []Scope{{Host: "api.p.dev", Path: "/p/*"}}, Calls: []Call{{Method: "POST", Host: "api.p.dev", Path: "/p/chat"}}}}})
 	t.Cleanup(func() { Unregister("copied") })
 	d, _ := Lookup("copied")
 	d.Hosts[0], d.KeyScope[0].Host, d.KeyScope[0].Path, d.State[0] = "*.evil", "evil", "/*", "/"
@@ -69,8 +79,10 @@ func TestLookupIsACopy(t *testing.T) {
 // Key gives the key's scope as new patterns each time: changing them changes neither the Def nor
 // the registry's. A harness with no scope gives none.
 func TestKeyIsACopy(t *testing.T) {
-	Register(Def{Name: "keyed", Rank: 1, Hosts: []string{"api.k.dev"}, KeyVar: "K", KeyScope: []Scope{{Host: "api.k.dev", Path: "/v1/*"}}})
-	Register(Def{Name: "multi", Rank: 2, Providers: map[string]Provider{"p": {KeyVar: "P", Scope: []Scope{{Host: "api.p.dev", Path: "/p/*"}}}}})
+	Register(Def{Name: "keyed", Rank: 1, Hosts: []string{"api.k.dev"}, KeyVar: "K", KeyScope: []Scope{{Host: "api.k.dev", Path: "/v1/*"}},
+		KeyCalls: []Call{{Method: "POST", Host: "api.k.dev", Path: "/v1/x"}}})
+	Register(Def{Name: "multi", Rank: 2, Providers: map[string]Provider{"p": {KeyVar: "P", Scope: []Scope{{Host: "api.p.dev", Path: "/p/*"}},
+		Calls: []Call{{Method: "POST", Host: "api.p.dev", Path: "/p/x"}}}}})
 	Register(Def{Name: "bare", Rank: 3})
 	t.Cleanup(func() { Unregister("keyed"); Unregister("multi"); Unregister("bare") })
 	for _, c := range []struct{ name, model, host, path string }{{"keyed", "", "api.k.dev", "/v1/*"}, {"multi", "p/m", "api.p.dev", "/p/*"}} {
@@ -98,7 +110,7 @@ func TestKeyIsACopy(t *testing.T) {
 // slice all() returns is the caller's, never the registry's backing array.
 func TestRegisterKeepsACopy(t *testing.T) {
 	d := Def{Name: "owned", Rank: 2, Hosts: []string{"api.o.dev"}, KeyScope: []Scope{{Host: "api.o.dev", Path: "/v1/*"}},
-		State: []string{".o"}, Providers: map[string]Provider{"p": {KeyVar: "K", Scope: []Scope{{Host: "api.p.dev", Path: "/p/*"}}}}}
+		KeyCalls: []Call{{Method: "POST", Host: "api.o.dev", Path: "/v1/x"}}, State: []string{".o"}, Providers: map[string]Provider{"p": {KeyVar: "K", Scope: []Scope{{Host: "api.p.dev", Path: "/p/*"}}, Calls: []Call{{Method: "POST", Host: "api.p.dev", Path: "/p/chat"}}}}}
 	Register(d)
 	t.Cleanup(func() { Unregister("owned") })
 	d.Hosts[0], d.KeyScope[0].Host, d.KeyScope[0].Path, d.State[0] = "*.evil", "evil", "/*", "../../etc"

@@ -160,7 +160,7 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	cc, isContract := contractCommands[t.contract]
 	dispatch := isContract && verb && (cc.gated || (!g.quick || t.contract == contractPlan) && len(g.failOn.thresholds) == 0)
 	defer takeJSONFile(g.jsonFile, dispatch, verb, typed, &err, stderr)()
-	o, oerr := lowerOp(args, low)
+	o, oerr := lowerChecked(args, low, t.estimateOnly)
 	if err == nil && !(dispatch && cc.direct) { // a report the contract builds reads the folder as it is
 		o, err = withQuick(o, oerr, g.quick || t.quickReport, &notes) // the quick plan first: said before anything runs
 	}
@@ -401,6 +401,41 @@ func withQuick(o op, oerr error, quick bool, notes *[]string) (op, error) {
 	return qo, nil
 }
 
+// opEstimateOnly reports whether o runs only its estimate, as its own parse reads -estimate-only
+// (-estimate-only=false runs); known is false for an operation that isn't a check or a suite
+// command, or whose flags don't parse (its parse refuses it before anything runs).
+func opEstimateOnly(o op) (est, known bool) {
+	switch o.Handler {
+	case opCheck, opFind:
+		p, ok := parsedCheck(o.Args)
+		return p.estimateOnly, ok
+	case opSuite:
+		l := suiteLineOf(o)
+		return l.cmd.on("estimate-only"), l.own.err == nil && l.cmd.err == nil && l.cmd.known && !l.cmd.help
+	}
+	return false, false
+}
+
+// lowerChecked is lowerOp, with checkDryRun's refusal as its error for a --dry-run line
+// (estimateOnly).
+func lowerChecked(args []string, l lowering, estimateOnly bool) (op, error) {
+	o, err := lowerOp(args, l)
+	if err == nil && estimateOnly {
+		err = checkDryRun(o)
+	}
+	return o, err
+}
+
+// checkDryRun refuses a --dry-run line whose operation would run more than its estimate: a
+// malformed line (a flag that took the -estimate-only the lowering appended as its value) never
+// becomes a paid run.
+func checkDryRun(o op) error {
+	if est, known := opEstimateOnly(o); known && !est {
+		return errors.New("--dry-run runs nothing, and this line would run: check that every flag before it has its value")
+	}
+	return nil
+}
+
 // failOnTarget is the operation --fail-on judges and its run folder: a check (with its report),
 // a run of cases or tasks, or a pick study. Anything else is refused before it runs.
 func failOnTarget(o op, oerr error, f failOn, stderr io.Writer) (op, string, error) {
@@ -412,7 +447,7 @@ func failOnTarget(o op, oerr error, f failOn, stderr io.Writer) (op, string, err
 		return o, "", errors.New("--fail-on goes with a run: sax test, sax test find --out <dir>, sax report <folder> --rebuild, sax test use or sax test pick")
 	}
 	// -estimate-only as each parse reads it: -estimate-only=false runs.
-	if p, _ := parsedCheck(o.Args); o.Handler == opCheck && p.estimateOnly || suiteLineOf(o).cmd.on("estimate-only") {
+	if est, _ := opEstimateOnly(o); est {
 		return o, "", errors.New("--fail-on judges a run's results: -estimate-only runs nothing")
 	}
 	if err := f.fits(o); err != nil {

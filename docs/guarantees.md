@@ -13,8 +13,9 @@ agent in the cases [Credential isolation](#credential-isolation-what-the-agent-n
 a suite's `Budget`, and `--max-usd`, which `sax test` and the `suite` entry point pass on as the command's cap) count only what the harness
 reports, checked after each turn, so a run can pass its share by its last turn (each run in flight, with
 `-parallel`). In `run`, `fix` and `pick`, `-max-usd` is that cap too (the lower of it and the suite's `Budget`), not only
-the estimate's: the estimate is what the runs are expected to cost, not a bound. The harness's model key works for any process in the sandbox: calls made with it outside the
-harness's CLI are recorded as the harness's, without their bodies, no guard reaches them, and no cap counts them.
+the estimate's: the estimate is what the runs are expected to cost, not a bound. The harness's model key goes only into its CLI's own calls (its model API's, never batches, files,
+fine-tuning or another endpoint), and only during the session, but any process in the sandbox can make those calls
+then: they're recorded as the harness's, without their bodies, no guard reaches them, and no cap counts them.
 **Set a spend limit for each model key with its provider** (a dedicated key or project)
 ([Recording: what a run keeps](#recording-what-a-run-keeps), "Not covered"). A vendor spend cap refuses a
 request-priced call that would pass it; a response-priced charge stops only the calls after it ([Guards](#guards)).
@@ -686,7 +687,12 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `TestZombieLeaderSurvivesKill`, Modal's `TestKillScriptReachesAZombieLeadersThreads`): the sandbox's own processes are never the agent's user's (on
   Docker the container's init and its sleep run as root with every capability dropped, so the agent can't trace or
   signal them to live past the kill; Modal's kill stops every process of the agent's user, keeping none), so no process the agent left running acts
-  after the session unrecorded, nor forges or reads grading's files (`TestLeftoverProcessesStopped`,
+  after the session unrecorded (a request still in flight when the session's were taken is placed by its arrival,
+  in the session's record when there's no grading command, or when it arrived before the first one started by more
+  than a second, the clocks' margin, on the sandbox clock's skew as read (one closer is the command's, so a grading
+  request is never filed as the agent's; with the sandbox's clock unread, a line read once a command started is the
+  command's): `TestInFlightRequestsAreTheSessions`),
+  nor forges or reads grading's files (`TestLeftoverProcessesStopped`,
   `TestKillProcessesDocker`, `TestContainerProcessesArentTheAgents`), even with the agent at its process
   limit, where Docker's backend kills from a helper container sharing the agent's processes (`TestResourceLimitsDocker`,
   `TestKillProcessesFallsBackToHelper`; under gVisor, where no helper can share them, an agent at its limit stops its
@@ -715,6 +721,25 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `TestHarnessHostsOfTheRunningHarness`,
   `TestHarnessHostsLeaveGuardedHosts`, `TestRecording`,
   `TestHarnessPassThrough`, `TestMCPToolCallsInTheRecord`, `TestBrowserSource`, `TestCompressedRequestBodyRecorded`).
+- **The harness's model key** goes only into its CLI's calls: each harness lists them (`harness.Def.KeyCalls`, a
+  provider's `Calls`; [the harnesses](internals/harnesses.md)), the method, host and exact path its CLI was recorded
+  sending the key to (Claude Code's Messages API and token count, and its own telemetry, metrics, bootstrap, settings,
+  policy limits and feature flags; Codex's Responses API, as a WebSocket and a POST, its web search and its model
+  catalog; agy's `generateContent`, `streamGenerateContent` and `countTokens`; OpenCode's and Pi's provider's Messages,
+  Responses or Chat Completions API; Cursor's key exchange: the session token Cursor gets back isn't the key, and goes
+  to Cursor's own hosts as its CLI sends it, not limited to calls or to the session). Any other request in the key's scope carrying its
+  placeholder is refused with the neutral 403 before it leaves, recorded `refused: "harness call"`, and the real key
+  never goes into it, even where its placeholder is in a form the scan doesn't read: batches, files, uploads,
+  fine-tuning, admin, assistants, models lists, a call's path spelled another way (escaped, dot or empty segments, `;`),
+  another method, a header overriding the method, the agent's own request with the egress-policy header, a
+  sidecar's, the browser's or the person's. A Responses call asking for background mode (`"background"` anything but
+  `false` or `null`, in any case, or a body the proxy can't read for it), which keeps working after its answer, is
+  refused too. The key is on only during the session: before it (Prepare) and after it (collecting the record, the
+  exercise, Grade, which run no harness) its calls are refused, `refused: "harness key off"`; the runner turns it off
+  before the agent's leftovers are stopped, and a run whose proxy couldn't be told is incomplete. A request of the
+  harness's own refused so (a CLI version sending the key somewhere new) is noted with the run, method and path
+  (`TestHarnessKeyOnlyOnItsCalls`, `TestHarnessCallRefusalsNoted`, `TestHarnessKeyOnAndOff`, `TestHarnessKeyCalls`, `TestHarnessKeyOnlyDuringTheSession`,
+  `TestHarnessResponsesBackgroundRefused`, `TestHarnessKeyConfigValidate`).
   A package registry's answer over 16 KiB (`proxy.RegistryBodyMax`, as sent or decoded) that isn't a page (HTML,
   Markdown) and isn't on a host the world names (a credential's scope or token URL, keyed or keyless, a guard's or a
   charge's) is recorded with a note and its size in place of its body (the package documents and archives a cold `npx` or `pip install` fetches would fill the record); the
@@ -972,10 +997,11 @@ grading's vendor allowance: the proxy tells a grading command's requests from th
 whatever runs in the agent's container after grading has begun (the agent's code a grading command runs included) is
 counted as grading's, under grading's cap. Run the agent's code in a command of its own, and compute the
 checks you trust in another, by absolute path with root's folders on PATH. An image that installs its harness's CLI
-outside root's folders has it run by name, through the agent's PATH. The harness's model key isn't limited to its CLI:
-any process in the sandbox (the agent's shell, a script it writes) can call the model provider's API with the
-placeholder, the proxy swaps in the real key, and the call is recorded as the harness's traffic, without its body;
-no guard reaches it, since a world's patterns can't name a harness host.
+outside root's folders has it run by name, through the agent's PATH. The harness's model key goes only into its
+CLI's calls, during the session ("The harness's model key", above), but any process in the sandbox
+then (the agent's shell, a script it writes) can make those calls with the placeholder: the proxy swaps in the real
+key, and the call is recorded as the harness's traffic, without its body; no guard reaches it, since a world's
+patterns can't name a harness host.
 Only what the CLI reports (its dollars, or its tokens at the price table) counts toward `Limits.USD` and a suite's `Budget` (`sax test`'s `--max-usd` included), so such calls spend
 past every run cap, uncounted. Set a spend limit for the key with the model provider (a dedicated key or project).
 An agy turn cut at its own print timeout, the run's remaining time sax gives it, counts the usage agy's result reports
@@ -1897,6 +1923,15 @@ real values, as a Go suite's `World.Reset` does, and keep these limits:
   (`TestRepoGitHTTPSOnly`), and a remote MCP server https; a credential an MCP server takes reaches the agent only
   when the case names it (`TestMCPServers`).
 - `validate -require-samples` fails a case that runs with no recorded run passing it (`TestCasesRecordedSamples`).
+- Loading a config takes work and memory in proportion to its size. A JSON document of more than 2,000,000 values, or
+  whose values' paths add up to more than 64 times its size (8 MiB at least), is refused before it's built
+  (`TestTreeRefusesPathAmplification`, `TestTreeNodeCap`, `TestTreeReadsLargeDocument`). Step sets, named patterns,
+  defines and follow-up conditions that use each other are expanded against one budget for the whole load, its task
+  outcomes included: at most 2,000,000 units or 64 per value of the document, whichever is more (a step collected, a
+  pattern copied, a define's every node each time it's compiled). Past it the load stops with that one problem
+  (`TestStepSetDoublingRefused`, `TestPatternDoublingRefused`, `TestNestedExceptRefused`, `TestDefineDoublingRefused`,
+  `TestWideDefineDoublingRefused`, `TestFollowUpConditionFanoutRefused`, `TestOutcomesShareTheBudget`,
+  `TestManyOrdinaryCasesLoad`). The advisory lint walks stop quietly at the same limit (`TestLintWalksBounded`).
 - A `vendor.json` task's `outcome` is the same checks language, compiled when the config loads: it's refused unless
   a deciding check reads what the delivered program printed or wrote (never the agent's replies or the API's answers
   alone, an `either` as weak as its weakest part), unless it fails a run that did nothing, and with a form a task has
@@ -2047,7 +2082,8 @@ envelope ([the check](check/README.md)):
   and the proxy then dials only public addresses for them, the run's own hosts on its private network refused too,
   a name refused if any address is, on connections of their own. The proxy echoes the header on the CONNECT's 200,
   and the probe sends nothing through a proxy that doesn't (`TestEgressPolicyAcknowledged`). The header only
-  tightens: nothing is swapped into such a request (a placeholder in it is recorded as withheld), and it's guarded,
+  tightens: nothing is swapped into such a request (a placeholder in it is recorded as withheld; the harness's key's
+  is refused, "The harness's model key"), and it's guarded,
   charged, substituted and recorded as the agent's, the header itself never seen by the site or the record
   (`TestDialFilterStrict`, `TestEgressPolicyRefusesPrivate`, `TestProbeThroughSandboxProxy`,
   `TestEgressPolicyKeepsTokenSubstitution`, `TestEgressPolicyRecordsUnswapped`). The proxy re-signs every site, so

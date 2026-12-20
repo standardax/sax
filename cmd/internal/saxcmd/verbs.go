@@ -79,6 +79,9 @@ type translation struct {
 	// quickReport: the line reports quick runs' folders only (--compare of two), which their guard
 	// takes without --quick.
 	quickReport bool
+	// estimateOnly: --dry-run lowered the line to -estimate-only; what it runs must read so
+	// (checkDryRun), so a malformed line never becomes a paid run.
+	estimateOnly bool
 }
 
 // verbArgs are a verb's arguments split: its own flags (name to value, "true" for a bool), the
@@ -87,25 +90,36 @@ type verbArgs struct {
 	own  map[string]string
 	pos  []string
 	rest []string
+	// flags are rest's flags as the split read them (a flag's value never taken for a flag): each
+	// name's last value, "true" for a bool given bare.
+	flags map[string]string
+}
+
+// restOn reports whether bool flag name of rest is on, as the split read it (=false is off).
+func (v verbArgs) restOn(name string) bool {
+	b, err := strconv.ParseBool(v.flags[name])
+	return err == nil && b
 }
 
 // splitVerb splits args. own and ownBools are the verb's own flags; cmd is the command its rest
 // goes to (lineFlagSet; several, comma-separated, when it isn't known yet: a flag valued in any of
 // them takes its value), so a value of one of its flags is never taken for a positional argument.
 func splitVerb(args, own, ownBools []string, cmd string) (verbArgs, error) {
-	v := verbArgs{own: map[string]string{}}
+	v := verbArgs{own: map[string]string{}, flags: map[string]string{}}
 	var sets []*flag.FlagSet
 	for _, c := range strings.Split(cmd, ",") {
 		if fs := lineFlagSet(c); fs != nil {
 			sets = append(sets, fs)
 		}
 	}
+	sawHelp := false // -h or -help in a flag's place (never a flag's value)
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if a == "--" {
 			return v, errors.New(`the commands take no "--": put the command's flags after it directly`)
 		}
 		name, value, hasValue, ok := flagName(a)
+		sawHelp = sawHelp || ok && (name == "h" || name == "help")
 		switch {
 		case !ok:
 			v.pos = append(v.pos, a)
@@ -139,10 +153,22 @@ func splitVerb(args, own, ownBools []string, cmd string) (verbArgs, error) {
 					valued = true
 				}
 			}
-			if valued && !hasValue && i+1 < len(args) {
-				i++
-				v.rest = append(v.rest, args[i])
+			if valued && !hasValue {
+				// Refused only in the command's own pass (one flag set), and never beside help.
+				if i+1 >= len(args) && !strings.Contains(cmd, ",") && !sawHelp {
+					// Left dangling, it would take whatever the lowering appends next as its
+					// value (--dry-run's -estimate-only, which would then run).
+					return v, fmt.Errorf("--%s needs a value", name)
+				}
+				if i+1 < len(args) {
+					i++
+					v.rest = append(v.rest, args[i])
+					value = args[i]
+				}
+			} else if !hasValue {
+				value = "true" // a bool given bare
 			}
+			v.flags[name] = value // the last spelling, as the flag package keeps it
 		}
 	}
 	return v, nil
@@ -399,6 +425,13 @@ func (l lowering) translateTest(rest []string) (translation, error) {
 	if dry {
 		v.rest = append(v.rest, "-estimate-only")
 	}
+	t, err := l.translateTestStage(v, stage, domain, dry, help, verbose)
+	t.estimateOnly = err == nil && dry && !help
+	return t, err
+}
+
+// translateTestStage is translateTest's stage: find, pick, use, a domain, or the default test.
+func (l lowering) translateTestStage(v verbArgs, stage, domain string, dry, help, verbose bool) (translation, error) {
 	switch {
 	case domain != "":
 		t, err := translateDomain(domain, v)
@@ -601,7 +634,7 @@ func (l lowering) translateAll(v verbArgs, noDir bool) (translation, error) {
 		args = append(args, "-max-usd", quickMaxUSD)
 	}
 	runs := "one keyless run of each task"
-	if v.given("keyed") {
+	if lineOn(v.rest, "keyed") {
 		runs = "one run of each task with the key"
 	}
 	note := fmt.Sprintf("quick test: the probe, then %s with %s, capped at $%s; the pick study is skipped (sax test pick runs it); --full runs everything", runs, shownName(h), cmpOr(argValue(args, "max-usd"), quickMaxUSD))
@@ -771,12 +804,15 @@ func (l lowering) translateFix(rest []string) (translation, error) {
 		return translation{}, err
 	}
 	// sax fix and its --dry-run print the output contract: -v is their verbose view, never fix's.
-	t := translation{args: append(args, dir...), verbose: !help && (v.on("v") || v.on("verbose"))}
-	if !help && !v.on("dry-run") && !lineHas(v.rest, "estimate-only") {
+	t := translation{args: append(args, dir...), verbose: !help && (v.on("v") || v.on("verbose")), estimateOnly: v.on("dry-run") && !help}
+	// fix's flags as the split read them (a flag's value is never taken for a flag):
+	// -estimate-only=false runs, and needs its cap.
+	_, capped := v.flags["max-usd"]
+	if !help && !v.on("dry-run") && !v.restOn("estimate-only") {
 		// Without --max-usd (or -plan, whose money caps it) the fix's estimate runs in its place
 		// and it's refused, naming the range: the person names fix's cap (U-NEEDS-CAP).
 		t.contract = contractFix
-		if !lineHas(v.rest, "max-usd") && argValue(v.rest, "plan") == "" {
+		if !capped && v.flags["plan"] == "" {
 			t.capEstimate = append(slices.Clone(args), "-estimate-only")
 		}
 	}
@@ -969,7 +1005,7 @@ func (l lowering) translateValidate(rest []string) (translation, error) {
 	}
 	_, accept := v.own["accept"]
 	n := 0
-	for _, on := range []bool{v.on("examples"), v.on("autofix"), accept, v.given("live"), v.given("judges")} {
+	for _, on := range []bool{v.on("examples"), v.on("autofix"), accept, lineOn(v.rest, "live"), lineOn(v.rest, "judges")} {
 		if on {
 			n++
 		}

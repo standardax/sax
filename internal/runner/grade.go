@@ -63,18 +63,14 @@ func (r *run) gradeRun(name string, s ExecSpec) {
 	// comes during it is this command's own, each command's apart from the one before.
 	// Once a grading command has run, what came since it ended is its leftovers' (a process it
 	// started), not the session's: those go with it.
+	// Each is placed by when it arrived (placeLate): the proxy writes a line when a request ends, so
+	// a call the session left in flight can land here, and belongs to the session all the same.
 	harness, other, err := r.newRequests()
 	r.gradeReadFailed(err)
-	other = r.lateExercise(other)
-	if prev, ok := r.rec.Graded[r.lastGraded]; ok && r.lastGraded != "" {
-		for _, q := range other {
-			q.Source = "grade"
-			prev.Requests = append(prev.Requests, q)
-		}
-		r.rec.Graded[r.lastGraded] = prev
-		other = nil
+	r.addRequests(harness)
+	if n := r.placeLate(r.lateExercise(other)); n > 0 {
+		r.notes = append(r.notes, fmt.Sprintf("%d request(s) of the session's reached the proxy's record after its requests were collected (in flight when they were): they're in the record", n))
 	}
-	r.addRequests(append(harness, other...))
 	dir := s.Dir
 	if dir == "" {
 		dir = AgentDir(r.spec.RepoGit)
@@ -82,6 +78,8 @@ func (r *run) gradeRun(name string, s ExecSpec) {
 	argv, ctx, cancel := withExecTimeout(r.ctx, s.Argv, s.Timeout)
 	defer cancel()
 	began := time.Now()
+	// On the wall clock, as the proxy's times are read (sandboxAt): never the monotonic one.
+	r.gradeStarts = append(r.gradeStarts, gradeStart{name: name, at: began.Round(0).Sub(r.rec.Started.Round(0))})
 	res, err := exec(ctx, argv, sandbox.ExecOptions{Env: env, Dir: dir, Stdin: []byte(s.Stdin)})
 	gr := rec.GradeResult{ExitCode: res.ExitCode, Stdout: string(res.Stdout), Stderr: string(res.Stderr)}
 	if res.Truncated {
@@ -107,15 +105,13 @@ func (r *run) gradeRun(name string, s ExecSpec) {
 	} else {
 		r.readGradeChecks(name, checks, exec, &gr)
 	}
+	r.rec.Graded[name] = gr
 	harness, own, err := r.newRequests()
 	r.gradeReadFailed(err)
 	r.addRequests(harness)
-	own = r.lateExercise(own)
-	for _, q := range own {
-		q.Source = "grade"
-		gr.Requests = append(gr.Requests, q)
+	if n := r.placeLate(r.lateExercise(own)); n > 0 {
+		r.notes = append(r.notes, fmt.Sprintf("%d request(s) of the session's reached the proxy's record while %s ran (in flight when the session's were collected): they're in the record", n, name))
 	}
-	r.rec.Graded[name] = gr
 	r.lastGraded = name
 }
 

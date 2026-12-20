@@ -381,7 +381,7 @@ func consentLineKey(typed []string) string {
 			return contractDoctor
 		}
 	case "validate":
-		if !lineHas(typed[1:], "examples", "autofix", "accept") {
+		if !lineOn(typed[1:], "examples") && !lineOn(typed[1:], "autofix") && !lineHas(typed[1:], "accept") {
 			return contractValidate
 		}
 	}
@@ -410,7 +410,7 @@ func buildPlan(r contractInput) (clicontract.Output, error) {
 	}
 	shown := r.line.shown
 	bare := len(shown) > 0 && shown[0] == "test" && len(lineStages(shown)) == 0
-	full := lineHas(shown, "full")
+	full := lineOn(shown, "full")
 	plan := &clicontract.Plan{}
 	var harnesses, stageNames []string
 	if bare {

@@ -47,6 +47,9 @@ type Config struct {
 	// (provider.go).
 	ProviderHosts []string     `json:"provider_hosts,omitempty"`
 	Credentials   []Credential `json:"credentials"`
+	// Harness is where the harness's key (the HarnessCredential credential) may go: its CLI's
+	// calls alone (harnesscall.go). Required with that credential.
+	Harness *HarnessKey `json:"harness,omitempty"`
 	// Keyless are credentials the agent holds as placeholders the proxy never swaps, with a cap
 	// on their requests (keyless.go).
 	Keyless []Keyless `json:"keyless,omitempty"`
@@ -245,6 +248,9 @@ func (c *Config) Validate() error {
 	if err := validateKeyless(c); err != nil {
 		return err
 	}
+	if err := c.validateHarness(); err != nil {
+		return err
+	}
 	for _, ph := range c.ProviderHosts {
 		if !c.harnessHost(ph) {
 			return fmt.Errorf("config: provider host %q isn't one of harness_hosts", ph)
@@ -338,6 +344,11 @@ func (c *Config) Validate() error {
 	return validateCharges(c)
 }
 
+// edgeSpace reports whether a secret value starts or ends with whitespace: sax trims what it
+// resolves (secrets.Resolver), so such a value came from elsewhere, and a vendor that echoes it
+// trimmed would hand the agent the bare value, which a shield searching for it whole misses.
+func edgeSpace(v string) bool { return strings.TrimSpace(v) != v }
+
 // validateCredential checks one credential: its flow, parts (values, placeholders, placements)
 // and the fields its flow takes.
 func (c *Config) validateCredential(cr Credential) error {
@@ -355,6 +366,9 @@ func (c *Config) validateCredential(cr Credential) error {
 		}
 		if len(p.Real) < redact.MinLen {
 			return fmt.Errorf("config: credential %q part %q: the real value is shorter than %d characters, too short to redact reliably", cr.Name, pn, redact.MinLen)
+		}
+		if edgeSpace(p.Real) {
+			return fmt.Errorf("config: credential %q part %q: the real value starts or ends with whitespace (a trailing newline?): a vendor that echoes it trimmed would get past the shield; set it without", cr.Name, pn)
 		}
 		if cr.Flow != FlowSigning && p.Placeholder == "" {
 			return fmt.Errorf("config: credential %q part %q has no placeholder", cr.Name, pn)

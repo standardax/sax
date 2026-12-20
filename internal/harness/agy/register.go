@@ -12,6 +12,13 @@ func init() {
 			PickModel: "gemini-4-hydrogen-medium"},
 		KeyVar:   "GEMINI_API_KEY",
 		KeyScope: []harness.Scope{{Host: "generativelanguage.googleapis.com", Path: "/*"}},
+		// Its key goes only to the Gemini API's content calls, as recorded from 1.5.x runs, and
+		// its token count.
+		KeyCalls: []harness.Call{
+			{Method: "POST", Host: "generativelanguage.googleapis.com", Path: "/v1beta/models/{model}:streamGenerateContent", Meter: harness.MeterGemini},
+			{Method: "POST", Host: "generativelanguage.googleapis.com", Path: "/v1beta/models/{model}:generateContent", Meter: harness.MeterGemini},
+			{Method: "POST", Host: "generativelanguage.googleapis.com", Path: "/v1beta/models/{model}:countTokens"},
+		},
 		// agy's model API (the key in X-Goog-Api-Key), and its Clearcut telemetry, matched by path.
 		// Its updater is off in the image (AGY_CLI_DISABLE_AUTO_UPDATE), so it never calls it.
 		Hosts:    []string{"generativelanguage.googleapis.com", "play.googleapis.com/log"},

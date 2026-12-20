@@ -37,12 +37,18 @@ const (
 	// RefusedRequestCap: a request carrying one of the run's credentials past the attempt's
 	// request cap (Limits.MaxRequests; Record.RequestCap), refused with the neutral refusal.
 	RefusedRequestCap = "request cap"
+	// RefusedHarnessCall: a request carrying the harness's key (its placeholder) that isn't one of
+	// its CLI's calls (proxy.HarnessCall): never sent, so the real key goes nowhere else.
+	RefusedHarnessCall = "harness call"
+	// RefusedHarnessKeyOff: one of the harness's calls carrying its key outside the agent's session
+	// (Prepare's, the exercise's or Grade's commands, which run no harness): never sent.
+	RefusedHarnessKeyOff = "harness key off"
 )
 
 // RefusedKinds are every Refused kind, in a fixed order.
 var RefusedKinds = []string{RefusedPath, RefusedQuery, RefusedBody, RefusedHeader, RefusedWebSocket,
 	RefusedKeylessCap, RefusedSpendCap, RefusedUnreadableGrant, RefusedResponse, RefusedTokenResponse, RefusedUpgrade,
-	RefusedAddress, RefusedRequestCap}
+	RefusedAddress, RefusedRequestCap, RefusedHarnessCall, RefusedHarnessKeyOff}
 
 // RefusedResponseKind reports whether kind is a response's refusal (a 502): the request reached
 // the upstream, and the proxy refused its answer.

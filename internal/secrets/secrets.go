@@ -228,6 +228,16 @@ func withSuffix(xs []string, s string) []string {
 // ErrRefused is wrapped by a RefusedError.
 var ErrRefused = errors.New("a secret source this build doesn't support")
 
+// Known reports whether ref is a reference by its syntax, never a value: Check passes, or it names
+// a scheme an opt-in package reads (a build without it says so when it resolves) or one sax names
+// and refuses (which says so in its own words).
+func Known(ref string) bool {
+	err := Check(ref)
+	var optIn *optin.Error
+	var refused *RefusedError
+	return err == nil || errors.As(err, &optIn) || errors.As(err, &refused)
+}
+
 // RefusedError is a reference to a secret manager sax knows but doesn't resolve yet.
 type RefusedError struct{ Ref, Name string }
 
@@ -476,7 +486,8 @@ func (r *Resolver) fetchClaimed(ctx context.Context, claimed map[string][]string
 }
 
 // fetch asks each scheme's source for its keys, in scheme order, and sets every reference given
-// for a key (refsOf) in out; values of every source but the environment are cached.
+// for a key (refsOf) in out, trimmed of edge whitespace; values of every source but the
+// environment are cached.
 func (r *Resolver) fetch(ctx context.Context, byScheme map[string][]string, out map[string]string, refsOf func(string) []string) error {
 	schemes := make([]string, 0, len(byScheme))
 	for s := range byScheme {
@@ -496,7 +507,10 @@ func (r *Resolver) fetch(ctx context.Context, byScheme map[string][]string, out 
 			return err
 		}
 		for k, v := range vals {
-			if v == "" {
+			// Edge whitespace is never part of a key: a value stored with echo ends in "\n", and
+			// the proxy's shield would search for the value with it while a vendor echoes it
+			// without, handing the agent the real key. Interior newlines (a PEM key's) stay.
+			if v = strings.TrimSpace(v); v == "" {
 				continue
 			}
 			for _, ref := range refsOf(k) {

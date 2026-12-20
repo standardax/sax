@@ -240,9 +240,21 @@ func (s setupHandle) Issue(cred string, parts map[string]string) error {
 		if len(parts[k]) < redact.MinLen {
 			return fmt.Errorf("credential %s part %s is shorter than %d characters, too short to redact reliably", cred, k, redact.MinLen)
 		}
+		if strings.TrimSpace(parts[k]) != parts[k] {
+			// A vendor that echoes it trimmed would get past the proxy's shield (searching for it whole).
+			return fmt.Errorf("credential %s part %s: the issued value starts or ends with whitespace", cred, k)
+		}
 	}
 	for _, k := range sortedKeys(parts) {
 		v := parts[k]
+		if old := cr.real[k]; old != "" && old != v {
+			// Issued again: the earlier value may still turn up (an answer, a log), so it stays
+			// redacted, each long line of a multiline one too.
+			s.r.store.hide(cred, k, old)
+			for _, l := range secretLines(old) {
+				s.r.store.hide(cred, k, l)
+			}
+		}
 		cr.real[k] = v
 		delete(cr.unset, k) // a keyless run's unset part has a value now: the host's client may send it
 		if cr.ph[k] == "" {

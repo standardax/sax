@@ -148,7 +148,7 @@ var referenceStates = map[string]string{"verified": "pass", "accepted": "pass", 
 // is validate's; the error the first V- finding's when the config doesn't load (exit 2).
 func buildValidate(r contractInput) (clicontract.Output, error) {
 	shown := r.line.shown
-	live := lineHas(shown, "live")
+	live := lineOn(shown, "live")
 	cfg := argValue(r.op.Args, "config")
 	var findings []clicontract.Finding
 	var refs []clicontract.Reference
@@ -200,7 +200,7 @@ func buildValidate(r contractInput) (clicontract.Output, error) {
 		if len(refs) == 0 {
 			nt = append(nt, clicontract.NotTested{What: "the references", Why: "none ran"})
 		}
-	case lineHas(shown, "judges"):
+	case lineOn(shown, "judges"):
 		nt = append(nt, clicontract.NotTested{What: "the product", Why: "--judges checks the judges; --live runs the references"})
 	default:
 		nt = append(nt, clicontract.NotTested{What: "the product, judges", Why: "offline: no agent, judge or product called (--live, --judges)"})
@@ -269,9 +269,9 @@ var helpCommands = []clicontract.HelpCommand{
 	{Name: "sax fix", Args: "<case> [change flags]", Does: "proves a change on one failing case: paired runs of live and your change until the result is settled",
 		Spends: []string{"model tokens", "the product's API, with the config's key"}, Saves: "a run folder (--out, else sax-fix-<time>)"},
 	{Name: "sax report", Args: "<folder>... [flags]", Does: "what a saved run found and why; --compare <older> <newer> what changed",
-		Spends: []string{}, Saves: "nothing (--rebuild and --regrade write the folder's report again)"},
+		Spends: []string{"model tokens (--regrade: a judged outcome whose evidence or criteria changed)"}, Saves: "nothing (--rebuild and --regrade write the folder's report again)"},
 	{Name: "sax validate", Args: "[--live|--judges|--examples|--autofix|--accept <dir>]", Does: "is the config right: offline, against the product (--live) or the judges (--judges)",
-		Spends: []string{"the product's API (--live)", "model tokens (--judges)"}, Saves: "nothing offline; --live a run folder; --accept sax.lock"},
+		Spends: []string{"the product's API (--live)", "model tokens (--judges; --accept judges the run again)"}, Saves: "nothing offline; --live a run folder; --accept sax.lock"},
 	{Name: "sax doctor", Args: "[--for find|pick|use]", Does: "is this machine ready: Docker, the images, the keys (never printed), the proxy's build",
 		Spends: []string{}, Saves: "nothing"},
 	{Name: "sax auth mcp", Args: "-out <ref> <url>", Does: "signs in to an OAuth MCP server once and saves its token where <ref> says",

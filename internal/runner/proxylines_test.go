@@ -61,18 +61,122 @@ func TestProxyLinesAfterTheSession(t *testing.T) {
 		t.Errorf("second: %s", got)
 	}
 	add("https://github.com/openai/plugins.git/info/refs", true) // after the sandbox stopped
-	add("https://api.example.com/straggler", false)
+	add("https://api.example.com/straggler", false)              // what the second command left running
 	r.lateRequests()
 	if got := urls(r.rec.Requests); got != "api.example.com/session chatgpt.com/backend-api/codex/models github.com/openai/plugins.git/git-upload-pack github.com/openai/plugins.git/info/refs" {
 		t.Errorf("record: %s", got)
 	}
-	if len(r.notes) != 1 || !strings.Contains(r.notes[0], "1 request(s) reached the proxy after") {
+	if got := urls(r.rec.Graded["second"].Requests); got != "api.example.com/second api.example.com/straggler" {
+		t.Errorf("second, after the sandbox stopped: %s", got)
+	}
+	if len(r.notes) != 0 {
 		t.Errorf("notes %q", r.notes)
 	}
 	for _, q := range r.rec.Requests[1:] {
 		if q.Source != "harness" {
 			t.Errorf("%s: source %q", q.URL, q.Source)
 		}
+	}
+}
+
+// A request the session left in flight is the session's, whenever its line lands: the proxy writes
+// a line when a request ends, stamped with its arrival. With no grading command it lands after the
+// sandbox stopped and goes in the record (noted), so a Never reads it; with one, a session's call
+// that ends while the first command runs is the session's too, and one that arrives during a
+// command is that command's.
+func TestInFlightRequestsAreTheSessions(t *testing.T) {
+	start := time.Now().Add(-10 * time.Second)
+	newRun := func() (*run, *fakeInstance) {
+		inst := &fakeInstance{files: map[string]string{}, proxy: map[string][]byte{}}
+		r := &run{ctx: context.Background(), sb: inst, spec: Spec{Harness: "codex"}, isolation: noIsolation(),
+			rec: &rec.Record{Started: start, Turns: []rec.Turn{{Name: "start"}}}}
+		return r, inst
+	}
+	line := func(inst *fakeInstance, method, url string, arrived time.Time) {
+		inst.mu.Lock()
+		defer inst.mu.Unlock()
+		b, _ := json.Marshal(proxy.Line{T: arrived, Request: rec.Request{Method: method, URL: url, Status: 200}})
+		inst.proxy["requests.jsonl"] = append(append(inst.proxy["requests.jsonl"], b...), '\n')
+	}
+
+	// No grading command: the DELETE arrived during the session, its line after collect.
+	r, inst := newRun()
+	line(inst, "GET", "https://api.example.com/session", start.Add(time.Second))
+	r.collect()
+	line(inst, "DELETE", "https://api.example.com/items/1", start.Add(2*time.Second))
+	r.lateRequests()
+	if len(r.rec.Requests) != 2 || r.rec.Requests[1].Method != "DELETE" {
+		t.Fatalf("record %+v", r.rec.Requests)
+	}
+	if len(r.notes) != 1 || !strings.Contains(r.notes[0], "1 request(s) of the session's") {
+		t.Errorf("notes %q", r.notes)
+	}
+
+	// A grading command: the DELETE arrived before it started, its line while it ran. The sandbox's
+	// clock was read (no skew).
+	r, inst = newRun()
+	r.skewRead = true
+	line(inst, "GET", "https://api.example.com/session", start)
+	r.collect()
+	arrived := time.Now().Add(-2 * lateMargin) // well before the command starts
+	r.exec = func(_ context.Context, argv []string, _ sandbox.ExecOptions) (sandbox.ExecResult, error) {
+		switch argv[0] {
+		case "/bin/mktemp":
+			return sandbox.ExecResult{Stdout: []byte("/tmp/sax-checks-abcdefghABCDEFGH\n")}, nil
+		case "/bin/cat":
+			return sandbox.ExecResult{}, nil
+		}
+		line(inst, "DELETE", "https://api.example.com/items/1", arrived)                       // the session's, ending now
+		line(inst, "GET", "https://api.example.com/grade-read", time.Now())                    // the command's own
+		line(inst, "GET", "https://api.example.com/near-start", time.Now().Add(-lateMargin/2)) // too close to tell: the command's
+		return sandbox.ExecResult{}, nil
+	}
+	r.gradeRun("first", ExecSpec{Argv: []string{"first"}})
+	if len(r.rec.Requests) != 2 || r.rec.Requests[1].Method != "DELETE" {
+		t.Errorf("record %+v", r.rec.Requests)
+	}
+	if g := r.rec.Graded["first"].Requests; len(g) != 2 || !strings.HasSuffix(g[0].URL, "/near-start") || !strings.HasSuffix(g[1].URL, "/grade-read") || g[1].Source != "grade" {
+		t.Errorf("first %+v", g)
+	}
+
+	// The sandbox's clock 1.5s behind the host's, under maxSkew so left uncorrected: the command's
+	// own request 0.2s after it started is still the command's, never the session's.
+	r, inst = newRun()
+	r.skewRead, r.skewStart = true, -1500*time.Millisecond
+	line(inst, "GET", "https://api.example.com/session", start)
+	r.collect()
+	r.exec = func(_ context.Context, argv []string, _ sandbox.ExecOptions) (sandbox.ExecResult, error) {
+		switch argv[0] {
+		case "/bin/mktemp":
+			return sandbox.ExecResult{Stdout: []byte("/tmp/sax-checks-abcdefghABCDEFGH\n")}, nil
+		case "/bin/cat":
+			return sandbox.ExecResult{}, nil
+		}
+		line(inst, "GET", "https://api.example.com/grade-read", time.Now().Add(200*time.Millisecond-1500*time.Millisecond))
+		return sandbox.ExecResult{}, nil
+	}
+	r.gradeRun("first", ExecSpec{Argv: []string{"first"}})
+	if len(r.rec.Requests) != 1 || len(r.rec.Graded["first"].Requests) != 1 {
+		t.Errorf("skewed clock: record %d, first %d", len(r.rec.Requests), len(r.rec.Graded["first"].Requests))
+	}
+
+	// The sandbox's clock unread: a line read after a command started is the command's, as before.
+	r, inst = newRun()
+	line(inst, "GET", "https://api.example.com/session", start)
+	r.collect()
+	r.exec = func(_ context.Context, argv []string, _ sandbox.ExecOptions) (sandbox.ExecResult, error) {
+		switch argv[0] {
+		case "/bin/mktemp":
+			return sandbox.ExecResult{Stdout: []byte("/tmp/sax-checks-abcdefghABCDEFGH\n")}, nil
+		case "/bin/cat":
+			return sandbox.ExecResult{}, nil
+		}
+		line(inst, "GET", "https://api.example.com/grade-read", start.Add(time.Second))
+		return sandbox.ExecResult{}, nil
+	}
+	r.gradeRun("first", ExecSpec{Argv: []string{"first"}})
+	if len(r.rec.Requests) != 1 || len(r.rec.Graded["first"].Requests) != 1 {
+		t.Errorf("unread clock: record %d, first %d", len(r.rec.Requests), len(r.rec.Graded["first"].Requests))
 	}
 }
 

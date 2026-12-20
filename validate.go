@@ -955,7 +955,7 @@ func (e *proofEnv) validateJudged(r aRes, judges *judgeEngine) []string {
 				return nil, perr
 			}
 		}
-		criteria := r.a.reads == runfiles.ReadsJudgeEvidence
+		criteria := r.a.criteria
 		if criteria && e.c.Exercise != nil && f.r.Exercise == nil {
 			f.r.Exercise = new(rec.Exercise) // the case's exercise, which did nothing: criteria are judged on it
 		}
@@ -988,7 +988,7 @@ func (e *proofEnv) validateJudged(r aRes, judges *judgeEngine) []string {
 		}
 		return ""
 	}
-	if r.a.reads == runfiles.ReadsJudgeEvidence && judges != nil {
+	if r.a.criteria && judges != nil {
 		if err := llm.CanJudgeEvidence(judges.ForEvidence().Provider()); err != nil {
 			return append(out, fmt.Sprintf("%s: %scriteria can't be judged: %v: %s", e.c.ID, where(r), err, r.a.desc))
 		}

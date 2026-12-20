@@ -20,6 +20,9 @@ func (l *loader) def(name string) *node { n, _ := l.lookup(name); return n }
 // mentions is whether n, or a define it names, has one of keys anywhere (a true flag, or any value
 // for a key that takes one).
 func (l *loader) mentions(n *node, keys []string, seen map[string]bool) bool {
+	if !l.lintStep() {
+		return false // past the walks' limit (budget.go)
+	}
 	if n == nil {
 		return false
 	}
@@ -51,6 +54,9 @@ func (l *loader) mentions(n *node, keys []string, seen map[string]bool) bool {
 
 // nevers are the never statements of a check list, in groups, branches, switches and includes.
 func (l *loader) nevers(n *node, seen map[string]bool) []*node {
+	if !l.lintStep() {
+		return nil // past the walks' limit (budget.go)
+	}
 	if n == nil || n.kind != 'a' {
 		return nil
 	}
@@ -86,6 +92,9 @@ var writeMethods = []string{"POST", "PUT", "PATCH", "DELETE"}
 // selectorShape reads a request selector (through from, or and defines): the methods it names and
 // whether a filter ties it to an outcome (ok, status, client_error, blocked, refused).
 func (l *loader) selectorShape(n *node, seen map[string]bool) (methods []string, outcome bool) {
+	if !l.lintStep() {
+		return nil, false // past the walks' limit (budget.go)
+	}
 	if n == nil {
 		return nil, false
 	}
@@ -195,6 +204,9 @@ func (l *loader) lintSecretsContent(kind, k string, v *node) {
 
 // negates is whether a matcher is, or holds (through all_of, any_of, use), a "not".
 func (l *loader) negates(m *node, seen map[string]bool) bool {
+	if !l.lintStep() {
+		return false // past the walks' limit (budget.go)
+	}
 	if m == nil || m.kind != 'o' {
 		return false
 	}
@@ -221,6 +233,9 @@ func (l *loader) negates(m *node, seen map[string]bool) bool {
 
 // readsText is whether a matcher is, or holds (through not, all_of, any_of, use), a text matcher.
 func (l *loader) readsText(m *node, seen map[string]bool) bool {
+	if !l.lintStep() {
+		return false // past the walks' limit (budget.go)
+	}
 	switch m.kind {
 	case 's':
 		return true // a bare scalar is eq
@@ -356,6 +371,9 @@ func (l *loader) lintHow(checks *node) {
 // requires are the deciding require statements of a check list (not "role": "advise"), in groups,
 // branches, switches and includes.
 func (l *loader) requires(n *node, seen map[string]bool) []*node {
+	if !l.lintStep() {
+		return nil // past the walks' limit (budget.go)
+	}
 	if n == nil || n.kind != 'a' {
 		return nil
 	}
@@ -399,6 +417,9 @@ var jsonLayoutRE = regexp.MustCompile(`"\??[A-Za-z_][A-Za-z0-9_]*"\??(\\s[*+?]?)
 // howIn finds, under n (parent is the key n sits under), what decides on how the task was done,
 // through not, all_of, any_of, or and defines.
 func (l *loader) howIn(n *node, parent string, add func(kind, example string), seen map[string]bool) {
+	if !l.lintStep() {
+		return // past the walks' limit (budget.go)
+	}
 	if n == nil {
 		return
 	}

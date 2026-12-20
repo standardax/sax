@@ -189,7 +189,7 @@ func (r *Record) VerifyReads(name string) Requests {
 	s := requestSet(qs, "verify_read", name, nil, r)
 	// sax's own query of the vendor, which proves nothing alone: the state may have been so before
 	// the work (only a Transition across it proves).
-	s.spec.base = runfiles.ReadsActivity
+	s.spec.base, s.spec.verify = runfiles.ReadsActivity, true
 	s.spec.needs = []string{"verify:" + name}
 	return Requests{s}
 }

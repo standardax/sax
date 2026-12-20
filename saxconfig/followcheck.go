@@ -1,6 +1,8 @@
 package saxconfig
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"slices"
 	"sort"
@@ -67,7 +69,9 @@ func (l *loader) collectChecks(n *node, cc *caseChecks, seen map[string]bool) {
 
 // canon is assertion n's canonical form, for comparing a follow-up's condition with a case's
 // checks: a define named by a string or by "use" (whatever else sits beside it) stands for its
-// body, "as" and "role" are left out, and keys are sorted.
+// body, "as" and "role" are left out, and keys are sorted. Only equality is ever asked of it, so
+// an object, a list or a long string stands as the digest of its form: each node is read once
+// per depth (canonMemo), and charged to the load's budget, however often its defines are named.
 func (l *loader) canon(n *node, depth int) string {
 	if n == nil {
 		return "null"
@@ -75,13 +79,46 @@ func (l *loader) canon(n *node, depth int) string {
 	if depth > 32 { // a define naming itself is refused elsewhere; don't loop on it here
 		return "?"
 	}
+	key := canonKey{n, depth}
+	if c, ok := l.canonMemo[key]; ok {
+		return c
+	}
+	if !l.spend(n.path, 1) {
+		return "?"
+	}
+	c := l.canonForm(n, depth)
+	if l.canonMemo == nil {
+		l.canonMemo = map[canonKey]string{}
+	}
+	l.canonMemo[key] = c
+	return c
+}
+
+// canonKey is a node read at a depth: canon's result may differ by depth only at its limit.
+type canonKey struct {
+	n     *node
+	depth int
+}
+
+// short is a canonical form as canon keeps it: a long one as its digest.
+func short(c string) string {
+	if len(c) <= 64 {
+		return c
+	}
+	sum := sha256.Sum256([]byte(c))
+	return "#" + hex.EncodeToString(sum[:])
+}
+
+// canonForm is n's canonical form: a define's (as canon reads it) for a name, else n's own, made
+// short.
+func (l *loader) canonForm(n *node, depth int) string {
 	switch n.kind {
 	case 's':
 		if d := l.def(n.str); d != nil {
 			return l.canon(d, depth+1)
 		}
 		b, _ := json.Marshal(n.str)
-		return string(b)
+		return short(string(b))
 	case 'o':
 		if u := n.get("use"); u != nil && u.kind == 's' {
 			if d := l.def(u.str); d != nil {
@@ -107,16 +144,16 @@ func (l *loader) canon(n *node, depth int) string {
 			b.WriteString(l.canon(n.obj[k], depth+1))
 		}
 		b.WriteByte('}')
-		return b.String()
+		return short(b.String())
 	case 'a':
 		parts := make([]string, len(n.arr))
 		for i, x := range n.arr {
 			parts[i] = l.canon(x, depth+1)
 		}
-		return "[" + strings.Join(parts, ",") + "]"
+		return short("[" + strings.Join(parts, ",") + "]")
 	}
 	b, _ := json.Marshal(n.plain())
-	return string(b)
+	return short(string(b))
 }
 
 // unref is n with the defines it names by a string or by "use" replaced by their bodies, at its

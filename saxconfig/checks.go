@@ -83,6 +83,10 @@ func resolve[T any](l *loader, at *node, name string, f func(n *node) T) (T, boo
 		l.bad(at.path, "no define %q (case or suite define)", name)
 		return zero, false
 	}
+	// Each use compiles the define's body again: charged by its size.
+	if !l.spend(at.path, l.defSize(n)) {
+		return zero, false // past the load's expansion budget (reported once)
+	}
 	for _, s := range l.sc.stack {
 		if s == name {
 			l.bad(at.path, "define %q uses itself (%s → %s)", name, strings.Join(l.sc.stack, " → "), name)

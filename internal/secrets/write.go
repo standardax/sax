@@ -79,6 +79,7 @@ func (r *Resolver) Write(ctx context.Context, ref, value string) error {
 	if err := w.Write(ctx, ref, value); err != nil {
 		return err
 	}
+	value = strings.TrimSpace(value) // as a read gives it (fetch)
 	r.mu.Lock()
 	if value == "" {
 		delete(r.cache, cacheKey(ref)) // "" is no value: the next read asks the source

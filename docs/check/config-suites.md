@@ -1129,6 +1129,10 @@ warns when a text is also a define's name).
 Defines can't be parameterized: write two defines for two variants. `step_sets` names a list of steps cases share
 (`"setup": [{"use": "reset-sandbox"}]`).
 
+Names may use names, but a config whose step sets, patterns or defines use each other so often that they expand past
+a limit (2,000,000 steps, patterns and define nodes, or 64 per value in the file if that's more) is refused: "the
+config expands past its limit". A list of setup or cleanup steps holds at most 32 steps, step sets expanded.
+
 ## Pick studies
 
 `picks` asks agents which product they'd use, many times, and analyzes their choices:

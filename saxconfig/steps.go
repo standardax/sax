@@ -18,6 +18,7 @@ import (
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/query"
+	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/saxhook"
 )
 
@@ -65,7 +66,8 @@ type stepSource struct {
 type stepSave struct {
 	into, key, path, value string
 	first                  bool
-	typ                    string // id (default), int or text
+	typ                    string            // id (default), int or text
+	secretFormat           func(string) bool // whether a value matches one of the config's secret_formats: never saved
 }
 
 // saveTypes are what a value read from a response may be: anything else fails the step.
@@ -159,7 +161,7 @@ func (sr *stepRunner) compile(n *node, cleanup bool, pre ...*step) (func(s *sax.
 		at = pre[0].path
 	}
 	if len(steps) > maxSteps {
-		sr.l.bad(at, "%d steps (run_objects' included): at most %d", len(steps), maxSteps)
+		sr.l.bad(at, "more than %d steps (run_objects' included)", maxSteps)
 	}
 	var words []string
 	for _, st := range steps {
@@ -180,6 +182,9 @@ func (sr *stepRunner) collect(n *node, cleanup bool, out *[]*step, seen []string
 		return
 	}
 	for _, sn := range n.arr {
+		if !l.spend(sn.path, 1) {
+			return // past the load's expansion budget (reported once)
+		}
 		if sn.kind == 'o' && len(sn.keys) == 1 && sn.keys[0] == "use" {
 			name, _ := l.str(sn.obj["use"])
 			set, ok := l.stepSets[name]
@@ -193,6 +198,9 @@ func (sr *stepRunner) collect(n *node, cleanup bool, out *[]*step, seen []string
 			}
 			sr.collect(set, cleanup, out, append(seen, name))
 			continue
+		}
+		if len(*out) > maxSteps {
+			return // compile refuses the list: the rest needn't be read
 		}
 		if st := sr.step(sn, cleanup); st != nil {
 			*out = append(*out, st)
@@ -330,7 +338,7 @@ func (sr *stepRunner) request(n *node, st *step) {
 	raw, _ := l.str(n.get("url"))
 	u, err := url.Parse(tmplRE.ReplaceAllString(raw, "x"))
 	if err != nil || u.Host == "" {
-		l.bad(n.at("url"), "url: want an absolute https URL, not %q", raw)
+		l.bad(n.at("url"), "url: want an absolute https URL, not %q", redact.ShownURL(raw))
 		return
 	}
 	scheme, rest, _ := strings.Cut(raw, "://")
@@ -791,7 +799,7 @@ func (sr *stepRunner) saves(n *node, hasRequest, hasItems bool) []stepSave {
 		if !l.object(x, "save") {
 			continue
 		}
-		var s stepSave
+		s := stepSave{secretFormat: l.secretFormatMatch()}
 		for _, into := range []string{"state", "list", "state_list"} {
 			if v := x.get(into); v != nil {
 				if s.into != "" {

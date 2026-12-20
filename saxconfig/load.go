@@ -216,10 +216,24 @@ func parseIn(b []byte, path string, hooks Hooks, dir string) (*Config, error) {
 	l := newLoader(root, path, hooks)
 	l.dir = dir
 	cfg := l.load()
-	if len(l.problems) > 0 {
-		return nil, l.problems
+	if ps := l.result(); len(ps) > 0 {
+		return nil, ps
 	}
 	return cfg, nil
+}
+
+// outcomeProblems adds a task outcome's problems (compileOutcomeIn's error) to the load's, but the
+// shared budget's, which is the load's own (result reports it once).
+func (l *loader) outcomeProblems(err error) {
+	var ps Problems
+	if !errors.As(err, &ps) {
+		return
+	}
+	for _, p := range ps {
+		if b := l.work.problem; b == nil || p != *b {
+			l.problems = append(l.problems, p)
+		}
+	}
 }
 
 // loader is one Parse: what it has read so far, and the problems.
@@ -230,6 +244,8 @@ type loader struct {
 	problems Problems
 
 	patterns map[string][]sax.Pattern
+	// patternW is each named pattern list's size as patternListW counts it, charged on each use.
+	patternW map[string]int
 	creds    map[string]sax.Credential
 	credOrd  []string
 	// preflights are credentials' declared preflight checks, by credential.
@@ -264,10 +280,16 @@ type loader struct {
 	// setupLines is how many of a case's plan lines (steps) are its setup steps': its verify
 	// reads go after them, before its cleanup.
 	setupLines map[string]int
-	compiled   map[string][2][]*step // each case's setup and cleanup steps
-	sc         *scope                // the defines of the case being read
-	warnings   Problems              // what validate warns about
-	findings   Problems              // what validate fails on, beyond loading
+	// work is the load's expansion so far (budget.go): step sets, patterns and defines; defSizes
+	// each define's size, problemSeen where each problem reported is (each path and message once).
+	work        *workBudget
+	defSizes    map[*node]int
+	problemSeen map[string]int
+	canonMemo   map[canonKey]string   // followcheck.go
+	compiled    map[string][2][]*step // each case's setup and cleanup steps
+	sc          *scope                // the defines of the case being read
+	warnings    Problems              // what validate warns about
+	findings    Problems              // what validate fails on, beyond loading
 	// criteriaCases are the cases with criteria (the evidence judge), by ID.
 	criteriaCases map[string]bool
 	// driveVars are each case's drive start vars, for recorded runs' tests.
@@ -311,14 +333,29 @@ type loader struct {
 type exampleRef struct{ path, name string }
 
 func newLoader(root *node, path string, hooks Hooks) *loader {
-	return &loader{root: root, path: path, hooks: hooks, patterns: map[string][]sax.Pattern{},
+	l := &loader{root: root, path: path, hooks: hooks, patterns: map[string][]sax.Pattern{}, patternW: map[string]int{},
 		creds: map[string]sax.Credential{}, guards: map[string]sax.Guard{}, guardCases: map[string][]string{}, guardCasesAt: map[string]string{},
 		preflights:  map[string][]preflight.Check{},
 		verifySteps: map[string][]*step{}, tokenSteps: map[string][]string{}, verifySpecs: map[string]map[string]string{}, suiteDef: map[string]*node{}, stepSets: map[string]*node{}, badTokenURL: map[string]bool{}, runObjs: map[string]*runObjectKind{}, guardInfo: map[string]guardInfo{}, steps: map[string][]string{}, setupLines: map[string]int{}, compiled: map[string][2][]*step{}}
+	l.work = newWorkBudget(size(root))
+	return l
 }
 
 func (l *loader) bad(path, format string, a ...any) {
-	l.problems = append(l.problems, Problem{Path: path, Message: fmt.Sprintf(format, a...)})
+	if l.work.over {
+		return // past the expansion budget: its one problem stands for what's left (budget.go)
+	}
+	// A problem inside something expanded many times (a define, a step set) is reported once.
+	msg := fmt.Sprintf(format, a...)
+	k := path + "\x00" + msg
+	if i, ok := l.problemSeen[k]; ok && i < len(l.problems) && l.problems[i] == (Problem{Path: path, Message: msg}) {
+		return // still reported (code that takes problems back, a record's proof, may have taken it)
+	}
+	if l.problemSeen == nil {
+		l.problemSeen = map[string]int{}
+	}
+	l.problemSeen[k] = len(l.problems)
+	l.problems = append(l.problems, Problem{Path: path, Message: msg})
 }
 
 // where is a position as sax shows it: the file, then the JSON Pointer.
@@ -489,12 +526,9 @@ func (l *loader) load() *Config {
 		if !t.HasOutcome() {
 			continue
 		}
-		o, err := CompileOutcome(t.Outcome, fmt.Sprintf("/tasks/%d/outcome", i))
+		o, err := compileOutcomeIn(t.Outcome, fmt.Sprintf("/tasks/%d/outcome", i), l.work)
 		if err != nil {
-			var ps Problems
-			if errors.As(err, &ps) {
-				l.problems = append(l.problems, ps...)
-			}
+			l.outcomeProblems(err)
 			continue
 		}
 		l.warnings = append(l.warnings, o.Warnings...)
@@ -523,7 +557,7 @@ func (l *loader) load() *Config {
 	cfg.guardTests = l.readGuardTests(l.root.get("guard_tests"))
 	cfg.compiled = l.compiled
 	cfg.verifySteps = l.verifySteps
-	if len(l.problems) > 0 {
+	if len(l.problems) > 0 || l.overWork() {
 		return nil
 	}
 	s := sax.NewSuite(l.product(vc, domains), opts...)

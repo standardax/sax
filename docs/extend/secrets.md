@@ -18,8 +18,14 @@ A credential's `Secrets` value, `-harness-key-env`, `-judge-key-env` and `-judge
 | `NAME` (a variable name, as before) | the environment (the default) | yes (unchanged) |
 | `op://Vault/Item/field`, `op://Vault/Item/section/field` (with `integrations/onepassword`) | 1Password: one `op inject` per batch (one sign-in prompt), with whatever sign-in `op` has (the desktop app, `OP_SERVICE_ACCOUNT_TOKEN`) | no: tested against a fake `op`; a live read needs the owner's approval |
 | `gcpsm://project/name[/version]` (version a number or `latest`, the default; with `integrations/gcp`) | Google Secret Manager: `GET …/v1/projects/<p>/secrets/<n>/versions/<v>:access` with Application Default Credentials, a batch in parallel | no (stand-in) |
-| `file:///absolute/path` | a file: this user's, a regular file (not a symlink), mode 0600 (no group or other bits), in an existing folder of this user's that no one else can write (not `/tmp`), every folder above it this user's or root's and not writable by others unless sticky (so no other user can swap the path), outside every git working tree (no `.git` in its folder or above, as written and with the folder's symlinks resolved), at most 1 MiB, one trailing newline dropped (the one a write adds); a missing file is no value, a missing folder an error; read and written through the resolved folder (`os.Root`). Unix only: refused elsewhere | yes (tests) |
+| `file:///absolute/path` | a file: this user's, a regular file (not a symlink), mode 0600 (no group or other bits), in an existing folder of this user's that no one else can write (not `/tmp`), every folder above it this user's or root's and not writable by others unless sticky (so no other user can swap the path), outside every git working tree (no `.git` in its folder or above, as written and with the folder's symlinks resolved), at most 1 MiB; a missing file is no value, a missing folder an error; read and written through the resolved folder (`os.Root`). Unix only: refused elsewhere | yes (tests) |
 | `awssm://…`, `azkv://…`, `vault://…` | AWS Secrets Manager, Azure Key Vault, HashiCorp Vault | refused by this build: `supported` and `validate` say so |
+
+Every source's value is trimmed of leading and trailing whitespace (a Secret Manager version made with `echo`,
+a file's trailing newline): no key has any, and a vendor that echoes a value trimmed would otherwise get past the
+proxy's shield, which searches for the value whole. Interior newlines (a PEM key's) stay; a test account's password
+that starts or ends with a space can't be given through a reference. The proxy refuses a
+credential part, and a run's Reset an issued part, that starts or ends with whitespace.
 
 **Writing** (`secrets.Writer`, `Resolver.Write`, `Resolver.Writable`): `mcp-auth` stores a token, and a run stores a
 rotated MCP OAuth refresh token back, through the source the reference names. `op://` reads the item with `op item

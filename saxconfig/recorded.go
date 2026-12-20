@@ -69,14 +69,13 @@ func (l *loader) recordFile(at *node) *node {
 		l.bad(at.path, "record_file %q: larger than %d MiB", rel, maxRecordFile>>20)
 		return nil
 	}
-	n, err := parseTree(b)
+	// Problems inside it name the file and its own JSON Pointer.
+	n, err := parseTreeAt(b, rel+"#")
 	if err != nil {
 		l.bad(at.path, "record_file %q: %v", rel, err)
 		return nil
 	}
 	l.lastRecord = b
-	// Problems inside it name the file and its own JSON Pointer.
-	prefixPaths(n, rel+"#")
 	if n.kind == 'o' {
 		if _, ok := n.obj["$comment"]; ok {
 			delete(n.obj, "$comment")
@@ -126,16 +125,6 @@ func (l *loader) recordProofParts(b []byte, caseID string) (sax.Proof, replayPar
 			x(f)
 		}
 	}, parts, nil
-}
-
-func prefixPaths(n *node, pre string) {
-	n.path = pre + n.path
-	for _, c := range n.obj {
-		prefixPaths(c, pre)
-	}
-	for _, c := range n.arr {
-		prefixPaths(c, pre)
-	}
 }
 
 // recordedReq is a test request that carried credentials, and its response, for the scope check
