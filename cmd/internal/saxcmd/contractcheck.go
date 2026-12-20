@@ -278,7 +278,7 @@ var helpCommands = []clicontract.HelpCommand{
 		Spends: []string{}, Saves: "the token, where <ref> says"},
 	{Name: "sax config", Args: "<command>", Does: "the config's tools: check, expand, flatten, pack, schema, manifest, plan, samples, record, pin, crawl, inventory, live-notice",
 		Spends: []string{"the product's API (record)", "the crawl's provider (crawl)"}, Saves: "what each writes: sax.lock, samples, an inventory"},
-	{Name: "sax key upload", Args: "--test <id> --env <VARIABLE> --url <link>", Does: "sends a test key from this machine's environment to a hosted free test's one-time upload link, never printed",
+	{Name: "sax key upload", Args: "--test <id> --env <VARIABLE> --url <link> [--via-proxy]", Does: "sends a test key from this machine's environment to a hosted free test's one-time upload link, never printed",
 		Spends: []string{}, Saves: "nothing here"},
 	{Name: "sax version", Args: "[--format json]", Does: "sax's version and the commit it was built from", Spends: []string{}, Saves: "nothing"},
 	{Name: "sax help", Args: "[command|topic]", Does: "this list; a command's flags; a topic of the config's reference", Spends: []string{}, Saves: "nothing"},
