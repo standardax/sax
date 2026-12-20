@@ -348,6 +348,15 @@ func keylessWork(c runfiles.SucceededCell) clicontract.Counts {
 	return out
 }
 
+// keylessWorkTested says what the keyless "the work" sub-row tested: not graded, but for an
+// attempt that failed on its own or voided.
+func keylessWorkTested(c runfiles.SucceededCell) string {
+	if c.Passed+c.Failed+c.Void == 0 {
+		return "not graded: a keyless run reaches a first call at most"
+	}
+	return "not graded but for what failed or voided on its own: a keyless run reaches a first call at most"
+}
+
 // made are a cell's attempts made.
 func made(c runfiles.SucceededCell) int { return c.Passed + c.Failed + c.Void + c.NotGraded }
 
@@ -402,7 +411,7 @@ func (u *useRun) stage(keep func(string) bool) clicontract.StageRow {
 		row.Sub = []clicontract.StageRow{signUp,
 			// As the use row settles them: not graded for what needed a key, but a keyless run that
 			// failed on its own (a key left in the workspace) or voided counts as that.
-			{Stage: "the work", Tested: "not graded: a keyless run reaches a first call at most", Counts: keylessWork(tot), Facts: []clicontract.Fact{}}}
+			{Stage: "the work", Tested: keylessWorkTested(tot), Counts: keylessWork(tot), Facts: []clicontract.Fact{}}}
 		if ready != nil {
 			row.Sub = append(row.Sub, readyStage(ready))
 		}
