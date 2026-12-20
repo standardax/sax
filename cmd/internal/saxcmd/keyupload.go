@@ -340,7 +340,7 @@ func keyUpload(ctx context.Context, test, env, rawURL, class string, viaProxy bo
 func keyUploadFailure(ctx context.Context, err error, sent bool, host string, viaProxy bool, proxyVar string, excluded, badProxy bool) string {
 	switch {
 	case sent:
-		return fmt.Sprintf("key upload: %s didn't answer after the key was sent to it; read the test (data.key.state says whether it was sealed) before trying again", host)
+		return fmt.Sprintf("key upload: %s didn't answer after the upload began (the key may have arrived); read the test (data.key.state says whether it was sealed) before trying again", host)
 	case ctx.Err() != nil:
 		return "key upload: stopped before the key was sent"
 	case tlsFailed(err) && viaProxy:

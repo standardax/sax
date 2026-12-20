@@ -384,7 +384,7 @@ func TestKeyUploadSentOrNot(t *testing.T) {
 	host := strings.TrimPrefix(srv.URL, "https://")
 	var out, errb bytes.Buffer
 	if code := keyUpload(context.Background(), testKeyID, "ACME_KEY", link, "test", false, getenv, &out, &errb); code != 1 ||
-		errb.String() != "key upload: "+host+" didn't answer after the key was sent to it; read the test (data.key.state says whether it was sealed) before trying again\n" {
+		errb.String() != "key upload: "+host+" didn't answer after the upload began (the key may have arrived); read the test (data.key.state says whether it was sealed) before trying again\n" {
 		t.Errorf("sent, no answer: %d %q", code, errb.String())
 	}
 	ctx, cancel := context.WithCancel(context.Background())
