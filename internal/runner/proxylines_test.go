@@ -112,8 +112,10 @@ func TestInFlightRequestsAreTheSessions(t *testing.T) {
 		t.Errorf("notes %q", r.notes)
 	}
 
-	// A grading command: the DELETE arrived before it started, its line while it ran.
+	// A grading command: the DELETE arrived before it started, its line while it ran. The sandbox's
+	// clock was read (no skew).
 	r, inst = newRun()
+	r.skewRead = true
 	line(inst, "GET", "https://api.example.com/session", start)
 	r.collect()
 	arrived := time.Now().Add(-2 * lateMargin) // well before the command starts
@@ -135,6 +137,46 @@ func TestInFlightRequestsAreTheSessions(t *testing.T) {
 	}
 	if g := r.rec.Graded["first"].Requests; len(g) != 2 || !strings.HasSuffix(g[0].URL, "/near-start") || !strings.HasSuffix(g[1].URL, "/grade-read") || g[1].Source != "grade" {
 		t.Errorf("first %+v", g)
+	}
+
+	// The sandbox's clock 1.5s behind the host's, under maxSkew so left uncorrected: the command's
+	// own request 0.2s after it started is still the command's, never the session's.
+	r, inst = newRun()
+	r.skewRead, r.skewStart = true, -1500*time.Millisecond
+	line(inst, "GET", "https://api.example.com/session", start)
+	r.collect()
+	r.exec = func(_ context.Context, argv []string, _ sandbox.ExecOptions) (sandbox.ExecResult, error) {
+		switch argv[0] {
+		case "/bin/mktemp":
+			return sandbox.ExecResult{Stdout: []byte("/tmp/sax-checks-abcdefghABCDEFGH\n")}, nil
+		case "/bin/cat":
+			return sandbox.ExecResult{}, nil
+		}
+		line(inst, "GET", "https://api.example.com/grade-read", time.Now().Add(200*time.Millisecond-1500*time.Millisecond))
+		return sandbox.ExecResult{}, nil
+	}
+	r.gradeRun("first", ExecSpec{Argv: []string{"first"}})
+	if len(r.rec.Requests) != 1 || len(r.rec.Graded["first"].Requests) != 1 {
+		t.Errorf("skewed clock: record %d, first %d", len(r.rec.Requests), len(r.rec.Graded["first"].Requests))
+	}
+
+	// The sandbox's clock unread: a line read after a command started is the command's, as before.
+	r, inst = newRun()
+	line(inst, "GET", "https://api.example.com/session", start)
+	r.collect()
+	r.exec = func(_ context.Context, argv []string, _ sandbox.ExecOptions) (sandbox.ExecResult, error) {
+		switch argv[0] {
+		case "/bin/mktemp":
+			return sandbox.ExecResult{Stdout: []byte("/tmp/sax-checks-abcdefghABCDEFGH\n")}, nil
+		case "/bin/cat":
+			return sandbox.ExecResult{}, nil
+		}
+		line(inst, "GET", "https://api.example.com/grade-read", start.Add(time.Second))
+		return sandbox.ExecResult{}, nil
+	}
+	r.gradeRun("first", ExecSpec{Argv: []string{"first"}})
+	if len(r.rec.Requests) != 1 || len(r.rec.Graded["first"].Requests) != 1 {
+		t.Errorf("unread clock: record %d, first %d", len(r.rec.Requests), len(r.rec.Graded["first"].Requests))
 	}
 }
 

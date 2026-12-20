@@ -781,9 +781,21 @@ func (r *run) lateRequests() {
 	}
 }
 
+// arrivalResidual is the sandbox clock's offset from the host's that a request's At still carries
+// (the skew read at the start that sandboxAt left uncorrected, under maxSkew), so placeLate compares
+// arrivals with the host's grading starts on one clock; false when the sandbox's clock couldn't be
+// read, or drifted during the run: then a request goes with the last grading command started when
+// it was read (or the session, before any), as before arrival was read.
+func (r *run) arrivalResidual() (time.Duration, bool) {
+	if !r.skewRead || r.skewDrift {
+		return 0, false
+	}
+	return r.skewStart - r.clockSkew, true
+}
+
 // lateMargin is how close to the first grading command's start a request's arrival can't be told
-// apart from it: the proxy's times are the sandbox's clock, corrected for its skew, the start the
-// host's. Such a request is the command's: a grading request filed as the agent's could fail a
+// apart from it: the proxy's times are the sandbox's clock, the start the host's, and the skew between
+// them is read to within a second (measureSkew). Such a request is the command's: a grading request filed as the agent's could fail a
 // Never the agent kept. The agent's processes are stopped before the command starts, so a request
 // of theirs arrives earlier still.
 const lateMargin = time.Second
@@ -802,13 +814,17 @@ type gradeStart struct {
 func (r *run) placeLate(qs []rec.Request) int {
 	var session []rec.Request
 	touched := map[string]bool{}
+	residual, known := r.arrivalResidual()
 	for _, q := range qs {
-		i := len(r.gradeStarts) - 1
-		for i >= 0 && r.gradeStarts[i].at > q.At {
-			i--
-		}
-		if i < 0 && len(r.gradeStarts) > 0 && q.At >= r.gradeStarts[0].at-lateMargin {
-			i = 0 // within the clocks' margin of the first command's start: its own, never the agent's
+		i := len(r.gradeStarts) - 1 // the last command started: where it lands when arrival can't be read
+		if known {
+			at := q.At - residual
+			for i >= 0 && r.gradeStarts[i].at > at {
+				i--
+			}
+			if i < 0 && len(r.gradeStarts) > 0 && at >= r.gradeStarts[0].at-lateMargin {
+				i = 0 // within the clocks' margin of the first command's start: its own, never the agent's
+			}
 		}
 		if i < 0 {
 			session = append(session, q)

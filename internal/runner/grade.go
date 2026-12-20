@@ -68,7 +68,9 @@ func (r *run) gradeRun(name string, s ExecSpec) {
 	harness, other, err := r.newRequests()
 	r.gradeReadFailed(err)
 	r.addRequests(harness)
-	r.placeLate(r.lateExercise(other))
+	if n := r.placeLate(r.lateExercise(other)); n > 0 {
+		r.notes = append(r.notes, fmt.Sprintf("%d request(s) of the session's reached the proxy's record after its requests were collected (in flight when they were): they're in the record", n))
+	}
 	dir := s.Dir
 	if dir == "" {
 		dir = AgentDir(r.spec.RepoGit)
@@ -107,7 +109,9 @@ func (r *run) gradeRun(name string, s ExecSpec) {
 	harness, own, err := r.newRequests()
 	r.gradeReadFailed(err)
 	r.addRequests(harness)
-	r.placeLate(r.lateExercise(own))
+	if n := r.placeLate(r.lateExercise(own)); n > 0 {
+		r.notes = append(r.notes, fmt.Sprintf("%d request(s) of the session's reached the proxy's record while %s ran (in flight when the session's were collected): they're in the record", n, name))
+	}
 	r.lastGraded = name
 }
 
