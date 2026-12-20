@@ -580,7 +580,7 @@ func (f *fixer) read(key string) (*cassetteEntry, bool) {
 	}
 	var ent cassetteEntry
 	// The digest, or (an entry an older sax stored) the key itself.
-	if json.Unmarshal(b, &ent) != nil || ent.Key != keyDigest(key) && ent.Key != key {
+	if json.Unmarshal(b, &ent) != nil || (ent.Key != keyDigest(key) && ent.Key != key) {
 		return nil, false
 	}
 	return &ent, true
@@ -777,9 +777,14 @@ func (p *Proxy) recordMiss(resp *http.Response, e *entry, r *http.Request) {
 	// format's match (a docs page's example token stays as the page has it).
 	vals := p.sec.valuesOnly()
 	h := http.Header(redactHeaderWith(vals, cleanStored(resp.Header), "", nil))
+	for k := range h {
+		if nameHoldsValue(k, vals) {
+			delete(h, k) // a header whose name holds a real value isn't stored at all
+		}
+	}
 	// The key's digest and the redacted Vary: no real value is stored in either.
 	ent := &cassetteEntry{Status: st, Header: h, Body: vals.Bytes(dec), Length: length,
-		Vary: h.Get("Vary"), Recorded: time.Now().UTC()}
+		Vary: strings.Join(h.Values("Vary"), ", "), Recorded: time.Now().UTC()}
 	got, err := p.fix.store(e.missKey, ent)
 	if err != nil {
 		// Not stored: the agent gets the live response as it came, and a later run misses again.

@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -262,18 +263,28 @@ func TestCassetteIsRedacted(t *testing.T) {
 	e := newEnv(t, cfg, map[string]http.HandlerFunc{"docs.vendor.test": func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Echo", realSign)
 		w.Header().Set("Vary", "Accept, X-"+realSign)
+		w.Header().Set("X-Echo-"+realSign, "1")
 		io.WriteString(w, "your secret is "+realSign)
 	}})
-	e.get("https://docs.vendor.test/echo?sig=" + realSign)
+	u := "https://docs.vendor.test/echo?sig=" + realSign
+	e.get(u)
 	files, _ := filepath.Glob(filepath.Join(cas, "*.json"))
-	for _, f := range files {
-		b, _ := os.ReadFile(f)
-		if strings.Contains(string(b), realSign) {
-			t.Fatal("the cassette holds a real value")
-		}
-	}
 	if len(files) != 1 {
 		t.Fatalf("files %v", files)
+	}
+	b, _ := os.ReadFile(files[0])
+	var ent cassetteEntry
+	if err := json.Unmarshal(b, &ent); err != nil {
+		t.Fatal(err)
+	}
+	stored := string(b) + string(ent.Body) + fmt.Sprint(ent.Header) + ent.Vary + ent.Key
+	if strings.Contains(stored, realSign) || strings.Contains(strings.ToLower(stored), strings.ToLower(realSign)) {
+		t.Fatalf("the cassette holds a real value: %s", stored)
+	}
+	pu, _ := url.Parse(u)
+	if ent.Key != keyDigest(cassetteKey("GET", pu, "")) || !strings.Contains(string(ent.Body), "your secret is sax-redacted.hook.s") ||
+		ent.Vary != "Accept, X-sax-redacted.hook.s" || ent.Header.Get("X-Echo") != "sax-redacted.hook.s" {
+		t.Errorf("stored key %q body %q vary %q echo %q", ent.Key, ent.Body, ent.Vary, ent.Header.Get("X-Echo"))
 	}
 }
 
