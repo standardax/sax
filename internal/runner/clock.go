@@ -50,6 +50,7 @@ func (r *run) remeasureSkew(sb sandbox.Instance) {
 	if !at.After(r.skewStartAt) {
 		return
 	}
+	r.skewCollect, r.skewCollectRead = skew, true
 	d := skew - r.skewStart
 	if d <= maxSkew && d >= -maxSkew {
 		return

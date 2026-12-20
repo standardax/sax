@@ -258,6 +258,7 @@ func (e *engine) Judge(ctx context.Context, ref suite.CaseRef, r *rec.Record, en
 	if ref.Pick != nil {
 		v.Incomplete = "" // a pick run's Check is empty: its classification, not a verdict, is its result
 		v.Pick, v.NoKeyedCall, v.NoKeyedCallExpected, v.AskedForKey = true, "", false, ""
+		v.ReadyUpToAuth = nil
 	}
 	v.Notes = append(v.Notes, rr.takeNotes()...)
 	return v

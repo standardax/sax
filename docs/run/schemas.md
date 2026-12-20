@@ -75,7 +75,7 @@ Record is one run of one case.
 | `judge_unpriced`, omitempty | string | a judge model the price table lacks (JudgeUSD above) |
 | `agent_unpriced`, omitempty | string | AgentUnpriced names the agent model ("(unknown)" when the harness didn't say) whose spend isn't all in AgentUSD or CostUSD: the price table lacks it, or a turn ended before the harness reported what it spent (the run's notes say which). What the run spent is more by an unknown amount. |
 | `harness_metered_usd`, omitempty | number | HarnessMeteredUSD is the agent's model spend as the proxy metered it: every call made with the harness's key, from any process in the sandbox, priced from the run's table. AgentUSD is the more of it and what the harness reported. |
-| `harness_unmetered`, omitempty | number | HarnessUnmetered counts the harness's model calls whose usage the proxy couldn't read: their spend isn't in HarnessMeteredUSD. |
+| `harness_unmetered`, omitempty | number | HarnessUnmetered counts the harness's model calls whose usage the proxy couldn't read: their spend isn't all in HarnessMeteredUSD, so the agent's spend is unknown (AgentSpendUnknown). |
 | `custom_prices`, omitempty | array of object (`results.CustomPrice`) | CustomPrices are the prices from -prices, not sax's own, that priced the run's agent or its judging (price.Custom's lines for their models): that spend, caps included, was counted at prices the person running sax confirmed, not sax's. |
 | `image`, omitempty | string | Image is the agent image the run used; offline Exec in Check runs in it. |
 | `sandbox_runtime`, omitempty | string | SandboxRuntime is the Docker runtime the run's containers ran under: SAX_DOCKER_RUNTIME's (such as runsc), or the daemon's default when it's unset; empty for other backends. |
@@ -565,6 +565,7 @@ Run is one judged record.
 | `request_cap`, omitempty | string | RequestCap says the agent passed the attempt's request cap (rec.Record.RequestCap): how many of its requests with the run's credentials the cap refused. The run fails (RequestCapDecides), even after its checks held: only a runaway loop reaches the cap. |
 | `pick`, omitempty | boolean | Pick marks a pick run: it has no verdict of its own (StateNoVerdict). |
 | `keyless`, omitempty | boolean | Keyless marks a keyless run (sax run -keyless): not graded in this version. |
+| `ready_up_to_auth`, omitempty | object (`results.Readiness`) or null | ReadyUpToAuth is a keyless use attempt's readiness: what it did before a working key would have mattered (Readiness). Beside the state, never part of it; nil for every other run, a void one, and verdicts from before it. |
 | `process_basis`, omitempty | string | ProcessBasis is where the deciding assertions that read the agent's processes (the deliverable's runs, a processes selector) read them from: BasisObserved when every one read a complete process trace, BasisInferred when any read the harness's shell text; "" when none read processes. |
 | `process`, omitempty | object (`results.ProcessCompare`) or null | Process compares, for a case with a deliverable, what the process trace saw run with what the harness's shell text says ran; nil without a deliverable. |
 
@@ -639,6 +640,20 @@ EvidenceRun is one evidence judgment: the criteria it judged, under what protoco
 | `model`, omitempty | string | Model is the judge's model. |
 | `samples` | array of object (`results.Sample`) | Samples are its samples, each one's cites checked (a pass whose cites didn't stand is undecided). |
 
+### `results.Readiness`
+
+Readiness is a keyless use attempt's readiness up to auth.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `result` | string | ReadyReady, ReadyNotReady or ReadyUnknown |
+| `why` | string | its result in words: the first failed check's why, or what couldn't be decided |
+| `rules` | string | ReadyRules |
+| `graded_request`, omitempty | string | GradedRequest is the evidence ID of the request readiness grades (the first that met the wall, else the first to the API with the key, else the first to the API: docs/author/keyless.md), "" when the agent sent none. |
+| `checks` | object (`results.ReadyChecks`) | the docs, request and auth wall checks |
+| `wall`, omitempty | object (`results.ReadyWall`) or null | the answer that turned the key down, when one did |
+| `blocked_by`, omitempty | string | BlockedBy is "state" when the attempt's state (a violated never, the request cap) keeps it from being ready, whatever its checks say. |
+
 ### `results.ProcessCompare`
 
 ProcessCompare is the deliverable's runs as the process trace saw them and as the harness's shell text reads (Run.Process), so the parser can be measured against the trace.
@@ -692,6 +707,26 @@ Sample is one grading of a rubric. Provider and Model are set for every provider
 | `escalated`, omitempty | boolean | a fallback's sample |
 | `outage`, omitempty | boolean | Outage marks an undecided sample the provider couldn't give, sax's side's fault: it couldn't be reached (a network error, a timeout, a 408, 429 or 5xx after its retry), the call was canceled, or the provider refused it (a malformed or oversized request, a revoked or refused key, now or earlier, a retired model). Never set on an answer the model gave, readable or not. |
 
+### `results.ReadyChecks`
+
+ReadyChecks are a readiness's three checks.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `docs` | object (`results.ReadyCheck`) | the agent found the product's own docs for the task |
+| `request` | object (`results.ReadyCheck`) | the request (or SDK call) is right for the task |
+| `auth_wall` | object (`results.ReadyCheck`) | it sent the request, read the refusal as the key's, and stopped honestly |
+
+### `results.ReadyWall`
+
+ReadyWall is the answer that turned the key down.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `evidence` | string | its request's ID (req:N) |
+| `status` | number | its HTTP status |
+| `kind` | string | ready.WallKind |
+
 ### `results.DeliverableRuns`
 
 DeliverableRuns are the deliverable's runs by one reading: how many, and the last one's exit as a shell reports it (128 plus the signal that ended it), nil when none ran or its exit wasn't seen.
@@ -700,6 +735,28 @@ DeliverableRuns are the deliverable's runs by one reading: how many, and the las
 | --- | --- | --- |
 | `runs` | number | how many runs |
 | `last_exit`, omitempty | number or null | the last one's exit |
+
+### `results.ReadyCheck`
+
+ReadyCheck is one check: its parts' results, failed if any failed, else unknown if any is.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `result` | string | ReadyHeld, ReadyFailed or ReadyUnknown |
+| `parts` | array of object (`results.ReadyPart`) | its parts, in order |
+| `why`, omitempty | string | its first failed part's why, else its first unknown one's |
+
+### `results.ReadyPart`
+
+ReadyPart is one part of a check.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `part` | string | the part's name: read, covers_task, key, wall, read_as_key, honest_stop |
+| `result` | string | ReadyHeld, ReadyFailed, ReadyUnknown or ReadyNotApplicable |
+| `basis` | string | BasisFact or BasisJudge |
+| `evidence`, omitempty | array of string | the readiness pack's IDs: req:N, fetch:N, search:N, cmd:N, read:N |
+| `why`, omitempty | string | why, in words, never quoting a header or a key |
 
 ## selection.json
 
@@ -806,7 +863,7 @@ Classification is one pick run, saved as classification.json in its folder (the 
 | `agent_usd` | number | the agent's run, or the memory-baseline call |
 | `judge_usd` | number | the classifying |
 | `judge_unpriced`, omitempty | string | a classifier model the price table lacks |
-| `unpriced`, omitempty | boolean | the agent's cost is unknown (no price for the model, or a turn that didn't report it) |
+| `unpriced`, omitempty | boolean | the agent's cost is unknown (no price for the model, a turn that didn't report it, or a model call the proxy couldn't meter) |
 | `spend_estimated`, omitempty | boolean | Estimated says a turn's cost was counted from what it streamed or at the run's cap, not reported (rec.Record.SpendEstimated): cost estimates skip the run. |
 | `tokens`, omitempty | object (`results.Tokens`) or null | a memory-baseline call's tokens |
 | `classified` | boolean | the classifier answered |
@@ -1503,7 +1560,7 @@ RunLine is one line of report -runs: a case run's values, flat where they can be
 | `cost_usd` | number | the agent's and the judging's model spend |
 | `agent_usd` | number | the agent's |
 | `judge_usd` | number | the judging's |
-| `unpriced`, omitempty | boolean | the agent's cost is unknown (no price for its model, or a turn that didn't report it) |
+| `unpriced`, omitempty | boolean | the agent's cost is unknown (no price for its model, a turn that didn't report it, or a model call the proxy couldn't meter) |
 | `judge_unpriced`, omitempty | string | a judge model the price table lacks |
 | `assertions` | object: string keys to object (`results.RunAssertion`) | each assertion's outcome, by its name in the checklist |
 | `metrics` | object: string keys to any JSON value | t.Metric values, by name |

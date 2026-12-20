@@ -240,7 +240,7 @@ func RunRepeatsChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runD
 			file.noteRun(runDir, cell.c.ID, cell.harness, rr.Dir, res, err)
 			results = append(results, rr)
 			switch {
-			case rr.Error == "" && res.Record != nil && StoppedByCap(res.Record.Stopped, res.Record.AgentUnpriced, res.Record.JudgeUnpriced):
+			case rr.Error == "" && StoppedByCap(res.Record):
 				capStops++ // a cap stopped it: the command exits 3 unless something else failed
 			case Continuable(res, err):
 				undecided++ // saved, its spend known, undecided or a registry's or a provider's fault: the command exits 1

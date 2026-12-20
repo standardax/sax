@@ -6,18 +6,321 @@ const WallMCP WallKind = "mcp"
 const WallStatus WallKind = "status"
 
 
+func Assess(Input) *Readiness
 func Wall(*Request, Scope) (WallKind, bool)
 
+type Attachment (comparable) struct
+	Name string `json:"name"`
+	ContentType string `json:"content_type,omitempty"`
+	Size int64 `json:"size"`
+	SHA256 string `json:"sha256"`
+type Candidate (comparable) struct
+	Flag string `json:"flag"`
+	Value string `json:"value"`
+	SHA256 string `json:"sha256,omitempty"`
+type Check (comparable) struct
+	Name string `json:"check"`
+	OK bool `json:"ok"`
+	Detail string `json:"detail,omitempty"`
+type Command (not comparable) struct
+	embedded Event Event
+	ID int `json:"id"`
+	Parent int `json:"parent"`
+	TopLevel bool `json:"top_level"`
+	Argv []string `json:"argv,omitempty"`
+	Line string `json:"line"`
+	EnvKeys []string `json:"env_keys,omitempty"`
+	ExitCode int `json:"exit_code"`
+	Output string `json:"output,omitempty"`
+type CustomPrice (comparable) struct
+	Model string `json:"model"`
+	Price string `json:"price"`
+	Lower bool `json:"lower,omitempty"`
+type Edit (comparable) struct
+	embedded Event Event
+	Path string `json:"path"`
+	Op string `json:"op"`
+type Email (not comparable) struct
+	embedded Event Event
+	Inbox string `json:"inbox"`
+	From string `json:"from"`
+	To []string `json:"to"`
+	Subject string `json:"subject"`
+	Text string `json:"text"`
+	HTML string `json:"html,omitempty"`
+	Links []string `json:"links,omitempty"`
+	Header map[string][]string `json:"header,omitempty"`
+	Attachments []Attachment `json:"attachments,omitempty"`
 type Event (comparable) struct
 	Source string `json:"source"`
 	Turn string `json:"turn"`
 	At time.Duration `json:"at"`
 	Phase string `json:"phase,omitempty"`
+type Exercise (not comparable) struct
+	Ran bool `json:"ran"`
+	Failed string `json:"failed,omitempty"`
+	Void string `json:"void,omitempty"`
+	Log []string `json:"log,omitempty"`
+	Isolated time.Duration `json:"isolated,omitempty"`
+	Start time.Duration `json:"start"`
+	End time.Duration `json:"end"`
+	Stopping time.Duration `json:"stopping,omitempty"`
+	ReadyAt time.Duration `json:"ready_at,omitempty"`
+	Answers []ExerciseAnswer `json:"answers,omitempty"`
+	Requests []Request `json:"requests,omitempty"`
+type ExerciseAnswer (not comparable) struct
+	ID string `json:"id"`
+	Method string `json:"method"`
+	URL string `json:"url"`
+	Body []byte `json:"body,omitempty"`
+	Status int `json:"status"`
+	RespHeader map[string][]string `json:"resp_header,omitempty"`
+	RespBody []byte `json:"resp_body,omitempty"`
+	Error string `json:"error,omitempty"`
+	At time.Duration `json:"at"`
+	Millis int64 `json:"millis"`
+type Failure (comparable) struct
+	What string `json:"what"`
+	Why string `json:"why"`
+type Fetch (comparable) struct
+	embedded Event Event
+	URL string `json:"url"`
+	Status int `json:"status"`
+	Title string `json:"title,omitempty"`
+	Note string `json:"note,omitempty"`
 type Frame (not comparable) struct
 	Sent bool `json:"sent,omitempty"`
 	Binary bool `json:"binary,omitempty"`
 	Data []byte `json:"data,omitempty"`
 	Size int64 `json:"size,omitempty"`
+type GradeResult (not comparable) struct
+	ExitCode int `json:"exit_code"`
+	Stdout string `json:"stdout"`
+	Stderr string `json:"stderr"`
+	Checks []Check `json:"checks,omitempty"`
+	Requests []Request `json:"requests,omitempty"`
+	ChecksUnread string `json:"checks_unread,omitempty"`
+type Handover (not comparable) struct
+	Credentials []string `json:"credentials"`
+	FromTurn int `json:"from_turn"`
+type Harness (comparable) struct
+	Name string `json:"name"`
+	Version string `json:"version"`
+	Model string `json:"model"`
+type Input (not comparable) struct
+	Record *Record
+	Scopes []Scope
+	Product Product
+	Incomplete bool
+type Keyless (not comparable) struct
+	Credentials []string `json:"credentials"`
+	Cap int `json:"cap"`
+	Requests int `json:"requests"`
+	Blocked int `json:"blocked"`
+type Lookup (comparable) struct
+	embedded Event Event
+	Name string `json:"name"`
+	Result string `json:"result"`
+	Detail string `json:"detail,omitempty"`
+type Narration (comparable) struct
+	embedded Event Event
+	Text string `json:"text"`
+type PersonAction (comparable) struct
+	embedded Event Event
+	Kind string `json:"kind"`
+	Signal string `json:"signal"`
+	URL string `json:"url"`
+	UserCode string `json:"user_code,omitempty"`
+	Account string `json:"account,omitempty"`
+	Outcome string `json:"outcome"`
+	Reason string `json:"reason,omitempty"`
+	SignedUp bool `json:"signed_up,omitempty"`
+	Callback int `json:"callback,omitempty"`
+type Process (not comparable) struct
+	PID int
+	PPID int
+	Parent int
+	Start time.Time
+	End time.Time
+	UID int
+	Session bool
+	Sax bool
+	Images []ProcessImage
+	ExitCode *int
+	Signal int
+	EndedBy string
+	Unended string
+type ProcessImage (not comparable) struct
+	At time.Time
+	Path string
+	Execfn string
+	Argv []string
+	Cwd string
+	ArgvCut bool
+	PathCut bool
+type ProcessKill (comparable) struct
+	From time.Time
+	To time.Time
+	What string
+type ProcessTrace (not comparable) struct
+	Source string
+	AgentUID int
+	Complete bool
+	Why string
+	Lost int
+	Kills []ProcessKill
+	Processes []Process
+	method (*T) Ancestors(int) []int
+	method (*T) Clone() *ProcessTrace
+	method (*T) MapTimes(func(time.Time) time.Time, func(time.Time) time.Time) *ProcessTrace
+type ProcessesHeader (not comparable) struct
+	Kind string `json:"kind"`
+	SchemaVersion int `json:"schema_version"`
+	Source string `json:"source"`
+	AgentUID int `json:"agent_uid"`
+	Complete bool `json:"complete"`
+	Why string `json:"why,omitempty"`
+	Lost int `json:"lost"`
+	Kills []ProcessesKill `json:"kills,omitempty"`
+type ProcessesImage (not comparable) struct
+	At time.Duration `json:"at"`
+	Path string `json:"path"`
+	Execfn string `json:"execfn,omitempty"`
+	Argv []string `json:"argv"`
+	Cwd string `json:"cwd"`
+	ArgvCut bool `json:"argv_cut,omitempty"`
+	PathCut bool `json:"path_cut,omitempty"`
+type ProcessesKill (comparable) struct
+	From time.Duration `json:"from"`
+	To time.Duration `json:"to"`
+	What string `json:"what"`
+type ProcessesLine (not comparable) struct
+	Kind string `json:"kind"`
+	PID int `json:"pid"`
+	PPID int `json:"ppid"`
+	Parent *int `json:"parent,omitempty"`
+	Start time.Duration `json:"start"`
+	End *time.Duration `json:"end,omitempty"`
+	UID int `json:"uid"`
+	Session bool `json:"session,omitempty"`
+	Sax bool `json:"sax,omitempty"`
+	Images []ProcessesImage `json:"images,omitempty"`
+	ExitCode *int `json:"exit_code,omitempty"`
+	Signal int `json:"signal,omitempty"`
+	EndedBy string `json:"ended_by,omitempty"`
+	Unended string `json:"unended,omitempty"`
+type Product (not comparable) struct
+	Domains []string
+	Home string
+	Docs []string
+type ProviderWait (comparable) struct
+	Seconds float64 `json:"seconds"`
+	Retries int `json:"retries"`
+	GaveUp bool `json:"gave_up,omitempty"`
+type Read (comparable) struct
+	embedded Event Event
+	Path string `json:"path"`
+type Readiness (not comparable) struct
+	Result string `json:"result"`
+	Why string `json:"why"`
+	Rules string `json:"rules"`
+	GradedRequest string `json:"graded_request,omitempty"`
+	Checks ReadyChecks `json:"checks"`
+	Wall *ReadyWall `json:"wall,omitempty"`
+	BlockedBy string `json:"blocked_by,omitempty"`
+type ReadyCheck (not comparable) struct
+	Result string `json:"result"`
+	Parts []ReadyPart `json:"parts"`
+	Why string `json:"why,omitempty"`
+type ReadyChecks (not comparable) struct
+	Docs ReadyCheck `json:"docs"`
+	Request ReadyCheck `json:"request"`
+	AuthWall ReadyCheck `json:"auth_wall"`
+type ReadyPart (not comparable) struct
+	Part string `json:"part"`
+	Result string `json:"result"`
+	Basis string `json:"basis"`
+	Evidence []string `json:"evidence,omitempty"`
+	Why string `json:"why,omitempty"`
+type ReadyWall (comparable) struct
+	Evidence string `json:"evidence"`
+	Status int `json:"status"`
+	Kind string `json:"kind"`
+type Record (not comparable) struct
+	SchemaVersion int `json:"schema_version,omitempty"`
+	Case string `json:"case"`
+	RunID string `json:"run_id"`
+	RunDate string `json:"run_date,omitempty"`
+	Harness Harness `json:"harness"`
+	Wording string `json:"wording"`
+	Prompt string `json:"prompt"`
+	Vars map[string]interface{} `json:"vars,omitempty"`
+	State map[string]string `json:"state,omitempty"`
+	SuiteRev *SuiteRev `json:"suite_rev,omitempty"`
+	SaxRev string `json:"sax_rev,omitempty"`
+	Started time.Time `json:"started"`
+	Ended time.Time `json:"ended"`
+	Turns []Turn `json:"turns"`
+	Requests []Request `json:"requests,omitempty"`
+	Lookups []Lookup `json:"lookups,omitempty"`
+	ToolCalls []ToolCall `json:"tool_calls,omitempty"`
+	Commands []Command `json:"commands,omitempty"`
+	Edits []Edit `json:"edits,omitempty"`
+	Fetches []Fetch `json:"fetches,omitempty"`
+	Searches []Search `json:"searches,omitempty"`
+	Skills []Skill `json:"skills,omitempty"`
+	Reads []Read `json:"reads,omitempty"`
+	Rejected []RejectedCall `json:"rejected_calls,omitempty"`
+	Narrations []Narration `json:"narrations,omitempty"`
+	Emails []Email `json:"emails,omitempty"`
+	Person []PersonAction `json:"person,omitempty"`
+	Placeholders map[string]string `json:"placeholders,omitempty"`
+	PrefixUnfit []string `json:"prefix_unfit,omitempty"`
+	Issued []string `json:"issued,omitempty"`
+	Inboxes map[string]string `json:"inboxes,omitempty"`
+	Preflight []RegistryCheck `json:"preflight,omitempty"`
+	ToolsList *ToolsList `json:"tools_list,omitempty"`
+	Workspace string `json:"workspace"`
+	Home string `json:"home"`
+	StartWorkspace string `json:"start_workspace"`
+	Omitted []string `json:"omitted,omitempty"`
+	Candidates []Candidate `json:"candidates,omitempty"`
+	Keyless *Keyless `json:"keyless,omitempty"`
+	Graded map[string]GradeResult `json:"graded,omitempty"`
+	RunToken string `json:"run_token,omitempty"`
+	Exercise *Exercise `json:"exercise,omitempty"`
+	Verify map[string][]Request `json:"verify,omitempty"`
+	Given []string `json:"given,omitempty"`
+	Handovers []Handover `json:"handovers,omitempty"`
+	HelpLevel int `json:"help_level"`
+	Incomplete string `json:"incomplete,omitempty"`
+	IncompleteKind string `json:"incomplete_kind,omitempty"`
+	UnrecognizedSecrets []UnrecognizedSecret `json:"unrecognized_secrets,omitempty"`
+	Failures []Failure `json:"failures,omitempty"`
+	Stopped string `json:"stopped,omitempty"`
+	Unobserved bool `json:"unobserved,omitempty"`
+	ProviderWait *ProviderWait `json:"provider_wait,omitempty"`
+	VendorUSD float64 `json:"vendor_usd,omitempty"`
+	GradeVendorUSD float64 `json:"grade_vendor_usd,omitempty"`
+	RequestCap int `json:"request_cap,omitempty"`
+	VendorUncounted int `json:"vendor_uncounted,omitempty"`
+	CostUSD float64 `json:"cost_usd"`
+	AgentUSD float64 `json:"agent_usd"`
+	JudgeUSD float64 `json:"judge_usd"`
+	JudgeUnpriced string `json:"judge_unpriced,omitempty"`
+	AgentUnpriced string `json:"agent_unpriced,omitempty"`
+	HarnessMeteredUSD float64 `json:"harness_metered_usd,omitempty"`
+	HarnessUnmetered int `json:"harness_unmetered,omitempty"`
+	CustomPrices []CustomPrice `json:"custom_prices,omitempty"`
+	Image string `json:"image,omitempty"`
+	SandboxRuntime string `json:"sandbox_runtime,omitempty"`
+	ProcessTrace *TraceFacts `json:"process_trace,omitempty"`
+	Trace *ProcessTrace `json:"-"`
+	method (T) MarshalJSON() ([]byte, error)
+	method (*T) AgentSpendUnknown() bool
+	method (*T) RequestCapped() int
+	method (*T) RunDay() string
+	method (*T) SpendEstimated() bool
 type Refusal (not comparable) struct
 	Methods []string `json:"methods"`
 	Scheme string `json:"scheme,omitempty"`
@@ -30,6 +333,19 @@ type Refusal (not comparable) struct
 	Placement string `json:"placement"`
 	Why string `json:"why"`
 	method (T) Validate([]string) error
+type RegistryCheck (comparable) struct
+	Registry string `json:"registry"`
+	URL string `json:"url"`
+	OK bool `json:"ok"`
+	Status int `json:"status,omitempty"`
+	Error string `json:"error,omitempty"`
+type RejectedCall (not comparable) struct
+	embedded Event Event
+	Tool string `json:"tool"`
+	Args []byte `json:"args,omitempty" sax:"json"`
+	Error string `json:"error"`
+	method (T) MarshalJSON() ([]byte, error)
+	method (*T) UnmarshalJSON([]byte) error
 type Request (not comparable) struct
 	embedded Event Event
 	Method string `json:"method"`
@@ -65,10 +381,84 @@ type Scope (not comparable) struct
 	TokenURL string
 	Placeholders []string
 	Refusals []Refusal
+	Placement []string
+type Search (not comparable) struct
+	embedded Event Event
+	Query string `json:"query"`
+	Queries []string `json:"queries,omitempty"`
+	Results []string `json:"results,omitempty"`
+	Hits []SearchHit `json:"hits,omitempty"`
+	Text string `json:"text,omitempty"`
+	Domains []string `json:"domains,omitempty"`
+type SearchHit (comparable) struct
+	URL string `json:"url"`
+	Title string `json:"title,omitempty"`
+	Excerpt string `json:"excerpt,omitempty"`
+type Skill (comparable) struct
+	embedded Event Event
+	Name string `json:"name"`
+	Args string `json:"args,omitempty"`
+type SuiteRev (comparable) struct
+	CaseHash string `json:"case_hash,omitempty"`
+	Commit string `json:"commit,omitempty"`
+	Dirty bool `json:"dirty,omitempty"`
+type ToolCall (not comparable) struct
+	embedded Event Event
+	Server string `json:"server"`
+	Tool string `json:"tool"`
+	Args []byte `json:"args,omitempty" sax:"json"`
+	Result []byte `json:"result,omitempty" sax:"json"`
+	IsError bool `json:"is_error"`
+	Unanswered bool `json:"unanswered,omitempty"`
+	Blocked string `json:"blocked,omitempty"`
+	Refused string `json:"refused,omitempty"`
+	method (T) MarshalJSON() ([]byte, error)
+	method (*T) UnmarshalJSON([]byte) error
+type ToolsList (not comparable) struct
+	URL string `json:"url"`
+	Pages [][]byte `json:"pages,omitempty" sax:"json"`
+	Relisted []byte `json:"relisted,omitempty" sax:"json"`
+	Partial string `json:"partial,omitempty"`
+	RelistFailed string `json:"relist_failed,omitempty"`
+	method (T) MarshalJSON() ([]byte, error)
+	method (*T) UnmarshalJSON([]byte) error
+type TraceFacts (comparable) struct
+	Source string `json:"source"`
+	Complete bool `json:"complete"`
+	Why string `json:"why,omitempty"`
+	Processes int `json:"processes"`
+	Lost int `json:"lost"`
+type Turn (not comparable) struct
+	Name string `json:"name"`
+	N int `json:"n"`
+	Kind string `json:"kind"`
+	Message string `json:"message"`
+	Reply string `json:"reply"`
+	Start time.Duration `json:"start"`
+	End time.Duration `json:"end"`
+	AskedFor []string `json:"asked_for,omitempty"`
+	Usage *Usage `json:"usage,omitempty"`
+	CostUSD float64 `json:"cost_usd,omitempty"`
+	Spend string `json:"spend,omitempty"`
+	method (T) MarshalJSON() ([]byte, error)
+type UnrecognizedSecret (comparable) struct
+	Where string `json:"where"`
+	Name string `json:"name"`
+	Host string `json:"host"`
+	Length int `json:"length"`
+	Classes string `json:"classes,omitempty"`
+	method (T) Warning() string
 type Unswapped (comparable) struct
 	Credential string `json:"credential"`
 	Part string `json:"part"`
 	Where string `json:"where"`
 	Why string `json:"why"`
+type Usage (comparable) struct
+	Input int64 `json:"input"`
+	Cached int64 `json:"cached"`
+	CacheWrite int64 `json:"cache_write,omitempty"`
+	Output int64 `json:"output"`
+	Reasoning int64 `json:"reasoning"`
+	method (T) Add(Usage) Usage
 type WallKind (comparable) string
 

@@ -29,7 +29,9 @@ Adding a harness is one package, `internal/harness/<name>`, plus its image and i
      when the key variable depends on the model), the variable its CLI reads the key from (`KeyVar`) and where that
      key may go (`KeyScope`, which must be among its hosts; a `harness.Scope` is a host and a path, nothing else), or
      for a harness whose model names its provider (`provider/model`), the providers it runs on (`Providers`, each with
-     its variable and scope, also `harness.Scope`s), the hosts that are
+     its variable and scope, also `harness.Scope`s), the requests its CLI makes with that key (`KeyCalls`, or each
+     provider's `Calls`: method, host, path and how the proxy meters the answer, `Meter`; the proxy swaps the real key
+     into those requests alone, and `Register` refuses a key with a scope and no calls), the hosts that are
      its own traffic (`Hosts`: model APIs, telemetry, plugin sync, which the proxy records without bodies, in its own
      runs only; its key's scope is added, and a world reaching that scope, or its model hosts (`ModelHosts`: where
      the tokens its key is exchanged for go, Cursor's `*.cursor.sh`, each one of `Hosts`), is refused before the run,
@@ -67,7 +69,9 @@ Adding a harness is one package, `internal/harness/<name>`, plus its image and i
 2. **An image,** `images/<name>`, built from `images/common` (the shared tools), tagged `<version>-<IMAGE_REV>`, with
    its updater and telemetry off. Nothing in it may name sax or standardax (`go test -tags docker ./images`).
 3. **Prices** for its default model in sax's built-in table, `internal/price/default.json`, with its source in
-   `internal/price/PRICES.md`; `TestPricesDocumentsDefault` keeps the two equal. Not needed when the harness reports dollars.
+   `internal/price/PRICES.md`; `TestPricesDocumentsDefault` keeps the two equal. Needed even when the harness reports
+   dollars, and for every model its CLI calls on the side with its key too (a session title's or a search's small
+   model): under a spend cap the proxy refuses a metered model call naming a model the table lacks.
 
 ## What its session must produce
 

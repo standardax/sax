@@ -31,6 +31,10 @@ type Call struct {
 	Meter string
 	// PerCallUSD is what each answered call costs with Meter MeterPerCall.
 	PerCallUSD float64
+	// WebSearch says the call is one web search the provider bills per call: the runner prices it
+	// at the run's model's web search fee, as the harness's driver prices the searches it reports,
+	// and at PerCallUSD (the provider's highest fee) when the model's price has none.
+	WebSearch bool
 }
 
 // The ways a call's response is metered: the provider's own usage figures, priced with sax's

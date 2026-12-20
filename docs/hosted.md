@@ -22,7 +22,9 @@ The hosted service is live at `https://api.standardax.com` (its OpenAPI spec is 
 Your coding agent asks for your plan approval and explicit owner consent before making any start call:
 
 - **Sent to start the test:** your product URL, goal, up to three task descriptions, two pick prompts with alternatives,
-  optional API/MCP URLs, optional non-secret config values (such as a sandbox base URL), and your consent record.
+  optional API/MCP URLs, optional non-secret config values (such as a sandbox base URL), on a keyless test the
+  readable prefix your docs show your keys start with (such as `sk_test_`, so the agents' placeholder key has your
+  keys' shape; never a key), and your consent record.
 - **Posted back as findings (optional):** after the test finishes, your agent verifies what failed against your local
   code, docs and any read-only analytics or issue sources you approved, then posts plain-text findings (`sax/findings.json`)
   to your report. No source files, raw analytics rows, personal data or credentials are sent.
@@ -35,7 +37,8 @@ the first authenticated call, you can supply a **test or sandbox key**:
 - Your coding agent only names the environment variable (for example `ACME_TEST_KEY`) and the API hosts it is scoped to. It never reads or sends the key value.
 - Starting the test returns a one-time upload command valid for one hour:
   `sax key upload --test <id> --env <VAR> --url <upload_url>`.
-- You run that command in your own terminal. The key is sealed on arrival, sent only to the declared hosts inside the
+- You run that command in your own terminal (when `sax` isn't on your `PATH`, your agent prints it with the installed
+  binary's full path in place of `sax`). The key is sealed on arrival, sent only to the declared hosts inside the
   sandbox proxy, and deleted when the `use` stage finishes. Live (production) keys are refused.
 - The command sends the key straight to the share host, never through a proxy your shell names: a proxy that inspects
   TLS could read it. If your shell reaches the internet only through a proxy, it says so; run it from a shell with

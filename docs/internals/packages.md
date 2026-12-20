@@ -366,7 +366,7 @@ needs its row in the table, by hand.
 
 <!-- generated: begin (go generate ./... writes this list; don't edit it) -->
 
-- `sax` (root): ~21k lines; imports appfile, bundle, cli, conffmt, detect, endpoint, gradetrust, harness, inbox, llm, manifest, mcp, measure, mention, netguard, pattern, proctrace, proxy, query, rec, redact, runfiles, runner, sandbox, saxhook, saxlock, secrets, srcscan, standin, suite, verdict.
+- `sax` (root): ~21k lines; imports appfile, bundle, cli, conffmt, detect, endpoint, gradetrust, harness, inbox, llm, manifest, mcp, measure, mention, netguard, pattern, proctrace, proxy, query, ready, rec, redact, runfiles, runner, sandbox, saxhook, saxlock, secrets, srcscan, standin, suite, verdict.
 
 - `apianswer`: 300 lines; imports nothing from the module.
 
@@ -500,7 +500,7 @@ needs its row in the table, by hand.
 
 - `internal/proctrace`: 860 lines; imports nothing from the module.
 
-- `internal/proxy`: ~13k lines; imports detect, hostnet, mcp, mcpauth, netguard, pattern, price, proxyenv, query, rec, redact, sse, standin.
+- `internal/proxy`: ~17k lines; imports detect, hostnet, mcp, mcpauth, netguard, pattern, price, proxyenv, query, rec, redact, sse, standin.
 
 - `internal/proxyenv`: 90 lines; imports nothing from the module.
 
@@ -560,7 +560,7 @@ needs its row in the table, by hand.
 
 - `internal/verdict`: 830 lines; imports nothing from the module.
 
-- `ready`: 710 lines; imports apianswer, pattern, query, results, sse.
+- `ready`: 1.4k lines; imports apianswer, pattern, query, results, sse, verdict.
 
 - `results`: 780 lines; imports proctrace, rec, runfiles, verdict.
 

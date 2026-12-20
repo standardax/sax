@@ -118,6 +118,13 @@ type (
 	Sample       = verdict.Sample
 	VerdictEvent = verdict.Event
 	Metric       = verdict.Metric
+	// Readiness is a keyless use attempt's readiness up to auth (Verdict.ReadyUpToAuth), its checks,
+	// parts and the answer that turned the key down (package ready assesses it).
+	Readiness   = verdict.Readiness
+	ReadyChecks = verdict.ReadyChecks
+	ReadyCheck  = verdict.ReadyCheck
+	ReadyPart   = verdict.ReadyPart
+	ReadyWall   = verdict.ReadyWall
 )
 
 // A run's states (Run.State, Verdict.State).

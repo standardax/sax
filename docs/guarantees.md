@@ -93,8 +93,11 @@ index, a line a section.
    request posing as Claude Code's fetch tool, for the exact URL a WebFetch asked for, labelled the harness's, and a
    WebFetch whose URL the tool sends in another form left the agent's; a local MCP server counted as started by a call
    forwarded unanswered, and a start failed by exhausting the sidecar's processes; a candidate file's secret inside an archive; a run folder given
-   from inside a run, an older crashed run, and an uncommitted run left out of `report`; the harness's model key
-   spends uncounted when a process other than its CLI calls the provider with it; an agy turn cut at its print
+   from inside a run, an older crashed run, and an uncommitted run left out of `report`; a run can pass its share of
+   the cap by its last turn and by the harness's model calls in flight when the proxy reaches it (at most 4), Cursor's
+   model calls count only as Cursor reports them, a call whose usage the proxy can't read is counted only as
+   unmetered (`harness_unmetered`), and a provider's surcharge a request doesn't ask for is priced at
+   the model's table rates; an agy turn cut at its print
    timeout may leave its model call in flight uncounted; a Go suite's transition across an exercise is tied to it by
    time alone, and a config's state after on a list endpoint that doesn't bind the token and the state to one item.
 4. [Scanning a run folder](#scanning-a-run-folder-scan): secrets of no known shape, formats scoped to a slot or path,
@@ -123,9 +126,7 @@ index, a line a section.
    not the overrides and loose paths guards read; file-change filters compare content only, never a start-ignored
    file without `IncludeIgnored()`; a `target` folder left out at the start is unseen all run; a re-judge that can't
    write `verdict.json` leaves the earlier one.
-11. [The static probe](#the-static-probe): a run can pass its share of the cap by its last turn
-    and by the harness's model calls in flight when the proxy reaches it (item 3),
-    a classifier answer over the size held can cost more than held, and an error that settles neither (a TLS
+11. [The static probe](#the-static-probe): a classifier answer over the size held can cost more than held, and an error that settles neither (a TLS
     handshake or response timeout, a private address) is neither the vendor's finding nor the no-network exit 1.
 12. [The crawl](#the-crawl): sign-in and bot-wall detection are heuristic; the report's opened counts see only
     fetch-tool and shell reads; a pick prompt may paraphrase a crawled
@@ -693,11 +694,13 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `TestZombieLeaderSurvivesKill`, Modal's `TestKillScriptReachesAZombieLeadersThreads`): the sandbox's own processes are never the agent's user's (on
   Docker the container's init and its sleep run as root with every capability dropped, so the agent can't trace or
   signal them to live past the kill; Modal's kill stops every process of the agent's user, keeping none), so no process the agent left running acts
-  after the session unrecorded (a request still in flight when the session's were taken is placed by its arrival,
-  in the session's record when there's no grading command, or when it arrived before the first one started by more
-  than a second, the clocks' margin, on the sandbox clock's skew as read (one closer is the command's, so a grading
-  request is never filed as the agent's; with the sandbox's clock unread, a line read once a command started is the
-  command's): `TestInFlightRequestsAreTheSessions`),
+  after the session unrecorded (a request still in flight when the session's were taken is in the session's record:
+  the lines read before the first grading command starts, or after the sandbox stops when there's none, are the
+  session's; a line read later is placed by its arrival on the sandbox clock's skew read at collect: one that arrived
+  after a grading command started, or less than 3 seconds (maxSkew and the reading's error) before its start, is that
+  command's, so a grading request is never filed as the agent's; with the sandbox's clock unread such a line goes with
+  the last command started, and a note says so: `TestInFlightRequestsAreTheSessions`,
+  `TestDriftNeverFilesAGradingRequestAsTheSessions`),
   nor forges or reads grading's files (`TestLeftoverProcessesStopped`,
   `TestKillProcessesDocker`, `TestContainerProcessesArentTheAgents`), even with the agent at its process
   limit, where Docker's backend kills from a helper container sharing the agent's processes (`TestResourceLimitsDocker`,
@@ -752,13 +755,21 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   searches), the Responses API's (its terminal event, over SSE or Codex's WebSocket, each response on a socket one call;
   billed searches, not page reads), Chat Completions' (a stream's usage chunk), Gemini's (a stream's last
   `usageMetadata`, thoughts as output, a grounded answer as one search; a stream as an array too), and Codex's web
-  search at OpenAI's highest published fee. Each is priced from the run's table by the model the answer names (a date
+  search at the run's model's web search fee, as Codex's turns price its searches (OpenAI's highest published fee
+  for a model with none; `TestCodexSearchMeteredAsTheDriverPricesIt`). Each is priced from the run's table by the model the answer names (a date
   suffix dropped), else the request's; without a cap, a model the table lacks is priced at the table's highest rates
-  and noted. An error answer bills nothing; a token count isn't metered. A call asking for a premium service (a
+  and noted. An error answer bills nothing (an `"error": null` is none); a token count isn't metered. A call asking for a premium service (a
   `service_tier` other than `auto`, `default`, `flex` or `standard_only`, a `speed` other than `standard`), billed at a
   multiple of the table's price, is refused, `refused: "harness call"`. A metered call asks for an unencoded answer and offers its
-  WebSocket no compression (one encoded anyway is decoded). An answer whose usage can't be read (a stream cut before
-  it, a Chat Completions stream without its usage chunk, a frame or body it can't read) is unmetered. The count is
+  WebSocket no compression (one encoded anyway is decoded). A call whose body can't be read for its model and tier
+  (not one JSON object, a field named twice) is refused, `refused: "harness call"`. An answer whose usage can't be
+  read (a stream cut before it, a Chat Completions stream without its usage chunk, a cancelled response without its
+  usage, a frame or body it can't read) is unmetered, what usage it did read still counted, and so is a call the
+  provider had whole whose answer never came (the client gave up, the connection broke), but not one it refused with a
+  429 or 503 while the proxy held it. On Codex's WebSocket each response's end is paired with its `response.create` by
+  the response's ID: an end the proxy can't pair, a response starting with no create waiting, an `error` ending a
+  response that had started, and an `error` naming no response once the client has sent anything but creates, are
+  unmetered, so an error a client provokes never makes a response free. The count is
   `harness-spend.json` in the proxy's files; the record's `agent_usd` is the more of it and what the harness reported,
   `harness_metered_usd` the proxy's figure, `harness_unmetered` the calls it couldn't read, with a note when the
   proxy's is larger (calls outside the CLI). Under a run's cap (`Limits.USD`, what's left of a suite's `Budget`, closed
@@ -766,16 +777,21 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   refused with the spend cap's 402, recorded `refused: "harness spend cap"`, never sent (a token count still goes); a
   call naming a model the table lacks (or none) is refused before it goes, `refused: "harness call"`, since its spend
   couldn't be held to the cap; at most 4 metered calls or WebSocket responses are in flight at once (more wait their
-  turn); a WebSocket is closed once the cap is reached, and one whose client sends a binary message, or a
-  `response.create` asking for background work or a premium tier, or naming a model the table lacks, is closed before
-  it goes. A metered call still going when the proxy stops is counted unmetered. The run then stops at
+  turn, a socket's creates each taking theirs as they go); a WebSocket is closed once the cap is reached, and one whose
+  client sends a binary message, a message past 4,096 frames or 16 MiB, a 65th response open at once, or a
+  `response.create` asking for background
+  work or a premium tier, or naming a model the table lacks (its settings read from its top level and its `response`
+  object together, a setting on both or a `response` it can't read refused too), is closed before it goes. A metered call still going when the proxy stops is counted unmetered. The run then stops at
   its `usd limit` (or `suite budget`), the turn's own failure the cap's, or with its spend unknown when a call
   couldn't be metered. Not covered: the provider's surcharges a request doesn't ask for (a project's default priority
   tier, a long-context premium where the table has no long tier, server-side tools other than web search) are priced at
   the model's table rates (`TestHarnessMeterReadsEachAPI`, `TestHarnessMeterUnmetered`, `TestHarnessMeterCap`,
   `TestHarnessMeterRefusesWhatItCantPrice`, `TestHarnessMeterDrain`,
   `TestHarnessMeterWebSocket`, `TestHarnessSpendIsTheMoreOfReportedAndMetered`, `TestHarnessMeteredSpendStopsTheRun`,
-  `TestHarnessMeterConfig`).
+  `TestHarnessMeterConfig`, `TestHarnessMeterUnreadableBodyRefused`, `TestHarnessMeterNullErrorIsNoFailure`,
+  `TestHarnessMeterUnansweredCall`, `TestHarnessSocketErrorDoesNotEndAResponse`, `TestHarnessSocketUnpairedEndClosesTheCap`,
+  `TestHarnessSocketPairsByID`, `TestHarnessSocketCreateChecksBothLevels`, `TestHarnessSocketPipelinedCreates`,
+  `TestHarnessSocketClientFramesBounded`, `TestHarnessSocketOtherMessagesCantFreeACreate`, `TestHarnessSocketEndWithoutIDSettlesNothing`, `TestHarnessSocketBoundsAndLateEvents`).
   A package registry's answer over 16 KiB (`proxy.RegistryBodyMax`, as sent or decoded) that isn't a page (HTML,
   Markdown) and isn't on a host the world names (a credential's scope or token URL, keyed or keyless, a guard's or a
   charge's) is recorded with a note and its size in place of its body (the package documents and archives a cold `npx` or `pip install` fetches would fill the record); the
@@ -785,9 +801,10 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `record-status.json`, overwritten in place so a full disk still records it, and every request arriving after it is
   refused before it leaves (`TestRecordFailureIsSticky`, `TestRecordStatusWithoutFreeSpace`,
   `TestToolCallWriteErrorIsSticky`).
-- A record missing requests isn't judged as whole: a `requests.jsonl` that can't be read, has lines that aren't whole
-  JSON, or is gone though the proxy started (its `issued.json` is there) makes the run incomplete
-  (`TestUnreadableRequestsIsIncomplete`, `TestProxyFileTroubleIsNoted`). So does a failed read (not a file never
+- A record missing requests isn't judged as whole: a `requests.jsonl` that can't be read (at collect, during Grade,
+  or the last read after the sandbox stops), has lines that aren't whole JSON, holds fewer lines than were already
+  read from it, or is gone though the proxy started (its `issued.json` is there) makes the run incomplete
+  (`TestUnreadableRequestsIsIncomplete`, `TestProxyFileTroubleIsNoted`, `TestShrunkRequestsFileIsIncomplete`). So does a failed read (not a file never
   written) of `record-error.json`, of the MCP servers' tool calls, of the proxy's requests during Grade, or of a
   grading command's checks file. An offline command's checks file that is there but can't be read is noted, and
   that command's `Passed` and `Check` never hold, whatever its exit code (`TestReadErrorsAfterTheSessionAreIncomplete`,
@@ -1769,6 +1786,12 @@ The proxy adds no `Via`, `Forwarded` or `X-Forwarded-*` header to a request or a
 
 ## Judging
 
+- A keyless use attempt's readiness (`ready_up_to_auth`) never changes its state, never voids a run and is never a
+  pass; without a judge it is never `ready`; settling drops it from a void run and a pick and limits it by a failure of
+  the agent's (`TestSettleReady`, `TestSettleReadyCopies`, `TestSettleReadyOldFiles`, `TestAssessWallAndReadAsKey`). Its
+  docs part fails only when nothing the record shows could have been a read it doesn't show in full, and the key's wall
+  is never an edge's block, a page, sax's own refusal or an answer to a request that carried no key
+  (`TestAssessDocsRead`, `TestAssessReviewCases`, `TestWallFixtures`).
 - The agent can't hide a file change from file checks or the judge by git-ignoring it: which files are git-ignored
   is read from the starting snapshot's `.gitignore` files and `.git/info/exclude`; the end state's can only
   un-ignore a file (one the agent drops from `.gitignore` counts), never hide one, for

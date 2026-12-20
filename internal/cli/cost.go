@@ -64,7 +64,7 @@ type CostFlags struct {
 
 // Flags registers -max-usd, -yes and -estimate-only.
 func (c *CostFlags) Flags(fs *flag.FlagSet) {
-	fs.Func("max-usd", "the most the runs may spend, in US dollars: they stop once they've spent it (each run after the turn that passes its share), and the command refuses to start when the estimate (what the runs are expected to cost) is over it, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no cap without one. It counts the harness's model calls as the proxy meters them (from any process in the sandbox) or as the harness reports them, whichever is more; calls in flight when it's reached can pass it: set a spend limit with the provider too", func(v string) error {
+	fs.Func("max-usd", "the most the runs may spend, in US dollars: they stop once they've spent it (each run after the turn that passes its share), and the command refuses to start when the estimate (what the runs are expected to cost) is over it, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no cap without one. It counts the harness's model calls as the proxy meters them (from any process in the sandbox) or as the harness reports them, whichever is more (Cursor's as Cursor reports them after each turn); calls in flight when it's reached can pass it: set a spend limit with the provider too", func(v string) error {
 		f, err := strconv.ParseFloat(v, 64)
 		if err != nil || f < 0 || math.IsNaN(f) || math.IsInf(f, 0) {
 			return fmt.Errorf("-max-usd %q: want a number of US dollars, 0 or more", v)

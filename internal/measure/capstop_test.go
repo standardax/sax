@@ -110,6 +110,19 @@ func TestPickUnknownSpendStopIsFailure(t *testing.T) {
 	wantRunFailed(t, err)
 }
 
+// S2-SA6-6: a pick run with a model call the proxy couldn't meter (HarnessUnmetered, no model
+// named) has an unknown spend too: exit 1, not 3.
+func TestPickUnmeteredSpendStopIsFailure(t *testing.T) {
+	st := Study{ID: "s", Peers: acmePeers, MinRuns: 3, MaxRuns: 3, Prompts: []Prompt{{ID: "p", Text: "Which print API?"}}}
+	agent := func(ctx context.Context, q AgentReq) (Result, error) {
+		return Result{Record: &rec.Record{Case: q.ID, Harness: rec.Harness{Name: q.Harness, Model: "m-x"}, HarnessUnmetered: 1,
+			Turns: []rec.Turn{{Name: "start", Message: q.Prompt.Text, Reply: "Inkhaus."}}}}, nil
+	}
+	_, err := RunPicks(context.Background(), io.Discard, PickConfig{RunDir: t.TempDir(), Harnesses: []string{"claude-code"},
+		Defaults: harnessDefaults, Product: acmeish, Studies: []Study{st}, Budget: 5, Parallel: 1, Classify: stubPickClassifier, Agent: agent})
+	wantRunFailed(t, err)
+}
+
 // Task runs: the suite's budget alone stopping runs (spent, and a run stopped at it with its spend
 // known) is a CapStopped; a run not made for another reason beside it, or an unknown spend, keeps
 // it a RunFailed. RunChosen (a selection's one run a case) likewise.
@@ -119,6 +132,11 @@ func TestRunsCapStopped(t *testing.T) {
 			res, err := fakeRun(func(RunReq) bool { return true }, cost)(ctx, q)
 			if q.BudgetSet && cost > q.BudgetLeft {
 				res.Record.Stopped, res.Record.Incomplete = how, how+": the run spent past what was left"
+			}
+			if unpriced == "unmetered" {
+				// A model call the proxy couldn't meter, in a record that names no model for it.
+				res.Record.HarnessUnmetered = 1
+				return res, err
 			}
 			res.Record.AgentUnpriced, res.Unpriced = unpriced, unpriced
 			return res, err
@@ -134,6 +152,8 @@ func TestRunsCapStopped(t *testing.T) {
 		{"cap alone, selection", stopped(1.5, "suite budget", ""), true, false},
 		{"another stop", stopped(1.5, "timeout-like", ""), false, true},
 		{"unknown spend", stopped(1.5, "suite budget", "gpt-x"), false, true},
+		{"an unmetered call", stopped(1.5, "suite budget", "unmetered"), false, true},
+		{"an unmetered call, selection", stopped(1.5, "suite budget", "unmetered"), false, false},
 	} {
 		var b bytes.Buffer
 		var err error

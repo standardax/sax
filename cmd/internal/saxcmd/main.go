@@ -699,7 +699,7 @@ func checkFlagSet(o *options) (*flag.FlagSet, *checkFlagVals) {
 	fs.BoolVar(&o.noPick, "no-pick", false, "skip the pick study")
 	fs.StringVar(&o.harness, "harness", defaultHarnessList, "the agents, comma-separated; not given, each of the default harnesses whose key is set runs, and the others are skipped with a warning")
 	fs.IntVar(&o.n, "n", 3, "runs of each task per agent")
-	fs.Float64Var(&o.maxUSD, "max-usd", 10, "refuse to start when the estimate is over this many US dollars (exit 3), and cap what each step spends at what's left; 0 runs nothing paid. It counts the harness's model calls as the proxy meters them (from any process in the sandbox) or as the harness reports them, whichever is more; calls in flight when it's reached can pass it: set a spend limit with the provider too")
+	fs.Float64Var(&o.maxUSD, "max-usd", 10, "refuse to start when the estimate is over this many US dollars (exit 3), and cap what each step spends at what's left; 0 runs nothing paid. It counts the harness's model calls as the proxy meters them (from any process in the sandbox) or as the harness reports them, whichever is more (Cursor's as Cursor reports them after each turn); calls in flight when it's reached can pass it: set a spend limit with the provider too")
 	fs.BoolVar(&o.yes, "yes", false, "start even when the estimate is over -max-usd (each step is still capped at -max-usd's remainder)")
 	v.pf.Flags(fs)
 	fs.BoolVar(&o.asJSON, "json", false, "print the report as JSON")
@@ -1896,7 +1896,7 @@ func pickStepArgs(o options, harnesses []string, p *Pick) []string {
 // capStopped reports whether a run's record says a spend cap stopped it (the suite's budget, which
 // is -max-usd's remainder, or the vendor budget) with its spend known.
 func capStopped(r *results.Record) bool {
-	return (r.Stopped == "suite budget" || r.Stopped == "vendor budget") && r.AgentUnpriced == "" && r.JudgeUnpriced == ""
+	return (r.Stopped == "suite budget" || r.Stopped == "vendor budget") && !r.AgentSpendUnknown() && r.JudgeUnpriced == ""
 }
 
 // allIncomplete says, for a step's runs (those under runs not in seen), each harness whose every
@@ -2171,9 +2171,9 @@ func spentOf(rs []results.Run) (float64, error) {
 		case !ok:
 			continue
 		case !s.Known() && r.Classification != nil:
-			return 0, fmt.Errorf("%s: a model it used has no price, so what it spent is unknown", r.Dir)
+			return 0, fmt.Errorf("%s: a model it used has no price, or a model call the proxy couldn't meter, so what it spent is unknown", r.Dir)
 		case !s.Known():
-			return 0, fmt.Errorf("%s: what it spent is unknown (a model without a price, or a turn that didn't report its spend)", r.Dir)
+			return 0, fmt.Errorf("%s: what it spent is unknown (a model without a price, a turn that didn't report its spend, or a model call the proxy couldn't meter)", r.Dir)
 		}
 		total += s.USD
 	}
