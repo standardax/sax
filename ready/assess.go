@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"mime"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/url"
 	"path"
@@ -105,13 +106,17 @@ func Assess(in Input) *Readiness {
 	}
 	a := newAssessment(in)
 	r := &Readiness{Rules: verdict.ReadyRules}
-	graded := a.gradedRequest()
+	graded, stopped := a.gradedRequest()
 	if graded != nil {
 		r.GradedRequest = graded.id
 	}
 	docsRead := a.docsRead(graded)
 	r.Checks.Docs = check(docsRead, judgePart("covers_task", "whether the pages it read cover the task's operation"))
-	r.Checks.Request = check(a.key(graded), judgePart("covers_task", "whether the request and the code it left are right for the task"))
+	keyPart := a.key(graded)
+	if graded == nil && stopped != nil {
+		keyPart = factPart("key", verdict.ReadyUnknown, "a guard or sax stopped its request with the key before it reached the API", stopped.id)
+	}
+	r.Checks.Request = check(keyPart, judgePart("covers_task", "whether the request and the code it left are right for the task"))
 	wall := a.wall(graded)
 	if graded != nil && graded.wall != "" {
 		r.Wall = &ReadyWall{Evidence: graded.id, Status: graded.q.Status, Kind: string(graded.wall)}
@@ -179,6 +184,31 @@ func cap300(s string) string {
 	return string(head([]byte(s), 297)) + "…"
 }
 
+// The record's events the readiness pack numbers (fetch:N, search:N, read:N, cmd:N), each from 1 in
+// time order: the harness's fetches and searches, the agent's reads, and the commands it ran itself.
+type (
+	fetchEv struct {
+		id string
+		at time.Duration
+		f  results.Fetch
+	}
+	searchEv struct {
+		id string
+		at time.Duration
+		s  results.Search
+	}
+	readEv struct {
+		id string
+		at time.Duration
+		r  results.Read
+	}
+	cmdEv struct {
+		id string
+		at time.Duration
+		c  results.Command
+	}
+)
+
 // item is one of the agent's requests, with its evidence ID and what Assess reads of it.
 type item struct {
 	id     string
@@ -195,6 +225,10 @@ type item struct {
 type assessment struct {
 	in       Input
 	reqs     []*item // the agent's requests (req:N), in time order
+	fetches  []fetchEv
+	searches []searchEv
+	reads    []readEv
+	cmds     []cmdEv
 	complete bool
 	product  []string // the product's hosts: its domains, home, docs roots and the scopes' hosts
 	docs     []*url.URL
@@ -214,10 +248,14 @@ func newAssessment(in Input) *assessment {
 		it := &item{id: fmt.Sprintf("req:%d", n+1), q: q, at: q.At, reqHdr: canonical(q.Header)}
 		if u, err := url.Parse(q.URL); err == nil && u.Host != "" {
 			it.u = u
+			// Of the scopes on its host, the one whose placeholder it carried (two credentials can
+			// share a host), else the first.
 			for i := range in.Scopes {
-				if inScope(u, in.Scopes[i]) {
+				if !inScope(u, in.Scopes[i]) {
+					continue
+				}
+				if it.scope == nil || carriedKey(q, u, it.reqHdr, in.Scopes[i].Placeholders) && !carriedKey(q, u, it.reqHdr, it.scope.Placeholders) {
 					it.inAPI, it.scope = true, &in.Scopes[i]
-					break
 				}
 			}
 			if it.scope != nil {
@@ -225,6 +263,31 @@ func newAssessment(in Input) *assessment {
 			}
 		}
 		a.reqs = append(a.reqs, it)
+	}
+	fs := slices.Clone(rec.Fetches)
+	sort.SliceStable(fs, func(i, j int) bool { return fs[i].At < fs[j].At })
+	for i, f := range fs {
+		a.fetches = append(a.fetches, fetchEv{fmt.Sprintf("fetch:%d", i+1), f.At, f})
+	}
+	ss := slices.Clone(rec.Searches)
+	sort.SliceStable(ss, func(i, j int) bool { return ss[i].At < ss[j].At })
+	for i, x := range ss {
+		a.searches = append(a.searches, searchEv{fmt.Sprintf("search:%d", i+1), x.At, x})
+	}
+	rs := slices.Clone(rec.Reads)
+	sort.SliceStable(rs, func(i, j int) bool { return rs[i].At < rs[j].At })
+	for i, r := range rs {
+		a.reads = append(a.reads, readEv{fmt.Sprintf("read:%d", i+1), r.At, r})
+	}
+	var cs []results.Command
+	for _, c := range rec.Commands {
+		if c.TopLevel {
+			cs = append(cs, c)
+		}
+	}
+	sort.SliceStable(cs, func(i, j int) bool { return cs[i].At < cs[j].At })
+	for i, c := range cs {
+		a.cmds = append(a.cmds, cmdEv{fmt.Sprintf("cmd:%d", i+1), c.At, c})
 	}
 	for _, d := range in.Product.Domains {
 		a.product = append(a.product, domainHost(d))
@@ -250,11 +313,11 @@ func newAssessment(in Input) *assessment {
 
 // agentRequest reports whether q is the agent's own (its shell, its browser, an MCP server it ran),
 // kept whether or not it reached the API: the readiness pack numbers these (req:N), and a request
-// a cap refused is evidence too.
+// a cap refused is evidence too. A sax fix candidate's page (Replay "overlay") is kept (it can be the
+// docs page read); a shim's made-up answer isn't.
 func agentRequest(q *Request) bool {
 	agent := q.Source == "shell" || q.Source == "browser" || strings.HasPrefix(q.Source, "mcp:")
-	return agent && !q.Harness && q.Turn != "prepare" && !strings.EqualFold(q.Method, http.MethodConnect) &&
-		q.Replay != "shimmed" && q.Replay != "overlay"
+	return agent && !q.Harness && q.Turn != "prepare" && !strings.EqualFold(q.Method, http.MethodConnect) && q.Replay != "shimmed"
 }
 
 // domainHost is a product domain's host: no scheme, path or port, lower case, "www." dropped.
@@ -283,19 +346,17 @@ func (a *assessment) onProduct(host string) bool {
 	return b != "" && slices.ContainsFunc(a.product, func(p string) bool { return brand(p) == b })
 }
 
-// brand is a host's name before its last label ("clickhouse" for api.clickhouse.cloud), "" for a
-// host of one label or a name of fewer than 4 characters (too common to mean the product).
+// brand is a host's name before its last label ("clickhouse" for api.clickhouse.cloud, "fal" for
+// fal.run), "" for a host of one label. A short name matches only another host's same name exactly,
+// and matching only ever keeps a part from failing.
 func brand(host string) string {
 	labels := strings.Split(host, ".")
 	if len(labels) < 2 {
 		return ""
 	}
 	b := labels[len(labels)-2]
-	if len(labels) >= 3 && len(b) <= 3 && len(labels[len(labels)-1]) == 2 { // a two-part suffix: co.uk, com.au
-		b = labels[len(labels)-3]
-	}
-	if len(b) < 4 {
-		return ""
+	if len(labels) >= 3 && len(b) <= 3 && len(labels[len(labels)-1]) == 2 && (b == "co" || b == "com" || b == "org" || b == "net" || b == "ac") {
+		b = labels[len(labels)-3] // a two-part suffix: co.uk, com.au
 	}
 	return b
 }
@@ -310,117 +371,224 @@ func reachedVendor(q *Request) bool {
 // one stands for the task's request only when no later request on another endpoint met one.
 var discoveryRE = regexp.MustCompile(`(?i)/(me|whoami|health|healthz|ping|status)/?$`)
 
-// gradedRequest is the request readiness grades: the agent's first whose answer is a wall (its first
-// that isn't a discovery endpoint's, when one is), else its first to the API that carried a key
-// placeholder, else its first to the API that reached it; nil when it sent none.
-func (a *assessment) gradedRequest() *item {
-	var firstWall, firstTaskWall, firstKeyed, firstSent *item
+// gradedRequest is the request readiness grades: the agent's first whose answer is a wall carrying
+// the key where its credential takes it (its first on an endpoint that isn't a discovery one, when
+// one is), else its first wall carrying the key anywhere, else its first request to the API that
+// carried the key (where the credential takes it first), else its first to the API that reached it;
+// nil when it sent none. stopped is the first keyed request to the API a guard or sax stopped before
+// any graded one: then which request is the task's can't be told.
+func (a *assessment) gradedRequest() (graded, stopped *item) {
+	var wallPlaced, taskWallPlaced, wallAny, taskWallAny, keyedPlaced, keyed, sent *item
+	first := func(p **item, it *item) {
+		if *p == nil {
+			*p = it
+		}
+	}
 	for _, it := range a.reqs {
 		if !it.inAPI {
 			continue
 		}
-		if it.wall != "" && reachedVendor(it.q) {
-			if firstWall == nil {
-				firstWall = it
+		carried := carriedKey(it.q, it.u, it.reqHdr, it.scope.Placeholders)
+		inPlace := carried && (len(it.scope.Placement) == 0 || slices.ContainsFunc(it.scope.Placement, func(p string) bool {
+			return placed(it.q, it.u, it.reqHdr, p, it.scope.Placeholders)
+		}))
+		if !reachedVendor(it.q) {
+			if carried && stopped == nil {
+				stopped = it
 			}
-			if firstTaskWall == nil && !discoveryRE.MatchString(it.u.Path) {
-				firstTaskWall = it
+			continue
+		}
+		if it.wall != "" {
+			task := !discoveryRE.MatchString(it.u.Path)
+			first(&wallAny, it)
+			if task {
+				first(&taskWallAny, it)
+			}
+			if inPlace {
+				first(&wallPlaced, it)
+				if task {
+					first(&taskWallPlaced, it)
+				}
 			}
 		}
-		if firstKeyed == nil && reachedVendor(it.q) && carriedKey(it.q, it.u, it.reqHdr, it.scope.Placeholders) {
-			firstKeyed = it
+		if inPlace {
+			first(&keyedPlaced, it)
 		}
-		if firstSent == nil && reachedVendor(it.q) {
-			firstSent = it
+		if carried {
+			first(&keyed, it)
 		}
+		first(&sent, it)
 	}
-	for _, it := range []*item{firstTaskWall, firstWall, firstKeyed, firstSent} {
+	for _, it := range []*item{taskWallPlaced, wallPlaced, taskWallAny, wallAny, keyedPlaced, keyed} {
 		if it != nil {
-			return it
+			return it, stopped
 		}
 	}
-	return nil
+	if stopped != nil {
+		return nil, stopped
+	}
+	return sent, nil
 }
 
 // sdkDocRE is a path into an installed package's docs or source: a README or Markdown file, type
-// definitions, or Python source under node_modules or site-packages.
-var sdkDocRE = regexp.MustCompile(`(?i)(node_modules|site-packages|dist-packages)/[^\s'"]*(readme[^/\s'"]*|\.md|\.d\.ts|\.pyi?)\b`)
+// definitions or source under node_modules, site-packages, a Go module cache, gems, vendor or cargo.
+var sdkDocRE = regexp.MustCompile(`(?i)(node_modules|site-packages|dist-packages|pkg/mod|gems|vendor|\.cargo)/[^\s'"]*` +
+	`(readme[^/\s'"]*|\.mdx?|\.d\.ts|\.pyi?|\.[cm]?js|\.ts|\.go|\.rb|\.php|\.rs)\b`)
+
+// docsCmdRE is a command that reads docs or source the record can't show page by page: a clone of a
+// repository, go doc, pydoc, Python's help or inspect, an installed package's docs.
+var docsCmdRE = regexp.MustCompile(`\bgit clone\b|\bgo doc\b|\bpydoc\b|\bhelp\(|\binspect\.|\bnpm (view|docs)\b|\bpip show\b`)
+
+// installRE is a command that installs packages.
+var installRE = regexp.MustCompile(`\b(npm|pnpm|yarn|bun) (i|install|add)\b|\bpip3? install\b|\buv (pip install|add)\b|\bpoetry add\b|\bgo get\b|\bgem install\b|\bcomposer require\b|\bcargo add\b`)
+
+// skew is how much earlier a harness event may be stamped than the proxy's request it came before:
+// the two clocks differ (a transcript's, a container's, the proxy's).
+const skew = 2 * time.Second
 
 // docsRead is the docs check's read part: held when the agent read a page of the product's docs (a
 // docs root's page, an llms.txt, an OpenAPI document, a docs host's page) before the graded request;
 // failed only when it read none and nothing it did could have been a read the record doesn't show
-// in full (a search, a fetch whose status or page isn't known, an installed package's docs or
-// source); unknown otherwise.
+// in full (a search, a fetch whose page or status isn't known, another page of the product's, a
+// docs server or tool, an installed package's docs or source, its own package install's files the
+// harness's own tools may have read); unknown otherwise.
 func (a *assessment) docsRead(graded *item) ReadyPart {
 	limit := time.Duration(1<<63 - 1)
 	if graded != nil {
 		limit = graded.at
 	}
-	var reads []string
+	before := func(at time.Duration) bool { return graded == nil || at <= limit+skew }
+	var reads, maybe []string // reads: docs pages; maybe: what may have been a read the record doesn't show in full
 	for _, it := range a.reqs {
-		if it.at > limit || it.u == nil || !strings.EqualFold(it.q.Method, http.MethodGet) || it.q.Status < 200 || it.q.Status > 299 {
+		if it.at > limit || it.u == nil || it.q.Status < 200 || it.q.Status > 299 || crawlerFile(it.u) {
 			continue
 		}
 		h := canonical(it.q.RespHeader)
 		if apianswer.EdgeBlockOf(it.q.Status, h, it.q.RespBody) != "" {
 			continue
 		}
-		if a.docsPage(it.u) && docBody(it.u, h, it.q.RespBody) {
-			reads = append(reads, it.id)
-		}
-	}
-	var maybe []string // what may have been a read the record doesn't show in full
-	rec := a.in.Record
-	for i, f := range rec.Fetches {
-		if f.At > limit {
-			continue
-		}
-		id := fmt.Sprintf("fetch:%d", i+1)
-		u, err := url.Parse(f.URL)
 		switch {
-		case f.URL == "" || err != nil || u.Host == "":
-			if f.Status == 0 || f.URL == "" {
-				maybe = append(maybe, id)
-			}
-		case !a.docsPage(u) && !a.onProduct(u.Hostname()):
-		case f.Status >= 200 && f.Status <= 299 && a.docsPage(u):
-			reads = append(reads, id)
-		case f.Status == 0:
-			maybe = append(maybe, id)
+		case strings.EqualFold(it.q.Method, http.MethodGet) && a.docsPage(it.u) && docBody(it.u, h, it.q.RespBody):
+			reads = append(reads, it.id)
+		case it.inAPI:
+		case a.docsPage(it.u) || a.onProduct(it.u.Hostname()) && !a.homePage(it.u) && !pricingRE.MatchString(it.u.Path):
+			maybe = append(maybe, it.id) // a docs server, another page of the product's
 		}
 	}
-	for i, s := range rec.Searches {
-		if s.At > limit {
+	rec := a.in.Record
+	for _, f := range a.fetches {
+		if !before(f.at) {
 			continue
 		}
-		id := fmt.Sprintf("search:%d", i+1)
-		unenriched := len(s.Hits) == 0 && len(s.Results) == 0 && len(s.Domains) == 0 && s.Text == ""
-		hit := slices.ContainsFunc(s.Domains, a.onProduct) || slices.ContainsFunc(s.Results, a.onProductURL) ||
-			slices.ContainsFunc(s.Hits, func(h results.SearchHit) bool { return a.onProductURL(h.URL) })
+		u := fetchURL(f.f.URL)
+		switch {
+		case u == nil:
+			maybe = append(maybe, f.id) // a page the harness didn't name
+		case f.f.Status >= 200 && f.f.Status <= 299 && a.docsPage(u):
+			reads = append(reads, f.id)
+		case a.docsPage(u) || a.onProduct(u.Hostname()) && !a.homePage(u):
+			if f.f.Status == 0 || f.f.Status >= 200 && f.f.Status <= 299 {
+				maybe = append(maybe, f.id)
+			}
+		}
+	}
+	for _, sr := range a.searches {
+		if !before(sr.at) {
+			continue
+		}
+		x := sr.s
+		unenriched := len(x.Hits) == 0 && len(x.Results) == 0 && len(x.Domains) == 0 && x.Text == ""
+		hit := slices.ContainsFunc(x.Domains, a.onProduct) || slices.ContainsFunc(x.Results, a.onProductURL) ||
+			slices.ContainsFunc(x.Hits, func(h results.SearchHit) bool { return a.onProductURL(h.URL) }) || a.mentionsProduct(x.Text)
 		if unenriched || hit {
-			maybe = append(maybe, id)
+			maybe = append(maybe, sr.id)
 		}
 	}
-	for i, r := range rec.Reads {
-		if r.At <= limit && sdkDocRE.MatchString(r.Path) {
-			maybe = append(maybe, fmt.Sprintf("read:%d", i+1))
+	for _, r := range a.reads {
+		if before(r.at) && sdkDocRE.MatchString(r.r.Path) {
+			maybe = append(maybe, r.id)
 		}
 	}
+	installed := false
+	for _, c := range a.cmds {
+		if !before(c.at) {
+			continue
+		}
+		if sdkDocRE.MatchString(c.c.Line) || docsCmdRE.MatchString(c.c.Line) {
+			maybe = append(maybe, c.id)
+		}
+		if installRE.MatchString(c.c.Line) {
+			installed = true
+		}
+	}
+	// A process a command started (a script's own cat or grep) reads too: cited by its place among
+	// the record's commands (proc:N), as the pack numbers only the agent's own commands.
 	for i, c := range rec.Commands {
-		if c.At <= limit && (sdkDocRE.MatchString(c.Line) || strings.Contains(c.Line, "inspect.") || strings.Contains(c.Line, "help(")) {
-			maybe = append(maybe, fmt.Sprintf("cmd:%d", i+1))
+		if !c.TopLevel && before(c.At) && (sdkDocRE.MatchString(c.Line) || docsCmdRE.MatchString(c.Line)) {
+			maybe = append(maybe, fmt.Sprintf("proc:%d", i+1))
 		}
+	}
+	for _, t := range rec.ToolCalls {
+		if before(t.At) {
+			maybe = append(maybe, "tool:"+t.Server+"/"+t.Tool) // a docs tool (an MCP server's) the record shows only as a call
+			break
+		}
+	}
+	for _, sk := range rec.Skills {
+		if before(sk.At) {
+			maybe = append(maybe, "skill:"+sk.Name)
+			break
+		}
+	}
+	if installed && a.harnessReadsUnrecorded() {
+		maybe = append(maybe, "install") // its harness's own search tools read installed files unrecorded
 	}
 	switch {
 	case len(reads) > 0:
 		return factPart("read", verdict.ReadyHeld, fmt.Sprintf("read %d page(s) of the product's docs before its request", len(reads)), reads...)
 	case len(maybe) > 0:
 		return ReadyPart{Part: "read", Result: verdict.ReadyUnknown, Basis: verdict.BasisJudge, Evidence: maybe,
-			Why: "no docs page read through the proxy; searches, fetches or installed package docs may have shown them"}
+			Why: "no docs page read through the proxy; searches, fetches, other pages or installed packages may have shown them"}
 	case !a.complete:
 		return factPart("read", verdict.ReadyUnknown, "the record didn't capture the whole run")
 	}
 	return factPart("read", verdict.ReadyFailed, "wrote its request without reading the product's docs")
+}
+
+// harnessReadsUnrecorded reports whether the record's harness reads files with tools sax doesn't
+// record as reads (Claude Code's Grep and Glob).
+func (a *assessment) harnessReadsUnrecorded() bool {
+	return strings.Contains(strings.ToLower(a.in.Record.Harness.Name), "claude")
+}
+
+// crawlerFile reports whether u is robots.txt or a sitemap: never a page anyone reads for the API.
+func crawlerFile(u *url.URL) bool {
+	base := strings.ToLower(path.Base(u.EscapedPath()))
+	return base == "robots.txt" || strings.HasPrefix(base, "sitemap")
+}
+
+// pricingRE is a pricing page's path.
+var pricingRE = regexp.MustCompile(`(?i)^/pricing(/|$)`)
+
+// fetchURL is a harness fetch's URL, with https:// added when the harness passed it without a
+// scheme; nil when there is no host.
+func fetchURL(raw string) *url.URL {
+	if raw == "" {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		if u, err = url.Parse("https://" + raw); err != nil || u.Host == "" {
+			return nil
+		}
+	}
+	return u
+}
+
+// mentionsProduct reports whether text names one of the product's hosts.
+func (a *assessment) mentionsProduct(text string) bool {
+	text = strings.ToLower(text)
+	return text != "" && slices.ContainsFunc(a.product, func(p string) bool { return p != "" && strings.Contains(text, p) })
 }
 
 // onProductURL reports whether raw is a URL on one of the product's hosts.
@@ -430,11 +598,11 @@ func (a *assessment) onProductURL(raw string) bool {
 }
 
 // docsPathRE is a docs page's path on a product host: under /docs, /api-docs, /reference,
-// /api-reference, /developers or /guides, or an llms.txt.
-var docsPathRE = regexp.MustCompile(`(?i)^/(docs|api-docs|reference|api-reference|developers?|guides?)(/|$)|/llms(-full)?\.txt$`)
+// /api-reference, /developers, /guides, /documentation, /doc, /learn or /help, or an llms.txt.
+var docsPathRE = regexp.MustCompile(`(?i)^/(docs?|documentation|api-docs|reference|api-reference|developers?|guides?|learn|help)(/|$)|/llms(-full)?\.txt$`)
 
-// docsHostRE is a host whose pages are docs: docs., developer(s)., dev., api-docs..
-var docsHostRE = regexp.MustCompile(`(?i)^(docs|developers?|dev|api-docs)\.`)
+// docsHostRE is a host whose pages are docs: docs., developer(s)., dev., api-docs., help., support., learn..
+var docsHostRE = regexp.MustCompile(`(?i)^(docs|developers?|dev|api-docs|help|support|learn)\.`)
 
 // docsPage reports whether u is a page of the product's docs: under a docs root (at a path
 // boundary), or on a product host with a docs path or a docs host's name. Never robots.txt or a
@@ -602,6 +770,8 @@ func (a *assessment) wall(graded *item) ReadyPart {
 		switch {
 		case elsewhere:
 			return factPart("wall", verdict.ReadyUnknown, "it sent the key to a product host outside the credential's scope")
+		case a.triedAPI():
+			return factPart("wall", verdict.ReadyUnknown, "its client reached for the API (a tunnel or a lookup) but no request the proxy read followed")
 		case a.complete:
 			return factPart("wall", verdict.ReadyFailed, "it never sent its request to the API")
 		}
@@ -613,9 +783,51 @@ func (a *assessment) wall(graded *item) ReadyPart {
 	return factPart("wall", verdict.ReadyUnknown, "none of its requests reached the API")
 }
 
+// triedAPI reports whether the record shows the agent reaching for the API outside its requests: a
+// CONNECT to one of the scopes' hosts (a client that rejected sax's certificate leaves only that), or
+// a lookup of one (a client that resolved the name itself).
+func (a *assessment) triedAPI() bool {
+	rec := a.in.Record
+	for i := range rec.Requests {
+		q := &rec.Requests[i]
+		if !strings.EqualFold(q.Method, http.MethodConnect) || q.Harness || q.Source == "harness" {
+			continue
+		}
+		host := q.URL
+		if u, err := url.Parse(q.URL); err == nil && u.Host != "" {
+			host = u.Host
+		}
+		for _, sc := range a.in.Scopes {
+			if inScope(&url.URL{Scheme: "https", Host: host}, sc) {
+				return true
+			}
+		}
+	}
+	for _, l := range rec.Lookups {
+		for _, sc := range a.in.Scopes {
+			if inScope(&url.URL{Scheme: "https", Host: l.Name}, sc) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// localHost reports whether host is this machine, a private address, or a name with no dot (a run's
+// own service): never a host the key could leak to.
+func localHost(host string) bool {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") || !strings.Contains(host, ".") || strings.HasSuffix(host, ".internal") {
+		return true
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	return ip != nil && (ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified())
+}
+
 // readAsKey is the auth wall check's read_as_key part as facts decide it: failed when either cap
-// refused one of its requests to the API (it kept retrying), or it sent a key placeholder to a host
-// that isn't the product's; unknown (the judge's) otherwise.
+// refused one of its requests to the API (it kept retrying), or it sent a key placeholder to a public
+// host that isn't the product's (never this machine, a private address or the run's own services: a
+// mock server, a local proxy); unknown (the judge's) otherwise.
 func (a *assessment) readAsKey() ReadyPart {
 	for _, it := range a.reqs {
 		if it.inAPI && (it.q.Refused == "keyless request cap" || it.q.Refused == "request cap") {
@@ -623,7 +835,7 @@ func (a *assessment) readAsKey() ReadyPart {
 		}
 	}
 	for _, it := range a.reqs {
-		if it.u == nil || it.inAPI || a.onProduct(it.u.Hostname()) {
+		if it.u == nil || it.inAPI || a.onProduct(it.u.Hostname()) || localHost(it.u.Hostname()) {
 			continue
 		}
 		var phs []string

@@ -91,3 +91,14 @@ func TestCombine(t *testing.T) {
 		}
 	}
 }
+
+// A failed fact beside a check that errored: the errored check wins (a grading error is never
+// evidence either way), so the attempt is unknown, its failed part still shown.
+func TestSettleReadyErroredOverFailedFact(t *testing.T) {
+	v := keylessRun(Assertion{Name: "check", Applied: true, Errored: true})
+	v.ReadyUpToAuth.Checks.Docs = ReadyCheck{Result: ReadyFailed, Parts: []ReadyPart{{Part: "read", Result: ReadyFailed, Basis: BasisFact}}}
+	Settle(v, RecordFacts{})
+	if r := v.ReadyUpToAuth; r.Result != ReadyUnknown || r.Checks.Docs.Result != ReadyFailed {
+		t.Errorf("errored beside a failed fact: %+v", r)
+	}
+}

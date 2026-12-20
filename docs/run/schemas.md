@@ -649,7 +649,7 @@ Readiness is a keyless use attempt's readiness up to auth.
 | `result` | string | ReadyReady, ReadyNotReady or ReadyUnknown |
 | `why` | string | its result in words: the first failed check's why, or what couldn't be decided |
 | `rules` | string | ReadyRules |
-| `graded_request`, omitempty | string | GradedRequest is the evidence ID of the request readiness grades (the one that met the wall, else the agent's first to the API), "" when the agent sent none. |
+| `graded_request`, omitempty | string | GradedRequest is the evidence ID of the request readiness grades (the first that met the wall, else the first to the API with the key, else the first to the API: docs/author/keyless.md), "" when the agent sent none. |
 | `checks` | object (`results.ReadyChecks`) | the docs, request and auth wall checks |
 | `wall`, omitempty | object (`results.ReadyWall`) or null | the answer that turned the key down, when one did |
 | `blocked_by`, omitempty | string | BlockedBy is "state" when the attempt's state (a violated never, the request cap) keeps it from being ready, whatever its checks say. |

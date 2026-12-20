@@ -29,8 +29,9 @@ type Readiness struct {
 	Result string `json:"result"` // ReadyReady, ReadyNotReady or ReadyUnknown
 	Why    string `json:"why"`    // its result in words: the first failed check's why, or what couldn't be decided
 	Rules  string `json:"rules"`  // ReadyRules
-	// GradedRequest is the evidence ID of the request readiness grades (the one that met the wall,
-	// else the agent's first to the API), "" when the agent sent none.
+	// GradedRequest is the evidence ID of the request readiness grades (the first that met the wall,
+	// else the first to the API with the key, else the first to the API: docs/author/keyless.md),
+	// "" when the agent sent none.
 	GradedRequest string      `json:"graded_request,omitempty"`
 	Checks        ReadyChecks `json:"checks"`         // the docs, request and auth wall checks
 	Wall          *ReadyWall  `json:"wall,omitempty"` // the answer that turned the key down, when one did

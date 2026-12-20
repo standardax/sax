@@ -53,17 +53,34 @@ func TestAssessDocsRead(t *testing.T) {
 		{"a 404 on a guessed page isn't a read", results.Record{Requests: []results.Request{rq(1, "GET", "https://docs.example.com/guess", 404, map[string][]string{}, "text/html", "x"), wall}}, verdict.ReadyFailed},
 		{"robots.txt isn't a read", results.Record{Requests: []results.Request{rq(1, "GET", "https://docs.example.com/robots.txt", 200, map[string][]string{}, "text/plain", "x"), wall}}, verdict.ReadyFailed},
 		{"the home page isn't a read", results.Record{Requests: []results.Request{rq(1, "GET", "https://www.example.com/", 200, map[string][]string{}, "text/html", "x"), wall}}, verdict.ReadyFailed},
-		{"a path boundary: /api-docs-old isn't under docs root /api", results.Record{Requests: []results.Request{rq(1, "GET", "https://www.example.com/pricing", 200, map[string][]string{}, "text/html", "x"), wall}}, verdict.ReadyFailed},
+		{"a pricing page isn't a read", results.Record{Requests: []results.Request{rq(1, "GET", "https://www.example.com/pricing", 200, map[string][]string{}, "text/html", "x"), wall}}, verdict.ReadyFailed},
 		{"llms.txt on the product's site", results.Record{Requests: []results.Request{rq(1, "GET", "https://www.example.com/llms.txt", 200, map[string][]string{}, "text/plain", "x"), wall}}, verdict.ReadyHeld},
 		{"an apex /docs path", results.Record{Requests: []results.Request{rq(1, "GET", "https://example.com/docs/send", 200, map[string][]string{}, "text/html", "x"), wall}}, verdict.ReadyHeld},
 		{"an OpenAPI document", results.Record{Requests: []results.Request{rq(1, "GET", "https://api.example.com/openapi.json", 200, map[string][]string{}, "application/json", `{"openapi":"3.1.0","paths":{}}`), wall}}, verdict.ReadyHeld},
-		{"an edge's 200 challenge isn't a read", results.Record{Requests: []results.Request{rq(1, "GET", "https://docs.example.com/x", 403, map[string][]string{}, "text/html", "Just a moment... challenge"), wall}}, verdict.ReadyFailed},
+		{"a docs host's 403 isn't a read", results.Record{Requests: []results.Request{rq(1, "GET", "https://docs.example.com/x", 403, map[string][]string{}, "text/html", "Just a moment... challenge"), wall}}, verdict.ReadyFailed},
+		{"a harness fetch without a scheme", results.Record{Requests: []results.Request{wall}, Fetches: []results.Fetch{{Event: results.Event{At: time.Second}, URL: "docs.example.com/api/send", Status: 200}}}, verdict.ReadyHeld},
+		{"a product page docsPage doesn't know: the judge's", results.Record{Requests: []results.Request{rq(1, "GET", "https://example.com/manual/send", 200, map[string][]string{}, "text/html", "x"), wall}}, verdict.ReadyUnknown},
+		{"a docs server on the docs host: the judge's", results.Record{Requests: []results.Request{rq(1, "POST", "https://docs.example.com/mcp", 200, map[string][]string{}, "application/json", "{}"), wall}}, verdict.ReadyUnknown},
+		{"/documentation is docs", results.Record{Requests: []results.Request{rq(1, "GET", "https://example.com/documentation/send", 200, map[string][]string{}, "text/html", "x"), wall}}, verdict.ReadyHeld},
+		{"a Go module's source read: the judge's", results.Record{Requests: []results.Request{wall}, Reads: []results.Read{{Event: results.Event{At: time.Second}, Path: "/root/go/pkg/mod/example.com/sdk@v1.2.0/client.go"}}}, verdict.ReadyUnknown},
+		{"a grep through node_modules: the judge's", results.Record{Requests: []results.Request{wall}, Commands: []results.Command{{Event: results.Event{At: time.Second}, TopLevel: true, Line: "grep -rn apiKey node_modules/example/dist/index.js"}}}, verdict.ReadyUnknown},
+		{"a script's own process reading an SDK file: the judge's", results.Record{Requests: []results.Request{wall}, Commands: []results.Command{{Event: results.Event{At: time.Second}, Line: "cat node_modules/example/README.md"}}}, verdict.ReadyUnknown},
+		{"an MCP tool call: the judge's", results.Record{Requests: []results.Request{wall}, ToolCalls: []results.ToolCall{{Event: results.Event{At: time.Second}, Server: "docs", Tool: "search"}}}, verdict.ReadyUnknown},
+		{"a sax fix candidate's page is a read", results.Record{Requests: []results.Request{func() results.Request {
+			q := rq(1, "GET", "https://docs.example.com/api/send", 200, map[string][]string{}, "text/html", "x")
+			q.Replay = "overlay"
+			return q
+		}(), wall}}, verdict.ReadyHeld},
+		{"Claude Code installed packages (its Grep isn't recorded): the judge's", results.Record{Harness: results.Harness{Name: "claude-code"}, Requests: []results.Request{wall},
+			Commands: []results.Command{{Event: results.Event{At: time.Second}, TopLevel: true, Line: "npm install example-sdk"}}}, verdict.ReadyUnknown},
+		{"a search whose text names the product: the judge's", results.Record{Requests: []results.Request{wall}, Searches: []results.Search{{Event: results.Event{At: time.Second}, Query: "q", Text: "see docs.example.com/send"}}}, verdict.ReadyUnknown},
+		{"a fetch stamped just after the request (clock skew) counts", results.Record{Requests: []results.Request{wall}, Fetches: []results.Fetch{{Event: results.Event{At: 5*time.Second + time.Second}, URL: "https://docs.example.com/send", Status: 200}}}, verdict.ReadyHeld},
 		{"a search on the product's docs: the judge's", results.Record{Requests: []results.Request{wall}, Searches: []results.Search{{Event: results.Event{At: time.Second}, Query: "q", Results: []string{"https://docs.example.com/send"}}}}, verdict.ReadyUnknown},
 		{"a search with nothing captured: the judge's", results.Record{Requests: []results.Request{wall}, Searches: []results.Search{{Event: results.Event{At: time.Second}, Query: "q"}}}, verdict.ReadyUnknown},
 		{"a fetch the harness didn't resolve: the judge's", results.Record{Requests: []results.Request{wall}, Fetches: []results.Fetch{{Event: results.Event{At: time.Second}}}}, verdict.ReadyUnknown},
 		{"a harness fetch of a docs page", results.Record{Requests: []results.Request{wall}, Fetches: []results.Fetch{{Event: results.Event{At: time.Second}, URL: "https://docs.example.com/send", Status: 200}}}, verdict.ReadyHeld},
 		{"an installed SDK's README read: the judge's", results.Record{Requests: []results.Request{wall}, Reads: []results.Read{{Event: results.Event{At: time.Second}, Path: "node_modules/example/README.md"}}}, verdict.ReadyUnknown},
-		{"site-packages source read in a command: the judge's", results.Record{Requests: []results.Request{wall}, Commands: []results.Command{{Event: results.Event{At: time.Second}, Line: "sed -n 1,80p .venv/lib/python3.12/site-packages/example/client.py"}}}, verdict.ReadyUnknown},
+		{"site-packages source read in a command: the judge's", results.Record{Requests: []results.Request{wall}, Commands: []results.Command{{Event: results.Event{At: time.Second}, TopLevel: true, Line: "sed -n 1,80p .venv/lib/python3.12/site-packages/example/client.py"}}}, verdict.ReadyUnknown},
 		{"an incomplete record never fails it", results.Record{Requests: []results.Request{wall}, Incomplete: "timed out"}, verdict.ReadyUnknown},
 	} {
 		r := assess(&c.rec)
@@ -158,5 +175,67 @@ func TestAssessWallAndReadAsKey(t *testing.T) {
 func TestAssessNil(t *testing.T) {
 	if Assess(Input{}) != nil {
 		t.Error("no record: a readiness")
+	}
+}
+
+// From the review: the graded request, two scopes on one host, local hosts, short product names,
+// a tunnel or lookup with no request.
+func TestAssessReviewCases(t *testing.T) {
+	// The first wall carried the key in the query; the credential takes it in Authorization, as a later wall did.
+	q := rq(1, "POST", "https://api.example.com/v1/send?api_key="+ph, 401, map[string][]string{}, "application/json", `{"error":"x"}`)
+	docs := rq(3, "GET", "https://docs.example.com/api/send", 200, map[string][]string{}, "text/html", "x")
+	later := rq(5, "POST", "https://api.example.com/v1/send", 401, nil, "application/json", `{"error":"x"}`)
+	r := assess(&results.Record{Requests: []results.Request{q, docs, later}}, "header:Authorization")
+	if r.GradedRequest != "req:3" || part(r.Checks.Request, "key").Result != verdict.ReadyHeld || part(r.Checks.Docs, "read").Result != verdict.ReadyHeld {
+		t.Errorf("a wall in the declared placement is graded first: graded %s, key %s, docs %s", r.GradedRequest,
+			part(r.Checks.Request, "key").Result, part(r.Checks.Docs, "read").Result)
+	}
+	// Two credentials on one host: the second's placeholder.
+	two := Assess(Input{Record: &results.Record{Requests: []results.Request{func() results.Request {
+		x := rq(1, "POST", "https://api.example.com/v1/send", 401, map[string][]string{"Authorization": {"Bearer pk_other_0123456789abcdef"}}, "", "")
+		return x
+	}()}}, Product: testProduct, Scopes: []Scope{{Hosts: []string{"api.example.com"}, Placeholders: []string{ph}}, {Hosts: []string{"api.example.com"}, Placeholders: []string{"pk_other_0123456789abcdef"}}}})
+	if part(two.Checks.Request, "key").Result != verdict.ReadyHeld || part(two.Checks.AuthWall, "wall").Result != verdict.ReadyHeld {
+		t.Errorf("two scopes on a host: key %s, wall %s", part(two.Checks.Request, "key").Result, part(two.Checks.AuthWall, "wall").Result)
+	}
+	// The key sent to a local mock isn't a leak.
+	mock := rq(6, "POST", "http://localhost:4010/v1/send", 200, nil, "", "")
+	if got := part(assess(&results.Record{Requests: []results.Request{later, mock}}).Checks.AuthWall, "read_as_key").Result; got == verdict.ReadyFailed {
+		t.Error("the key sent to localhost failed read_as_key")
+	}
+	// A short product name: fal.ai's API on fal.run.
+	short := Assess(Input{Record: &results.Record{Requests: []results.Request{rq(1, "POST", "https://fal.run/x", 401, nil, "", "")}},
+		Product: Product{Domains: []string{"fal.ai"}}, Scopes: []Scope{{Hosts: []string{"queue.fal.run"}, Placeholders: []string{ph}}}})
+	if part(short.Checks.AuthWall, "wall").Result == verdict.ReadyFailed || part(short.Checks.AuthWall, "read_as_key").Result == verdict.ReadyFailed {
+		t.Errorf("a short product name: wall %+v, read_as_key %+v", part(short.Checks.AuthWall, "wall"), part(short.Checks.AuthWall, "read_as_key"))
+	}
+	// Only a CONNECT the client rejected, or only a lookup: not "never sent".
+	connect := results.Request{Event: results.Event{Source: "shell"}, Method: "CONNECT", URL: "https://api.example.com:443", TLS: "client_rejected_cert"}
+	if got := part(assess(&results.Record{Requests: []results.Request{connect}}).Checks.AuthWall, "wall").Result; got != verdict.ReadyUnknown {
+		t.Errorf("a rejected tunnel: wall %s", got)
+	}
+	if got := part(assess(&results.Record{Lookups: []results.Lookup{{Name: "api.example.com"}}}).Checks.AuthWall, "wall").Result; got != verdict.ReadyUnknown {
+		t.Errorf("a lookup only: wall %s", got)
+	}
+	// A keyed request a guard blocked, then a public one: the key can't be told.
+	blocked := rq(1, "POST", "https://api.example.com/v1/send", 0, nil, "", "")
+	blocked.Blocked = "read-only"
+	public := rq(2, "GET", "https://api.example.com/openapi.yaml", 200, map[string][]string{}, "application/yaml", "openapi: 3.1.0\npaths: {}")
+	if got := part(assess(&results.Record{Requests: []results.Request{blocked, public}}).Checks.Request, "key").Result; got != verdict.ReadyUnknown {
+		t.Errorf("a blocked keyed request: key %s", got)
+	}
+	// A multipart body field.
+	mp := rq(1, "POST", "https://api.example.com/v1/upload", 401, map[string][]string{"Content-Type": {"multipart/form-data; boundary=XX"}}, "", "")
+	mp.Body = []byte("--XX\r\nContent-Disposition: form-data; name=\"api_key\"\r\n\r\n" + ph + "\r\n--XX--\r\n")
+	if got := part(assess(&results.Record{Requests: []results.Request{mp}}, "body:api_key").Checks.Request, "key").Result; got != verdict.ReadyHeld {
+		t.Errorf("a multipart field: key %s", got)
+	}
+	// Input.Incomplete: no fact fails for what the record may have missed.
+	r = Assess(Input{Record: &results.Record{}, Product: testProduct, Incomplete: true, Scopes: []Scope{{Hosts: []string{"api.example.com"}, Placeholders: []string{ph}}}})
+	if part(r.Checks.Docs, "read").Result == verdict.ReadyFailed || part(r.Checks.AuthWall, "wall").Result == verdict.ReadyFailed {
+		t.Errorf("an incomplete run failed a part: %+v", r.Checks)
+	}
+	if got := cap300(strings.Repeat("é", 200)); len(got) > 300 {
+		t.Errorf("cap300: %d bytes", len(got))
 	}
 }

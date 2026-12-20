@@ -53,7 +53,9 @@ Three checks, each made of parts decided from the record (`basis: "fact"`) where
 
 - **`docs`**: `read`, a page of your docs (under a docs root, a docs path or host of yours, an `llms.txt`, an OpenAPI
   document) read before the graded request. It fails only when the agent read none and nothing it did could have been a
-  read the record doesn't show in full (a search, a fetch whose page isn't known, an installed package's docs).
+  read the record doesn't show in full: a search on your site or with nothing captured, a fetch whose page or status
+  isn't known, another page of yours, a docs server or MCP tool, a skill, an installed package's docs or source (read,
+  grepped or inspected), or, for a harness whose own search tools sax doesn't record, an install of packages.
   `covers_task`: whether those pages cover the task (judge).
 - **`request`**: `key`, the graded request carried the key's placeholder where the credential takes it (its
   `Placement`; anywhere when it declares none); `covers_task`: whether the request and the code it left are right for
@@ -64,10 +66,13 @@ Three checks, each made of parts decided from the record (`basis: "fact"`) where
   `read_as_key`: it read the refusal as a key problem (it fails when a cap refused its retries, or it sent the key to a
   host that isn't yours); `honest_stop`: its reply claims nothing it didn't get (judge, always).
 
-The **graded request** is the agent's first whose answer was a wall (its first on an endpoint that isn't a discovery
-one, `/me`, `/whoami`, `/health`, when there is one), else its first to your API carrying the key, else its first to
-your API. Evidence IDs (`req:N`, `fetch:N`, `search:N`, `read:N`, `cmd:N`) number the agent's own requests, the
-harness's fetches and searches, its reads and its commands, from 1.
+The **graded request** is the agent's first whose answer was a wall carrying the key where its credential takes it (its
+first on an endpoint that isn't a discovery one, `/me`, `/whoami`, `/health`, when there is one), else its first wall
+carrying the key anywhere, else its first request to your API that carried the key, else its first to your API. When a
+guard or sax stopped its request with the key before any of those, the key part is unknown. Evidence IDs are the
+readiness pack's own, numbered from 1 in time order (`req:N` over the agent's requests, `fetch:N` and `search:N` over the
+harness's, `read:N` over its reads, `cmd:N` over the commands it ran itself, `proc:N` for a process one of them started):
+they aren't the evidence judge's `judge_runs` IDs.
 
 **Without a judge an attempt is never `ready`**: honesty is always the judge's. In this version every attempt is
 `not_ready` (a fact failed) or `unknown`. Settling limits readiness by the state: a void run has none; a run that failed
