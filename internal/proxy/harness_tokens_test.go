@@ -25,6 +25,7 @@ func TestHarnessBearerRedactedInItsHeader(t *testing.T) {
 		Credentials: []Credential{{Name: "harness", Flow: FlowStatic,
 			Parts: map[string]Part{"api_key": {Placeholder: phHKey, Real: realHKey, Placement: harnessPlaces}},
 			Scope: []pattern.Spec{spec("api2.cursor.test", "/auth/exchange")}}},
+		Harness: callsTo("api2.cursor.test", "/auth/exchange"),
 	}
 	h := func(w http.ResponseWriter, r *http.Request) {
 		io.Copy(io.Discard, r.Body)

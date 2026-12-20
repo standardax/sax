@@ -30,6 +30,7 @@ func providerEnv(t *testing.T, hosts map[string]http.HandlerFunc) *testEnv {
 		Credentials: []Credential{{Name: HarnessCredential, Flow: FlowStatic,
 			Parts: map[string]Part{"api_key": {Placeholder: phHKey, Real: realHKey, Placement: harnessPlaces}},
 			Scope: []pattern.Spec{spec("api.model.test", "/*")}}},
+		Harness: callsTo("api.model.test", "/v1beta/models/{model}:streamGenerateContent"),
 	}
 	e := newEnv(t, cfg, hosts)
 	pr := e.p.provider

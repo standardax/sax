@@ -5,9 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/standardax/sax/internal/proxy"
+	"github.com/standardax/sax/internal/rec"
 )
 
 // VendorBudgetStop is rec.Record.Stopped for a run the cross-run vendor budget stopped (the
@@ -119,13 +123,49 @@ func (r *run) sidecarLeftRunning(why string) {
 // tools listing's before it not. An error leaves the run incomplete before any turn: the cap
 // couldn't hold.
 func (r *run) beginSession() error {
-	if r.spec.MaxRequests <= 0 || r.sb == nil {
+	key := r.harnessKeyPhased()
+	if (r.spec.MaxRequests <= 0 && !key) || r.sb == nil {
 		return nil
 	}
-	if err := r.writeHostSpend(func(h *proxy.HostSpend) { h.Session = true }); err != nil {
+	if err := r.writeHostSpend(func(h *proxy.HostSpend) {
+		h.Session = h.Session || r.spec.MaxRequests > 0
+		if key {
+			h.HarnessKey = proxy.HarnessKeyOn
+		}
+	}); err != nil {
+		if r.spec.MaxRequests <= 0 {
+			return fmt.Errorf("the harness's key couldn't be turned on for the session: %w", err)
+		}
 		return fmt.Errorf("the attempt's request cap couldn't be set up: %w", err)
 	}
 	return nil
+}
+
+// harnessKeyPhased reports whether the proxy holds the harness's key only during the session
+// (proxy.HarnessKey.Phased): whenever it holds one (proxyConfig).
+func (r *run) harnessKeyPhased() bool { return r.store.harness != nil && r.h != nil && !r.h.ToolsOnly }
+
+// harnessKeyOff tells the proxy the session has ended (proxy.HostSpend.HarnessKey "off", which it
+// latches), before the agent's leftovers are stopped: from now on (collect, the exercise, Grade) no
+// request gets the harness's key. Failing, the run is incomplete, so neither the exercise nor
+// Grade runs with the key still on.
+func (r *run) harnessKeyOff() {
+	if !r.harnessKeyPhased() || r.sb == nil || r.sess == nil {
+		return
+	}
+	if err := r.writeHostSpend(func(h *proxy.HostSpend) { h.HarnessKey = proxy.HarnessKeyOff }); err != nil {
+		// Off in what the run writes next all the same, so no later writer (the vendor's reads)
+		// puts "on" back.
+		r.hostMu.Lock()
+		r.hostSpend.HarnessKey = proxy.HarnessKeyOff
+		r.hostMu.Unlock()
+		why := "the harness's key couldn't be turned off after the session: " + err.Error()
+		if r.rec.Incomplete != "" {
+			r.notes = append(r.notes, why) // already incomplete: nothing after the session runs
+			return
+		}
+		r.markIncomplete(why)
+	}
 }
 
 // writeHostSpend replaces the proxy's host file (proxy.HostSpend) with what the run last wrote
@@ -398,5 +438,30 @@ func (r *run) vendorSpendApart(s, m proxy.Spend) {
 	r.notes = append(r.notes, n)
 	if s.Blocked > 0 && r.budgetBinds() || g.Blocked+m.Blocked > 0 && r.gradeBudgetBinds() {
 		r.stopVendor(r.rec.VendorUSD + r.setupSpent.USD) // Reset's is folded in after Cleanup
+	}
+}
+
+// noteHarnessRefusals notes the requests carrying the harness's key that the proxy refused as none
+// of its CLI's calls (rec.RefusedHarnessCall): a CLI version sending its key somewhere new shows
+// here, by method and path, since the harness's traffic is left out of what checks read.
+func (r *run) noteHarnessRefusals() {
+	n := 0
+	var seen []string
+	for _, q := range r.rec.Requests {
+		if !q.Harness || q.Refused != rec.RefusedHarnessCall {
+			continue
+		}
+		n++
+		what := q.Method + " " + q.URL
+		if u, err := url.Parse(q.URL); err == nil {
+			what = q.Method + " " + u.Host + u.EscapedPath()
+		}
+		if len(seen) < 5 && !slices.Contains(seen, what) {
+			seen = append(seen, what)
+		}
+	}
+	if n > 0 {
+		r.notes = append(r.notes, fmt.Sprintf("the proxy refused %d request(s) carrying the harness's key that aren't its CLI's calls (%s): a CLI version sending its key somewhere new needs the call added",
+			n, strings.Join(seen, ", ")))
 	}
 }

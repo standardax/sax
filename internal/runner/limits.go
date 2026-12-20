@@ -90,6 +90,7 @@ func (r *run) session(parent context.Context) {
 		// HTTP session's DELETE) recorded as the harness's, before the kill would cut them off.
 		c.Close()
 	}
+	r.harnessKeyOff()
 	r.stopLeftovers("collecting the record")
 	r.collect()
 	r.sessionEnd = time.Since(r.rec.Started)

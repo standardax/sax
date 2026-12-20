@@ -98,10 +98,11 @@ func TestGradeVendorUSDOwnAllowance(t *testing.T) {
 			if cfg.VendorUSD != 0.4 || cfg.GradeVendorUSD != 0.4 {
 				t.Errorf("the proxy's caps: agent %v, grading %v", cfg.VendorUSD, cfg.GradeVendorUSD)
 			}
-			if fmt.Sprint(postedBefore) != `[{"usd":0,"grading":true}]` {
+			// The harness's key on for the session and off after it, then grading's start.
+			if fmt.Sprint(postedBefore) != `[{"usd":0,"harness_key":"on"} {"usd":0,"harness_key":"off"} {"usd":0,"grading":true,"harness_key":"off"}]` {
 				t.Errorf("before Grade the host posted %v", postedBefore)
 			}
-			for _, p := range sh.posted {
+			for _, p := range sh.posted[min(2, len(sh.posted)):] {
 				if !strings.Contains(p, `"grading":true`) {
 					t.Errorf("a post without grading: %s", p)
 				}
@@ -168,7 +169,10 @@ func TestGradeVendorUSDBudgetSplit(t *testing.T) {
 // failingHostSpend's proxy can't be told grading has begun.
 type failingHostSpend struct{ *spendInstance }
 
-func (failingHostSpend) WriteHostSpend(context.Context, []byte) error {
+func (f failingHostSpend) WriteHostSpend(ctx context.Context, b []byte) error {
+	if !strings.Contains(string(b), `"grading":true`) {
+		return f.spendInstance.WriteHostSpend(ctx, b) // the session's start and end get through
+	}
 	return errors.New("docker went away")
 }
 
