@@ -23,6 +23,14 @@ func (r *run) gradeRun(name string, s ExecSpec) {
 	if r.rec.Graded == nil {
 		r.rec.Graded = map[string]rec.GradeResult{}
 	}
+	if _, dup := r.rec.Graded[name]; dup {
+		// A second command under one name would replace the first's result (a failure hidden):
+		// it doesn't run, and the run can't be graded as complete.
+		why := fmt.Sprintf("grade %s: a second grading command with this name (each needs its own)", name)
+		r.noteOnce(why)
+		r.markIncomplete(why)
+		return
+	}
 	fail := func(format string, args ...any) {
 		msg := fmt.Sprintf(format, args...)
 		r.notes = append(r.notes, fmt.Sprintf("grade %s: %s", name, msg))

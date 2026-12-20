@@ -332,6 +332,22 @@ func cellCounts(c runfiles.SucceededCell) clicontract.Counts {
 		NotGraded: clicontract.N(c.NotGraded), NotTested: clicontract.N(c.NotRun)}
 }
 
+// keylessWork is the keyless "the work" sub-row's counts: the attempts made, as settled (never the
+// planned but not run, which the use row counts).
+func keylessWork(c runfiles.SucceededCell) clicontract.Counts {
+	out := clicontract.Counts{NotGraded: clicontract.N(c.NotGraded)}
+	if c.Passed > 0 {
+		out.Pass = clicontract.N(c.Passed)
+	}
+	if c.Failed > 0 {
+		out.Fail = clicontract.N(c.Failed)
+	}
+	if c.Void > 0 {
+		out.Void = clicontract.N(c.Void)
+	}
+	return out
+}
+
 // made are a cell's attempts made.
 func made(c runfiles.SucceededCell) int { return c.Passed + c.Failed + c.Void + c.NotGraded }
 
@@ -384,7 +400,9 @@ func (u *useRun) stage(keep func(string) bool) clicontract.StageRow {
 	ready := u.ready(keep)
 	if u.mode == modeKeyless {
 		row.Sub = []clicontract.StageRow{signUp,
-			{Stage: "the work", Tested: "not graded: a keyless run reaches a first call at most", Counts: clicontract.Counts{NotGraded: clicontract.N(made(tot))}, Facts: []clicontract.Fact{}}}
+			// As the use row settles them: not graded for what needed a key, but a keyless run that
+			// failed on its own (a key left in the workspace) or voided counts as that.
+			{Stage: "the work", Tested: "not graded: a keyless run reaches a first call at most", Counts: keylessWork(tot), Facts: []clicontract.Fact{}}}
 		if ready != nil {
 			row.Sub = append(row.Sub, readyStage(ready))
 		}

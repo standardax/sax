@@ -105,9 +105,10 @@ func targeted(t Target) *Targeted {
 }
 
 // unanswered reports whether a request settled nothing about its page: no answer (refused, cut,
-// a network error) or a server error (5xx). A 404 or an HTML page is an answer: the file isn't there.
+// a network error), a server error (5xx), a rate limit (429) or a request timeout (408). A 404 or
+// an HTML page is an answer: the file isn't there.
 func unanswered(r *Response) bool {
-	return r == nil || !r.OK() || r.Status >= 500
+	return r == nil || !r.OK() || r.Status >= 500 || r.Status == 429 || r.Status == 408
 }
 
 // gone reports whether a response says its page isn't there (404 or 410).

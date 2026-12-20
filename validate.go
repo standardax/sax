@@ -373,6 +373,7 @@ func validateFor(s *Suite, judges *judgeEngine, backend, inboxSpec string) valid
 		if c.Drive == nil {
 			out = append(out, c.ID+": no Drive (a run would never start the agent, and would be incomplete)")
 		}
+		out = append(out, gradeNameFindings(s, c)...)
 		if c.Check == nil {
 			out = append(out, c.ID+": no Check")
 			continue
@@ -1196,6 +1197,22 @@ func toolChecks(s *Suite, suiteDir, backend string) (findings, warnings []string
 	}
 	findings = append(findings, pickRepoFindings(s, suiteDir)...)
 	return append(findings, lf...), append(warnings, pickLeakWarnings(s, suiteDir)...)
+}
+
+// gradeNameFindings says when case c's Grade runs two commands under one name: the second's
+// result would replace the first's (a failure hidden), so a run refuses it (incomplete).
+func gradeNameFindings(s *Suite, c Case) []string {
+	if c.Grade == nil || c.Drive == nil {
+		return nil
+	}
+	var out []string
+	seen := map[string]int{}
+	for _, g := range dryRun(s, c, "").grades {
+		if seen[g.name]++; seen[g.name] == 2 {
+			out = append(out, fmt.Sprintf("%s: Grade runs two commands named %q: each needs its own name (the second's result would replace the first's)", c.ID, g.name))
+		}
+	}
+	return out
 }
 
 // gradingTrustWarnings are validate's warnings for grading commands that trust code the agent

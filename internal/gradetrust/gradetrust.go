@@ -161,29 +161,44 @@ func (t *trustReasons) command(argv, assigns []string) {
 	}
 }
 
-// shell reads a shell's arguments: its startup files, its -c script or its script file.
+// shell reads a shell's arguments: its startup files, its -c script or its script file. A
+// single-dash cluster takes one word for each o or O in it (-euo pipefail), and holding c makes
+// the first word after the options the script (-c 'script', -ec 'script', -ceo pipefail 'script').
 func (t *trustReasons) shell(name string, args []string) {
+	command := false
 	for i := 0; i < len(args); i++ {
 		a := args[i]
-		if a == "-o" || a == "+o" || a == "-O" || a == "+O" || a == "--rcfile" || a == "--init-file" {
-			i++ // an option's own argument (-o pipefail), not the script
-			continue
-		}
-		if a == "--login" || (strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsAny(a, "li")) {
-			t.add("%s %s reads the agent's shell startup files (~/.profile, ~/.bashrc)", name, a)
-		}
 		switch {
-		case strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a, "c"):
+		case a == "--" || a == "-":
 			if i+1 < len(args) {
-				t.script(args[i+1])
+				t.shellOperand(command, args[i+1])
 			}
 			return
-		case strings.HasPrefix(a, "-"):
+		case a == "--rcfile" || a == "--init-file":
+			i++ // an option's own argument, not the script
+		case a == "--login":
+			t.add("%s %s reads the agent's shell startup files (~/.profile, ~/.bashrc)", name, a)
+		case strings.HasPrefix(a, "--"):
+		case strings.HasPrefix(a, "-") || strings.HasPrefix(a, "+") && len(a) > 1:
+			if strings.HasPrefix(a, "-") && strings.ContainsAny(a, "li") {
+				t.add("%s %s reads the agent's shell startup files (~/.profile, ~/.bashrc)", name, a)
+			}
+			command = command || strings.HasPrefix(a, "-") && strings.Contains(a, "c")
+			i += strings.Count(a, "o") + strings.Count(a, "O") // -o pipefail: each takes the next word
 		default:
-			t.scriptFile(a)
+			t.shellOperand(command, a)
 			return
 		}
 	}
+}
+
+// shellOperand reads a shell's first operand: its -c script, or the script file it runs.
+func (t *trustReasons) shellOperand(command bool, a string) {
+	if command {
+		t.script(a)
+		return
+	}
+	t.scriptFile(a)
 }
 
 // scriptFile reads a script a command runs: the agent's, or the suite's (its text read too).

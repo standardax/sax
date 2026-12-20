@@ -32,7 +32,9 @@ func TestCalibrationClean(t *testing.T) {
 		{"no no-op run", runfiles.CalibrationCase{Reference: pass}, "didn't run"},
 		{"the no-op agent's trace shows the deliverable run", runfiles.CalibrationCase{Noop: &runfiles.CalibrationRun{DeliverableRuns: &one}, Reference: pass}, "shows a run of the deliverable"},
 		{"the reference's complete trace shows no run", runfiles.CalibrationCase{Noop: noop, Reference: &runfiles.CalibrationRun{State: verdict.StatePass, DeliverableRuns: &zero}}, "shows no run of the deliverable"},
-		{"traced and clean", runfiles.CalibrationCase{Noop: &runfiles.CalibrationRun{DeliverableRuns: &zero}, Reference: &runfiles.CalibrationRun{State: verdict.StatePass, DeliverableRuns: &one}}, ""},
+		{"traced and clean", runfiles.CalibrationCase{Noop: &runfiles.CalibrationRun{State: verdict.StateNotGraded, DeliverableRuns: &zero}, Reference: &runfiles.CalibrationRun{State: verdict.StatePass, DeliverableRuns: &one}}, ""},
+		{"an older file's no-op run, with no state", runfiles.CalibrationCase{Noop: &runfiles.CalibrationRun{}, Reference: pass}, "calibrate again"},
+		{"a skipped case", runfiles.CalibrationCase{Skipped: "not yet"}, ""},
 	} {
 		clean, why := calibrationClean(tc.cc)
 		if clean != (tc.why == "") || !strings.Contains(why, tc.why) {

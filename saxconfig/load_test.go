@@ -174,3 +174,13 @@ func TestPointer(t *testing.T) {
 		}
 	}
 }
+
+// Two grading commands under one name are refused: the second's result would replace the first's.
+func TestDuplicateGradeNameRefused(t *testing.T) {
+	src := strings.Replace(base, `"checks": CHECKS`, `"grade": [{"name": "g", "command": ["false"]}, {"name": "g", "command": ["true"]}],
+	  "checks": [{"require": {"graded": "g", "passed": true}}]`, 1)
+	_, err := Parse([]byte(src), "/suite/vendor.json", nil)
+	if got := problems(err); !strings.Contains(got, `two grading commands are named "g"`) {
+		t.Errorf("got %s", got)
+	}
+}
