@@ -22,6 +22,8 @@ func init() {
 		KeyCalls: []harness.Call{
 			{Method: "GET", Host: "api.openai.com", Path: "/v1/responses", WebSocket: true, Meter: harness.MeterOpenAIResponses},
 			{Method: "POST", Host: "api.openai.com", Path: "/v1/responses", Meter: harness.MeterOpenAIResponses},
+			// Its remote compaction of a long session's context (not yet seen in recorded runs).
+			{Method: "POST", Host: "api.openai.com", Path: "/v1/responses/compact", Meter: harness.MeterOpenAIResponses},
 			{Method: "POST", Host: "api.openai.com", Path: "/v1/alpha/search", Meter: harness.MeterPerCall, PerCallUSD: price.OpenAIWebSearch / 1000},
 			{Method: "GET", Host: "chatgpt.com", Path: "/backend-api/codex/models"},
 		},

@@ -139,7 +139,7 @@ func (p *Proxy) harnessCall(e *entry, r *http.Request, ws bool) *HarnessCall {
 	// A header a server could read as the request's method (Google's APIs honor
 	// X-HTTP-Method-Override) would make a call another request.
 	for _, h := range overrideHeaders {
-		if len(e.orig.Values(h)) > 0 {
+		if len(headerValues(e.orig, h)) > 0 {
 			return nil
 		}
 	}
@@ -154,7 +154,7 @@ func (p *Proxy) harnessCall(e *entry, r *http.Request, ws bool) *HarnessCall {
 }
 
 // Matches reports whether a request is the call: its method, a WebSocket upgrade exactly when
-// the call is one, on its host (with the scheme's default port or none), at a plain path (no
+// the call is one, on its host (pattern.HostMatchOn's rule for ports), at a plain path (no
 // empty, "." or ".." segment; escapes are the caller's to refuse) the call's path matches.
 func (c HarnessCall) Matches(method, scheme, host, p string, ws bool) bool {
 	return c.Method == method && c.WebSocket == ws && pattern.HostMatchOn(c.Host, host, scheme) && plainPath(p) && callPathMatch(c.Path, p)

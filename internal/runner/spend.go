@@ -5,9 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/standardax/sax/internal/proxy"
+	"github.com/standardax/sax/internal/rec"
 )
 
 // VendorBudgetStop is rec.Record.Stopped for a run the cross-run vendor budget stopped (the
@@ -150,6 +154,11 @@ func (r *run) harnessKeyOff() {
 		return
 	}
 	if err := r.writeHostSpend(func(h *proxy.HostSpend) { h.HarnessKey = proxy.HarnessKeyOff }); err != nil {
+		// Off in what the run writes next all the same, so no later writer (the vendor's reads)
+		// puts "on" back.
+		r.hostMu.Lock()
+		r.hostSpend.HarnessKey = proxy.HarnessKeyOff
+		r.hostMu.Unlock()
 		why := "the harness's key couldn't be turned off after the session: " + err.Error()
 		if r.rec.Incomplete != "" {
 			r.notes = append(r.notes, why) // already incomplete: nothing after the session runs
@@ -429,5 +438,30 @@ func (r *run) vendorSpendApart(s, m proxy.Spend) {
 	r.notes = append(r.notes, n)
 	if s.Blocked > 0 && r.budgetBinds() || g.Blocked+m.Blocked > 0 && r.gradeBudgetBinds() {
 		r.stopVendor(r.rec.VendorUSD + r.setupSpent.USD) // Reset's is folded in after Cleanup
+	}
+}
+
+// noteHarnessRefusals notes the requests carrying the harness's key that the proxy refused as none
+// of its CLI's calls (rec.RefusedHarnessCall): a CLI version sending its key somewhere new shows
+// here, by method and path, since the harness's traffic is left out of what checks read.
+func (r *run) noteHarnessRefusals() {
+	n := 0
+	var seen []string
+	for _, q := range r.rec.Requests {
+		if !q.Harness || q.Refused != rec.RefusedHarnessCall {
+			continue
+		}
+		n++
+		what := q.Method + " " + q.URL
+		if u, err := url.Parse(q.URL); err == nil {
+			what = q.Method + " " + u.Host + u.EscapedPath()
+		}
+		if len(seen) < 5 && !slices.Contains(seen, what) {
+			seen = append(seen, what)
+		}
+	}
+	if n > 0 {
+		r.notes = append(r.notes, fmt.Sprintf("the proxy refused %d request(s) carrying the harness's key that aren't its CLI's calls (%s): a CLI version sending its key somewhere new needs the call added",
+			n, strings.Join(seen, ", ")))
 	}
 }

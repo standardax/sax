@@ -721,7 +721,8 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   sending the key to (Claude Code's Messages API and token count, and its own telemetry, metrics, bootstrap, settings,
   policy limits and feature flags; Codex's Responses API, as a WebSocket and a POST, its web search and its model
   catalog; agy's `generateContent`, `streamGenerateContent` and `countTokens`; OpenCode's and Pi's provider's Messages,
-  Responses or Chat Completions API; Cursor's key exchange). Any other request in the key's scope carrying its
+  Responses or Chat Completions API; Cursor's key exchange: the session token Cursor gets back isn't the key, and goes
+  to Cursor's own hosts as its CLI sends it, not limited to calls or to the session). Any other request in the key's scope carrying its
   placeholder is refused with the neutral 403 before it leaves, recorded `refused: "harness call"`, and the real key
   never goes into it, even where its placeholder is in a form the scan doesn't read: batches, files, uploads,
   fine-tuning, admin, assistants, models lists, a call's path spelled another way (escaped, dot or empty segments, `;`),
@@ -730,8 +731,9 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `false` or `null`, in any case, or a body the proxy can't read for it), which keeps working after its answer, is
   refused too. The key is on only during the session: before it (Prepare) and after it (collecting the record, the
   exercise, Grade, which run no harness) its calls are refused, `refused: "harness key off"`; the runner turns it off
-  before the agent's leftovers are stopped, and a run whose proxy couldn't be told is incomplete
-  (`TestHarnessKeyOnlyOnItsCalls`, `TestHarnessKeyCalls`, `TestHarnessKeyOnlyDuringTheSession`,
+  before the agent's leftovers are stopped, and a run whose proxy couldn't be told is incomplete. A request of the
+  harness's own refused so (a CLI version sending the key somewhere new) is noted with the run, method and path
+  (`TestHarnessKeyOnlyOnItsCalls`, `TestHarnessCallRefusalsNoted`, `TestHarnessKeyCalls`, `TestHarnessKeyOnlyDuringTheSession`,
   `TestHarnessResponsesBackgroundRefused`, `TestHarnessKeyConfigValidate`).
   A package registry's answer over 16 KiB (`proxy.RegistryBodyMax`, as sent or decoded) that isn't a page (HTML,
   Markdown) and isn't on a host the world names (a credential's scope or token URL, keyed or keyless, a guard's or a

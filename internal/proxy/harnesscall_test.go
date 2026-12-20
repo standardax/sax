@@ -127,7 +127,7 @@ func TestHarnessKeyOnlyOnItsCalls(t *testing.T) {
 		if i >= 5 && i < 5+len(refused)+3 {
 			want = rec.RefusedHarnessCall
 		}
-		if l.Request.Refused != want && !(want != "" && l.Request.Refused == rec.RefusedPath) { // a dot segment is admission's
+		if l.Request.Refused != want && !(strings.Contains(l.Request.URL, "/..") && l.Request.Refused == rec.RefusedPath) { // a dot segment is admission's
 			t.Errorf("line %d %s %s: refused %q, want %q", i, l.Request.Method, l.Request.URL, l.Request.Refused, want)
 		}
 	}

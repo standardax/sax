@@ -25,7 +25,7 @@ func TestHarnessKeyCalls(t *testing.T) {
 	openAIDenied := []req{post("https://api.openai.com/v1/batches"), post("https://api.openai.com/v1/files"), post("https://api.openai.com/v1/uploads"),
 		post("https://api.openai.com/v1/fine_tuning/jobs"), post("https://api.openai.com/v1/assistants"), post("https://api.openai.com/v1/threads/runs"),
 		get("https://api.openai.com/v1/models"), get("https://api.openai.com/v1/organization/admin_api_keys"), post("https://api.openai.com/v1/images/generations"),
-		post("https://api.openai.com/v1/audio/speech"), post("https://api.openai.com/v1/embeddings"), post("https://api.openai.com/v1/responses/compact"),
+		post("https://api.openai.com/v1/audio/speech"), post("https://api.openai.com/v1/embeddings"),
 		get("https://api.openai.com/v1/responses/resp_1"), post("https://api.openai.com/v1/vector_stores"), post("https://api.openai.com/v1/realtime/sessions")}
 	for _, c := range []struct {
 		harness, model, base string
@@ -40,7 +40,7 @@ func TestHarnessKeyCalls(t *testing.T) {
 			anthropicDenied},
 		{"codex", "", "",
 			[]req{{"GET", "https://api.openai.com/v1/responses", true}, post("https://api.openai.com/v1/responses"), post("https://api.openai.com/v1/alpha/search"),
-				get("https://chatgpt.com/backend-api/codex/models")},
+				post("https://api.openai.com/v1/responses/compact"), get("https://chatgpt.com/backend-api/codex/models")},
 			append(openAIDenied, get("https://api.openai.com/v1/responses"), post("https://chatgpt.com/backend-api/codex/responses"),
 				post("https://chatgpt.com/backend-api/codex/analytics-events"))},
 		{"agy", "gemini-4-neon-medium", "",
@@ -57,7 +57,8 @@ func TestHarnessKeyCalls(t *testing.T) {
 		{"opencode", "anthropic/claude-sonnet-5-5", "", []req{post("https://api.anthropic.com/v1/messages"), post("https://api.anthropic.com/v1/messages/count_tokens")},
 			append(anthropicDenied, post("https://api.anthropic.com/api/event_logging/v2/batch"))},
 		{"pi", "openai/gpt-6.2-sol", "", []req{post("https://api.openai.com/v1/responses"), post("https://api.openai.com/v1/chat/completions")},
-			append(openAIDenied, req{"GET", "https://api.openai.com/v1/responses", true}, post("https://api.openai.com/v1/alpha/search"))},
+			append(openAIDenied, req{"GET", "https://api.openai.com/v1/responses", true}, post("https://api.openai.com/v1/alpha/search"),
+				post("https://api.openai.com/v1/responses/compact"))},
 		{"opencode", "openrouter/qwen/qwen3-coder-next", "", []req{post("https://openrouter.ai/api/v1/chat/completions")},
 			[]req{get("https://openrouter.ai/api/v1/models"), get("https://openrouter.ai/api/v1/credits"), post("https://openrouter.ai/api/v1/keys"),
 				post("https://openrouter.ai/api/v1/completions")}},
