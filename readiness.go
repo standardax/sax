@@ -113,7 +113,7 @@ func judgeReadiness(r *Record, v *verdict.Run) {
 		return
 	}
 	in := *r.readyIn
-	in.Task = r.r.Prompt
+	in.Task, in.Redact = r.r.Prompt, r.bundler().Redact
 	if r.workspaceMissing() {
 		in.FilesMissing = true
 	} else {

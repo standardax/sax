@@ -117,6 +117,9 @@ type Input struct {
 	// FilesMissing says the workspace couldn't be read: the pack says so (file:missing), and the
 	// judge doesn't decide what needs the code.
 	FilesMissing bool
+	// Redact, when set, is the run's own redaction (its real values), applied to every text of the
+	// pack before the pack's own scrubbing and before anything is cut.
+	Redact func(string) string
 }
 
 // Assess is a keyless use attempt's readiness from the facts its record holds: each part code can

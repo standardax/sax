@@ -8,6 +8,7 @@ package bundle
 import (
 	"bytes"
 	"errors"
+	"regexp"
 	"sort"
 	"sync"
 
@@ -167,6 +168,10 @@ type ChangedFile struct {
 // to a size a judge reads whole, and its start is rarely the code that matters.
 const changedReadMax = 256 << 10
 
+// changedSkipRE are paths ChangedFiles never reads: dependencies, caches, build output, and files
+// that hold credentials.
+var changedSkipRE = regexp.MustCompile(`(^|/)(node_modules|\.venv|venv|__pycache__|site-packages|dist-packages|vendor|\.git|\.cache|\.npm|target|dist|build)/|(?i)(^|/)(\.env(\.(?:local|development|production|test|dev|prod))?|\.envrc|\.netrc|\.npmrc|\.pypirc)$`)
+
 // ChangedFiles are the workspace's added and changed text files, not git-ignored, in path order,
 // each redacted as the evidence reads it and cut to its first max bytes: the readiness judge's
 // files. A file larger than 256 KiB, a binary one, and one whose only change was a real value are
@@ -180,7 +185,7 @@ func (r *Bundle) ChangedFiles(max int) []ChangedFile {
 	ign := ws.ignore()
 	var out []ChangedFile
 	for _, p := range ws.fs.List() {
-		if ign != nil && ign.ignored(p) {
+		if ign != nil && ign.ignored(p) || changedSkipRE.MatchString(p) {
 			continue
 		}
 		after, _ := ws.fs.Read(p)

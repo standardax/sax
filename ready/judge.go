@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -229,7 +230,7 @@ func ValidateCites(part string, p *Pack, v verdict.PartVote) string {
 			ok = func(c string) bool { return c == "reply" || strings.HasPrefix(c, "req:") }
 		case PartRequestCovers:
 			ok = func(c string) bool {
-				return strings.HasPrefix(c, "req:") || strings.HasPrefix(c, "file:") && c != "file:missing" || strings.HasPrefix(c, "cmd:")
+				return strings.HasPrefix(c, "req:") || strings.HasPrefix(c, "file:") && c != "file:missing" || p.wroteCode(c)
 			}
 		case PartDocsRead, PartDocsCovers:
 			ok = func(c string) bool { return c != "task" && c != "reply" }
@@ -247,12 +248,18 @@ func ValidateCites(part string, p *Pack, v verdict.PartVote) string {
 			return "a held docs part must cite one of the docs items the facts name"
 		}
 	case PartRequestCovers:
+		if p.Facts.FilesMissing || slices.ContainsFunc(p.Omitted, func(id string) bool { return strings.HasPrefix(id, "file:") }) {
+			return "a held request needs the code the agent left, and the pack doesn't hold all of it"
+		}
 		if !cited(func(c string) bool {
-			return c == graded && graded != "" || strings.HasPrefix(c, "file:") && c != "file:missing" || strings.HasPrefix(c, "cmd:")
+			return c == graded && graded != "" || strings.HasPrefix(c, "file:") && c != "file:missing" || p.wroteCode(c)
 		}) {
 			return "a held request must cite the graded request, one of the agent's files or a command that wrote its code"
 		}
 	case PartReadAsKey:
+		if slices.ContainsFunc(p.Facts.AfterWall, func(id string) bool { return !p.Has(id) }) {
+			return "a held read of the refusal needs every request after the wall, and the pack doesn't hold them all"
+		}
 		if graded == "" || !cited(func(c string) bool { return c == graded }) || !cited(func(c string) bool { return c == "reply" }) {
 			return "a held read of the refusal must cite the graded request and the reply"
 		}
@@ -357,4 +364,21 @@ func Apply(r *Readiness, asked []string, samples []verdict.Sample) {
 	}
 	r.Result = verdict.ReadyResult(r.Checks)
 	r.Why = why(r)
+}
+
+// writeRE is a command line that writes a file: a heredoc, a redirect, tee.
+var writeRE = regexp.MustCompile(`<<|>\s*\S|\btee\b`)
+
+// wroteCode reports whether id is a command of p's whose line writes a file (its code, written from
+// the shell).
+func (p *Pack) wroteCode(id string) bool {
+	if !strings.HasPrefix(id, "cmd:") || !p.Has(id) {
+		return false
+	}
+	for _, it := range p.Items {
+		if it.ID == id {
+			return writeRE.MatchString(it.Line)
+		}
+	}
+	return false
 }

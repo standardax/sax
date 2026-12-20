@@ -1,6 +1,8 @@
 package ready
 
 import (
+	"github.com/standardax/sax/internal/verdict"
+
 	"encoding/base64"
 	"encoding/json"
 	"slices"
@@ -85,7 +87,7 @@ func TestPackQueryValuesAndHeaders(t *testing.T) {
 			t.Errorf("the pack holds %q", bad)
 		}
 	}
-	for _, want := range []string{"api_key\\u0026to", "example-python/1.2", "2026-01-01", `"X-Api-Key"`} {
+	for _, want := range []string{"api_key&to", "example-python/1.2", "2026-01-01", `"X-Api-Key"`} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the pack lacks %q", want)
 		}
@@ -177,5 +179,51 @@ func TestPackAuthSchemeNeverAToken(t *testing.T) {
 		if strings.TrimSpace(v) != "" && strings.Contains(string(b), `"scheme":"`+v+`"`) {
 			t.Errorf("%q shown as a scheme", v)
 		}
+	}
+}
+
+// Review cases: a bare query token, a body's secret-named fields and a form's values never reach the
+// pack; a held request needs all of the code, a held read of the refusal every request after the wall.
+func TestPackReviewCases(t *testing.T) {
+	rec := walled()
+	rec.Requests[1].URL = "https://api.example.com/v1/send?tok_ABCDEF0123456789xyz&limit=5"
+	rec.Requests[1].Header["Content-Type"] = []string{"application/json"}
+	rec.Requests[1].Body = []byte(`{"to":"a@example.com","password":"hunter2-secret-value","subject":"hi"}`)
+	_, p, b := packOf(t, walledInput(rec))
+	for _, bad := range []string{"tok_ABCDEF0123456789xyz", "hunter2-secret-value"} {
+		if strings.Contains(string(b), bad) {
+			t.Errorf("the pack holds %q", bad)
+		}
+	}
+	if !strings.Contains(string(b), "subject") || !strings.Contains(string(b), "?limit") {
+		t.Error("the field and query names are gone")
+	}
+	held := func(cites ...string) verdict.PartVote { return verdict.PartVote{Answer: AnswerHeld, Cites: cites} }
+	if why := ValidateCites(PartRequestCovers, p, held("req:2")); why != "" {
+		t.Errorf("held request with the code: %s", why)
+	}
+	p.Omitted = append(p.Omitted, "file:2")
+	if ValidateCites(PartRequestCovers, p, held("req:2")) == "" {
+		t.Error("held request with a file cut")
+	}
+	p.Facts.AfterWall = []string{"req:9"}
+	if ValidateCites(PartReadAsKey, p, held("req:2", "reply")) == "" {
+		t.Error("held read of the refusal with a request after the wall cut")
+	}
+	form := walled()
+	form.Requests[1].Header["Content-Type"] = []string{"application/x-www-form-urlencoded"}
+	form.Requests[1].Body = []byte("client_id=abc&client_secret=supersecretvalue123")
+	if _, _, b := packOf(t, walledInput(form)); strings.Contains(string(b), "supersecretvalue123") {
+		t.Error("a form's value reached the pack")
+	}
+	// Only a command that writes a file stands for the code.
+	cmds := walled()
+	cmds.Commands = []results.Command{{Event: results.Event{At: 3 * time.Second}, TopLevel: true, Line: "cat > send.py <<'EOF'"},
+		{Event: results.Event{At: 4 * time.Second}, TopLevel: true, Line: "python send.py"}}
+	in := walledInput(cmds)
+	in.Files = nil
+	_, p, _ = packOf(t, in)
+	if ValidateCites(PartRequestCovers, p, held("cmd:1")) != "" || ValidateCites(PartRequestCovers, p, held("cmd:2")) == "" {
+		t.Error("which commands stand for the code")
 	}
 }

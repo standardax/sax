@@ -204,7 +204,12 @@ func BuildPack(in Input, r *Readiness) (*Pack, []byte, error) {
 	}
 	sc := redact.New(nil, redact.Options{Formats: true, Registered: reg, NotSecrets: detect.CompileNotSecrets(in.Product.NotSecrets),
 		KeyShaped: true, URIPasswords: true, Keep: keep})
-	scrub := func(s string) string { return sc.String(s) }
+	scrub := func(s string) string {
+		if in.Redact != nil {
+			s = in.Redact(s) // the run's own values first
+		}
+		return sc.String(s)
+	}
 	pb := packBuilder{a: a, scrub: scrub, r: r}
 	p := pb.build(in)
 	b, err := fit(p)
@@ -325,7 +330,7 @@ func (b *packBuilder) build(in Input) *Pack {
 		pi := b.request(it, graded)
 		pi.Ref, pi.AtMS, pi.BeforeGraded = &ref, it.at.Milliseconds(), before(it.at)
 		if docsEv[it.id] && !it.inAPI {
-			pi.Excerpt = b.cut(docsExcerpt(decodeBody(it.q.RespBody), canonical(it.q.RespHeader), terms), packExcerptMax+64)
+			pi.Excerpt = b.cut(docsExcerpt(decodeBody(it.q.RespBody), canonical(it.q.RespHeader), terms, b.scrub), packExcerptMax+64)
 		}
 		t := tierNoise
 		switch {
@@ -524,10 +529,7 @@ func (b *packBuilder) request(it *item, graded *item) PackItem {
 	pi.BodyFields = packFieldNames(q.Body, ct)
 	if len(q.Body) > 0 {
 		if isText(q.Body) {
-			pi.Body = b.cut(string(head(q.Body, packBodyMax)), packBodyMax)
-			if len(q.Body) > packBodyMax {
-				pi.Body += fmt.Sprintf("…[%d more bytes]", len(q.Body)-packBodyMax)
-			}
+			pi.Body = b.cut(bodyExcerptSource(q.Body, ct), packBodyMax)
 		} else {
 			pi.Body = fmt.Sprintf("[%d bytes, not text]", len(q.Body))
 		}
@@ -544,10 +546,7 @@ func (b *packBuilder) request(it *item, graded *item) PackItem {
 	case !isText(head(body, 4096)):
 		pi.AnswerKind = "binary"
 	default:
-		pi.Answer = b.cut(string(head(body, packBodyMax)), packBodyMax)
-		if len(body) > packBodyMax {
-			pi.Answer += fmt.Sprintf("…[%d more bytes]", len(body)-packBodyMax)
-		}
+		pi.Answer = b.cut(string(head(body, scrubWindow)), packBodyMax)
 	}
 	return pi
 }
@@ -715,7 +714,7 @@ func (b *packBuilder) pickFiles(in Input) []WorkspaceFile {
 var (
 	sourceRE  = regexp.MustCompile(`(?i)\.(py|js|mjs|cjs|ts|tsx|go|rb|php|java|kt|rs|cs|sh|bash|swift|ex|exs|json|ya?ml|toml|md|txt|env\.example)$`)
 	depRE     = regexp.MustCompile(`(^|/)(node_modules|\.venv|venv|__pycache__|site-packages|dist-packages|vendor|\.git|\.cache|\.npm|target|dist|build)/`)
-	envFileRE = regexp.MustCompile(`(?i)(^|/)\.env(\.[a-z0-9_-]+)?$`)
+	envFileRE = regexp.MustCompile(`(?i)(^|/)(\.env(\.(?:local|development|production|test|dev|prod))?|\.envrc|\.netrc|\.npmrc|\.pypirc)$`)
 	lockRE    = regexp.MustCompile(`(?i)(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|poetry\.lock|uv\.lock|go\.sum|cargo\.lock|composer\.lock|gemfile\.lock)$`)
 )
 
@@ -733,17 +732,61 @@ func fit(p *Pack) ([]byte, error) {
 				p.Facts.DocsEvidence = append(p.Facts.DocsEvidence, id)
 			}
 		}
-		b, err := json.Marshal(p)
+		b, err := marshalPack(p)
 		if err != nil {
 			return nil, err
 		}
 		if len(b) <= PackMax {
 			return b, nil
 		}
-		if !p.dropOne() {
+		if !p.dropFor(len(b) - PackMax) {
 			return nil, fmt.Errorf("the readiness pack doesn't fit %d bytes even with every item it may drop dropped", PackMax)
 		}
 	}
+}
+
+// marshalPack is p as JSON, its text unescaped (a judge and a redactor read "<" as "<").
+func marshalPack(p *Pack) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(p); err != nil {
+		return nil, err
+	}
+	return bytes.TrimRight(buf.Bytes(), "\n"), nil
+}
+
+// dropFor drops items (dropOne) until about over bytes are gone, false when only items it keeps are
+// left: fit measures again after each batch.
+func (p *Pack) dropFor(over int) bool {
+	dropped := false
+	for over > 0 {
+		n := 0
+		if len(p.entries) > 0 {
+			best := p.lowest()
+			if best >= 0 {
+				b, _ := json.Marshal(p.entries[best].it)
+				n = len(b) + 1
+			}
+		}
+		if !p.dropOne() {
+			return dropped
+		}
+		dropped = true
+		over -= n
+	}
+	return dropped
+}
+
+// lowest is the index of the entry dropOne drops next, -1 for none.
+func (p *Pack) lowest() int {
+	best := -1
+	for i, e := range p.entries {
+		if e.tier != tierKeep && (best < 0 || e.tier <= p.entries[best].tier) {
+			best = i
+		}
+	}
+	return best
 }
 
 // dropOne drops the pack's lowest-tier item (the last of the lowest tier), false when only items it
@@ -772,6 +815,9 @@ func (p *Pack) dropOne() bool {
 	return true
 }
 
+// queryNameRE is a query parameter's name the pack shows.
+var queryNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.\[\]-]{0,40}$`)
+
 // queryNames is a URL with its query's values dropped, its names kept ("?limit&cursor").
 func queryNames(raw string) string {
 	u, err := url.Parse(raw)
@@ -788,8 +834,8 @@ func queryNames(raw string) string {
 	}
 	var names []string
 	for _, kv := range strings.Split(u.RawQuery, "&") {
-		k, _, _ := strings.Cut(kv, "=")
-		if k != "" {
+		k, _, hasValue := strings.Cut(kv, "=")
+		if hasValue && queryNameRE.MatchString(k) { // a bare token (no "=") may be a secret: never shown
 			names = append(names, k)
 		}
 	}
@@ -903,16 +949,16 @@ func gradedTerms(graded *item) []string {
 // trivialSeg is a path segment too common to find a page's place by: a version, "api", an ID.
 var trivialSeg = regexp.MustCompile(`(?i)^(api|v\d+(\.\d+)?|rest|public|[0-9a-f-]{8,}|\d+)$`)
 
-// docsExcerpt is a docs page's text (tags, scripts and styles dropped) around the terms, at most
+// docsExcerpt is a docs page's text (tags, scripts and styles dropped, then scrubbed) around the terms, at most
 // packExcerptMax bytes; its start when none is found.
-func docsExcerpt(body []byte, h http.Header, terms []string) string {
+func docsExcerpt(body []byte, h http.Header, terms []string, scrub func(string) string) string {
 	text := string(head(body, 256<<10))
 	if isHTML(h, body) {
 		text = scriptRE.ReplaceAllString(text, " ")
 		text = tagRE.ReplaceAllString(text, " ")
 		text = html.UnescapeString(text)
 	}
-	text = strings.Join(strings.Fields(text), " ")
+	text = scrub(strings.Join(strings.Fields(text), " ")) // scrubbed whole, before it's cut into spans
 	if text == "" {
 		return ""
 	}
@@ -958,3 +1004,33 @@ func docsExcerpt(body []byte, h http.Header, terms []string) string {
 
 // scriptRE is a page's script or style element.
 var scriptRE = regexp.MustCompile(`(?is)<(script|style|noscript|svg)[^>]*>.*?</(script|style|noscript|svg)>`)
+
+// scrubWindow is how much of a body or an answer is scrubbed before it's cut to its excerpt: a
+// secret that crosses the excerpt's end is scrubbed whole, never left as a prefix no format matches.
+const scrubWindow = 64 << 10
+
+// secretFieldRE is a body field whose value the pack never shows.
+var secretFieldRE = regexp.MustCompile(`(?i)pass|secret|token|key|auth|session|cookie|credential|signature`)
+
+// bodyExcerptSource is what a request body's excerpt is cut from: a JSON object with the values of
+// fields named like secrets blanked, a form's field names only, other text as it is; each at most
+// scrubWindow bytes.
+func bodyExcerptSource(body []byte, contentType string) string {
+	ct, _, _ := mime.ParseMediaType(contentType)
+	switch {
+	case ct == "application/x-www-form-urlencoded", strings.HasPrefix(ct, "multipart/"):
+		return "[form: " + strings.Join(bodyFieldNames(body, contentType), ", ") + "]"
+	}
+	var obj map[string]json.RawMessage
+	if json.Unmarshal(body, &obj) == nil && obj != nil {
+		for k := range obj {
+			if secretFieldRE.MatchString(k) {
+				obj[k] = json.RawMessage(`"[value not shown]"`)
+			}
+		}
+		if b, err := json.Marshal(obj); err == nil {
+			return string(head(b, scrubWindow))
+		}
+	}
+	return string(head(body, scrubWindow))
+}
