@@ -2,6 +2,7 @@ package sax
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -301,6 +302,20 @@ func TestValidateJudgesCriteriaOnExercise(t *testing.T) {
 	esc := &llm.Escalating{Fast: llm.FuncProvider{Provider: "stub", ModelName: "a"}, Fallback: llm.FuncProvider{Provider: "stub", ModelName: "b"}}
 	out, _, _, _ = validateCase(c, s, llm.NewEngine(esc, ""))
 	if len(out) != 1 || !strings.Contains(out[0], "criteria can't be judged") {
+		t.Errorf("findings %q", out)
+	}
+}
+
+// Criteria inside a composite are criteria too: validate -judges refuses a judge that can't cite
+// for an Either holding them, as for criteria alone.
+func TestValidateJudgesCriteriaInAComposite(t *testing.T) {
+	c := portalCase(true, func(t *T, r *Record) {
+		t.Require(Either(Criteria("the app opened the billing portal for Pat"), r.Replies().Exists()))
+	})
+	s := NewSuite(Product{Name: "P"}, Cases(c))
+	esc := &llm.Escalating{Fast: llm.FuncProvider{Provider: "stub", ModelName: "a"}, Fallback: llm.FuncProvider{Provider: "stub", ModelName: "b"}}
+	out, _, _, _ := validateCase(c, s, llm.NewEngine(esc, ""))
+	if !slices.ContainsFunc(out, func(o string) bool { return strings.Contains(o, "criteria can't be judged") }) {
 		t.Errorf("findings %q", out)
 	}
 }

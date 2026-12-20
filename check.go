@@ -314,6 +314,9 @@ type Val struct {
 	// needs is the evidence an aggregate (Count, Min, Max, Sum) was read from that only some
 	// records hold: its values' (Val.from). A value with an origin reads it from origin.needs.
 	needs []string
+	// emptyAgg marks an aggregate over no values (a Count of none, a Sum of no numbers): it can
+	// hold with nothing recorded, so holding proves nothing (thatA).
+	emptyAgg bool
 }
 
 // Val's methods, Join and Format are in values.go.
@@ -796,7 +799,13 @@ func thatA(label string, got any, m Matcher) Assertion {
 			if !ok {
 				return outcome{ok: bindM(m, r).Match(absentV)}
 			}
-			return outcome{ok: bindM(m, r).Match(v)}
+			held := bindM(m, r).Match(v)
+			if gv, isVal := o.x.(Val); isVal && gv.emptyAgg && held {
+				// An aggregate over nothing recorded (Count() == 0, Sum() == 0) holds without any
+				// evidence of the work: it proves nothing on this run (provedOn reads held).
+				return outcome{ok: true, dyn: true, held: ""}
+			}
+			return outcome{ok: held}
 		},
 		synth: func(s *synth) bool {
 			org := o.org()

@@ -126,7 +126,7 @@ func (m oneOfM) classes() mClass {
 
 func (m presentM) classes() mClass  { return mClass{neg: !m.want} }
 func (m addrM) classes() mClass     { return classOfM(m.m) }
-func (m onlyAddrM) classes() mClass { return classOfM(m.m) }
+func (m onlyAddrM) classes() mClass { c := classOfM(m.m); return mClass{reads: c.reads, neg: true} } // matches an absent value
 func (m hasM) classes() mClass      { return classOfM(m.m) }
 func (m lenM) classes() mClass      { return classOfM(m.m) }
 func (m allM) classes() mClass      { return allClass(m.ms) }
@@ -240,6 +240,9 @@ func (sp *setSpec) classes() (reads, proves string) {
 	}
 	if sp.exerciseAnswered() {
 		proves = stronger(proves, runfiles.ReadsExerciseAnswer)
+	}
+	if sp.verify && (proves == runfiles.ReadsResponse || proves == runfiles.ReadsAnswer) {
+		proves = sp.base // sax's own read of the state: a response there proves nothing alone
 	}
 	return reads, proves
 }
