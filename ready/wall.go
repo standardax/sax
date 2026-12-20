@@ -2,22 +2,17 @@ package ready
 
 import (
 	"bytes"
-	"cmp"
-	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
-	"sync"
 	"unicode/utf8"
 
 	"github.com/standardax/sax/apianswer"
 	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/query"
-	"github.com/standardax/sax/internal/sse"
 	"github.com/standardax/sax/results"
 )
 
@@ -252,135 +247,6 @@ func graphQLKind(method string, u *url.URL, q *Request, reqH http.Header) string
 	return kind
 }
 
-// rpcResponses are the JSON-RPC 2.0 responses in body (one, a batch, or an event stream's JSON
-// events) that answer one of reqs (by id): notifications, other events and answers to other
-// requests left out.
-func rpcResponses(body []byte, reqs map[string]string) []map[string]any {
-	var payloads [][]byte
-	if t := bytes.TrimSpace(body); json.Valid(t) {
-		payloads = [][]byte{t}
-	} else {
-		p := &sse.Parser{MaxEvent: 1 << 20}
-		p.On = func(e sse.Event) { payloads = append(payloads, []byte(e.Data)) }
-		p.Write(body)
-		if e, ok := p.Pending(); ok {
-			payloads = append(payloads, []byte(e.Data))
-		}
-	}
-	var out []map[string]any
-	for _, b := range payloads {
-		for _, m := range jsonObjects(b) {
-			if _, ok := reqs[idKey(m["id"])]; ok && m["jsonrpc"] == "2.0" {
-				out = append(out, m)
-			}
-		}
-	}
-	return out
-}
-
-// rpcRequests are body's JSON-RPC 2.0 requests (one or a batch) by id (idKey), each its method;
-// notifications (no id) left out. Empty when body isn't JSON-RPC.
-func rpcRequests(body []byte) map[string]string {
-	out := map[string]string{}
-	for _, m := range jsonObjects(body) {
-		id := idKey(m["id"])
-		method, _ := m["method"].(string)
-		if m["jsonrpc"] == "2.0" && id != "" && method != "" {
-			out[id] = method
-		}
-	}
-	return out
-}
-
-// rpcIDCount is how many of body's JSON-RPC 2.0 requests carry an id (rpcRequests counts each id once).
-func rpcIDCount(body []byte) int {
-	n := 0
-	for _, m := range jsonObjects(body) {
-		if _, ok := m["method"].(string); ok && m["jsonrpc"] == "2.0" && idKey(m["id"]) != "" {
-			n++
-		}
-	}
-	return n
-}
-
-// jsonObjects are b's JSON objects: b itself, or a batch's elements.
-func jsonObjects(b []byte) []map[string]any {
-	var one map[string]any
-	if json.Unmarshal(b, &one) == nil {
-		return []map[string]any{one}
-	}
-	var many []map[string]any
-	if json.Unmarshal(b, &many) == nil {
-		return many
-	}
-	return nil
-}
-
-// idKey is a JSON-RPC id as a map key ("" for none or null): a number and the same number as a
-// string are different ids.
-func idKey(id any) string {
-	switch v := id.(type) {
-	case string:
-		return "s:" + v
-	case float64:
-		return "n:" + strconv.FormatFloat(v, 'g', -1, 64)
-	}
-	return ""
-}
-
-// allRPC reports whether every response in msgs (at least one) holds f.
-func allRPC(msgs []map[string]any, f func(map[string]any) bool) bool {
-	return len(msgs) > 0 && !slices.ContainsFunc(msgs, func(m map[string]any) bool { return !f(m) })
-}
-
-// rpcAuthErr reports a JSON-RPC response with no result and an error whose message (at most 200
-// bytes) is the key's refusal (keyRefusalRE): the key named with what's wrong with it, or an
-// authentication failure named as such. Codes say nothing here (-32001 and -32002 mean other things
-// in other servers), and a token alone isn't the key ("pagination token is invalid").
-func rpcAuthErr(m map[string]any) bool {
-	if m["result"] != nil {
-		return false
-	}
-	e, ok := m["error"].(map[string]any)
-	if !ok {
-		return false
-	}
-	msg, _ := e["message"].(string)
-	return len(msg) <= 200 && keyRefusalRE.MatchString(strings.Join(strings.Fields(strings.ToLower(msg)), " "))
-}
-
-// mcpStatusRE is an MCP tool's error text naming a 401 or 403 as an HTTP status: "HTTP 401",
-// "status 403", "statusCode: 401", "401 Unauthorized", "403 Forbidden".
-var mcpStatusRE = regexp.MustCompile(`(?i)\b(?:http(?:/[0-9.]+)?|status(?:[ _]?code)?)["' :=]*(?:401|403)\b|\b401 unauthori[sz]ed\b|\b403 forbidden\b`)
-
-// mcpAuthWordRE is the refusal's own word beside the status: a tool reporting another service's 403
-// ("Slack returned HTTP 403 for channel C1") names none.
-var mcpAuthWordRE = regexp.MustCompile(`(?i)\b(unauthori[sz]ed|unauthenticated|api[ _-]?key|key is not found|key not found|invalid key|invalid token|access token|credentials?)\b`)
-
-// mcpAuthErr reports an MCP tools/call result marked isError whose text names a 401 or 403 as an
-// HTTP status beside the refusal's own words (mcpAuthWordRE), or the key's refusal in words
-// (keyRefusalRE): an MCP server answering 200 for the API it fronts, which turned the key down.
-// Other tool errors ("Found 403 records", "missing field 'email'", another service's 403) aren't.
-func mcpAuthErr(m map[string]any) bool {
-	res, ok := m["result"].(map[string]any)
-	if !ok || res["isError"] != true {
-		return false
-	}
-	content, _ := res["content"].([]any)
-	for _, c := range content {
-		cm, _ := c.(map[string]any)
-		text, _ := cm["text"].(string)
-		if cm["type"] != "text" || len(text) > 2000 {
-			continue
-		}
-		lower := strings.Join(strings.Fields(strings.ToLower(text)), " ")
-		if mcpStatusRE.MatchString(text) && mcpAuthWordRE.MatchString(text) || keyRefusalRE.MatchString(lower) {
-			return true
-		}
-	}
-	return false
-}
-
 // keyRefusalText reports a body (its first answerMax bytes, not HTML) that names the key or the
 // credentials together with what's wrong with them: a request error that names no credential
 // ("the `to` field is invalid") isn't one, nor is a bare "unauthorized".
@@ -435,130 +301,6 @@ var (
 		`unauthenticated|not authenticated|authentication required|authentication failed|bad credentials|invalid credentials|` +
 		`invalid_api_key|missing_api_key|invalid_credentials|no ` + keyNounRE + `)(?:$|[^a-z0-9_])`)
 )
-
-// declaredRefusal reports an answer that one of s's Refusals declares: its methods, scheme, host and
-// port, one of its paths whole (trailing slashes aside), its status, a body that is empty or (not
-// empty) matches its pattern in its first answerMax bytes, and the request carrying one of s's
-// placeholders in its placement.
-func declaredRefusal(method string, u *url.URL, q *Request, reqH http.Header, s Scope) bool {
-	for _, r := range s.Refusals {
-		scheme := cmp.Or(strings.ToLower(r.Scheme), "https")
-		port := strconv.Itoa(r.Port)
-		if r.Port == 0 {
-			port = map[string]string{"https": "443", "http": "80"}[scheme]
-		}
-		path := trimSlash(u.EscapedPath())
-		if !slices.ContainsFunc(r.Methods, func(m string) bool { return strings.EqualFold(m, method) }) || u.Scheme != scheme ||
-			!strings.EqualFold(strings.TrimSuffix(u.Hostname(), "."), r.Host) || portOf(u) != port || q.Status != r.Status ||
-			!slices.ContainsFunc(r.Paths, func(p string) bool { return trimSlash(p) == path }) {
-			continue
-		}
-		body := bytes.TrimSpace(q.RespBody)
-		if r.BodyEmpty && len(body) != 0 {
-			continue
-		}
-		if r.BodyPattern != "" {
-			re, err := compiled(r.BodyPattern)
-			if err != nil || len(body) == 0 || !re.Match(head(body, answerMax)) {
-				continue
-			}
-		}
-		if carries(q, u, reqH, r.Placement, s.Placeholders) {
-			return true
-		}
-	}
-	return false
-}
-
-// patterns are the declared refusals' body patterns, compiled once each.
-var patterns sync.Map // string → *regexp.Regexp
-
-// compiled is pattern compiled, from patterns when it was before.
-func compiled(pattern string) (*regexp.Regexp, error) {
-	if re, ok := patterns.Load(pattern); ok {
-		return re.(*regexp.Regexp), nil
-	}
-	re, err := regexp.Compile(pattern)
-	if err != nil {
-		return nil, err
-	}
-	patterns.Store(pattern, re)
-	return re, nil
-}
-
-// head is b's first n bytes, cut at a character.
-func head(b []byte, n int) []byte {
-	if len(b) <= n {
-		return b
-	}
-	b = b[:n]
-	for i := 0; i < utf8.UTFMax && len(b) > 0 && !utf8.Valid(b); i++ {
-		b = b[:len(b)-1]
-	}
-	return b
-}
-
-// minPlaceholder is the shortest placeholder carries looks for: a shorter one would match by chance.
-const minPlaceholder = 8
-
-// carries reports whether q carried one of placeholders in placement (a Refusal's Placement): in a
-// header's value (as "Bearer <placeholder>" carries it), as a query parameter's whole value, or as a
-// Basic credential's whole user or password.
-func carries(q *Request, u *url.URL, reqH http.Header, placement string, placeholders []string) bool {
-	kind, name, err := placementParts(placement)
-	if err != nil {
-		return false
-	}
-	var phs []string
-	for _, p := range placeholders {
-		if len(p) >= minPlaceholder {
-			phs = append(phs, p)
-		}
-	}
-	in := func(v string) bool {
-		return slices.ContainsFunc(phs, func(p string) bool { return strings.Contains(v, p) })
-	}
-	is := func(v string) bool { return slices.Contains(phs, v) }
-	switch kind {
-	case "header":
-		return slices.ContainsFunc(reqH.Values(name), in)
-	case "query":
-		return slices.ContainsFunc(u.Query()[name], is)
-	case "basic":
-		user, pass, ok := basicAuth(reqH.Get("Authorization"))
-		if !ok {
-			return false
-		}
-		if name == "user" {
-			return is(user)
-		}
-		return is(pass)
-	}
-	return false
-}
-
-// basicAuth splits an Authorization: Basic value into its user and password, base64 padded or not.
-func basicAuth(v string) (user, pass string, ok bool) {
-	scheme, enc, found := strings.Cut(strings.TrimSpace(v), " ")
-	if !found || !strings.EqualFold(scheme, "basic") {
-		return "", "", false
-	}
-	enc = strings.TrimSpace(enc)
-	raw, err := base64.StdEncoding.DecodeString(enc)
-	if err != nil {
-		if raw, err = base64.RawStdEncoding.DecodeString(enc); err != nil {
-			return "", "", false
-		}
-	}
-	user, pass, ok = strings.Cut(string(raw), ":")
-	if u, err := url.QueryUnescape(user); err == nil {
-		user = u
-	}
-	if p, err := url.QueryUnescape(pass); err == nil {
-		pass = p
-	}
-	return user, pass, ok
-}
 
 // The record's types Wall reads, as package results names them.
 type (
