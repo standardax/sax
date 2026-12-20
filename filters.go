@@ -521,7 +521,7 @@ func (x Requests) GraphQLErrors() Requests {
 
 // WithVar keeps the GraphQL requests whose variable at path matches m.
 func (x Requests) WithVar(path string, m Matcher) Requests {
-	return Requests{x.with(reqFilt(words(slotQual, "with GraphQL variable"+pathText(path)+" "+describeM(m), m),
+	return Requests{x.with(reqFilt(words(slotQual, "with GraphQL variable"+pathText(path)+" "+describeM(m), m).sending(m),
 		pathEval(path, m, func(_ *Record, e *Request, _ *evMeta) (any, bool) {
 			if e.GraphQL == nil {
 				return nil, false

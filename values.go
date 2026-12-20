@@ -417,7 +417,9 @@ func (v Vals) Describe() string {
 
 // Count is the number of values, as a Val.
 func (v Vals) Count() Val {
-	return newVal(float64(len(v.vs)), "the number of "+v.Describe(), nil).from(v)
+	out := newVal(float64(len(v.vs)), "the number of "+v.Describe(), nil).from(v)
+	out.emptyAgg = len(v.vs) == 0
+	return out
 }
 
 func (v Vals) numbers() []float64 {
@@ -453,10 +455,13 @@ func (v Vals) Max() Val {
 // Sum is the sum of the numeric values (0 when there is none).
 func (v Vals) Sum() Val {
 	s := 0.0
-	for _, f := range v.numbers() {
+	ns := v.numbers()
+	for _, f := range ns {
 		s += f
 	}
-	return newVal(s, "the sum of "+v.Describe(), nil).from(v)
+	out := newVal(s, "the sum of "+v.Describe(), nil).from(v)
+	out.emptyAgg = len(ns) == 0
+	return out
 }
 
 // valsClass is Has's and Each's class: the values' and the matcher's; a matcher that can match
@@ -553,12 +558,21 @@ func (v Vals) Covers(want ...any) Assertion {
 		reads, proves = stronger(reads, r), stronger(proves, p)
 		needs = appendNew(needs, needsOfOp(operandOf(w))...)
 	}
+	invalid := ""
+	if len(want) == 0 {
+		// Covers() names nothing to look for, so it would hold on any record, an empty one too.
+		invalid, proves = "Covers names no value: it would hold with nothing recorded", ""
+	}
 	return Assertion{
-		desc:   desc,
-		reads:  reads,
-		proves: proves,
-		needs:  needs,
+		desc:    desc,
+		invalid: invalid,
+		reads:   reads,
+		proves:  proves,
+		needs:   needs,
 		eval: func(r *Record) outcome {
+			if len(want) == 0 {
+				return outcome{}
+			}
 			for _, w := range want {
 				wv, ok := operandOf(w).bind(r).value()
 				if !ok {
