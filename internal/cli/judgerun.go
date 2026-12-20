@@ -41,8 +41,9 @@ type JudgeOptions struct {
 
 	Choice JudgeChoice // -judge-provider and the escalation's flags
 	// ReuseJudged (-reuse-judged) grades every judged assertion with the answer the run folder's
-	// earlier verdict.json recorded for the same rubric: no model is called and no key is needed.
-	// A rubric it holds no answer for is undecided.
+	// earlier verdict.json recorded for the same rubric, with no model call for those; a rubric
+	// it holds no answer for is undecided. A case's criteria are judged again with the judge's
+	// key (judgeKeys), and refused without a judge that can grade evidence (reuseRefusal).
 	ReuseJudged bool
 	Store       string           // -store: the run is fetched from it, and the new verdict written back
 	Ctx         context.Context  // Main's: Ctrl-C cancels the judge's calls

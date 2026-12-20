@@ -51,19 +51,21 @@ build skips it.
 
 1. **Read the vendor's docs** for the tasks you'll test: endpoints, auth, the test environment, what costs money,
    what reaches real people. Each page's URL becomes a case's `Pages`.
-2. **Learn the account, read-only.** With the keys the person gives you (in environment variables), list what
-   exists with `GET`s only. Never print a key: pass it as `"$VAR"`, never `echo` it or write it to a file.
+2. **Learn the account, without its keys.** Never use the person's keys yourself, not with `curl` or a script, not
+   even read-only: ask the person for the non-secret IDs the cases need (a project, a test customer), or for what
+   their own terminal lists when they run the docs' read-only command there.
 3. **Write the suite:** the product, credentials and guards first, then one case per task, then pick studies.
 4. **Validate offline:** `go run ./cmd/<suite> validate`. It proves every requirement fails on an empty record and
    every constraint can be broken, reports a matcher that can't work as written (a `Regex` or `Semver` that doesn't parse, a reversed `Between`, an empty `OneOf`) a Check that panics on the empty record and a case with no Drive or no Check, checks Drive and Check for
    non-determinism, and checks `sax.lock`. Fix every
    finding. `validate -judges` also grades judged assertions (a small model spend).
-5. **Validate live:** `go run ./cmd/<suite> validate -live -run-dir <dir>` runs each case's Reference in place of the
-   agent, against the real product. It needs Docker and sax's images, built once from sax's folder:
+5. **Show the manifest:** `go run ./cmd/<suite> manifest` prints what the person approves
+   ([reports and the manifest](../run/reports.md#manifest-manifestgo)). Show it, and go on only once they agree to it
+   and to the live validation next.
+6. **Validate live:** `go run ./cmd/<suite> validate -live -run-dir <dir>` runs each case's Reference in place of the
+   agent, against the real product, with the key: it spends (the product, judges) and takes no `-max-usd`. It needs Docker and sax's images, built once from sax's folder:
    `make -C images proxy-base claude-code` ([remote Docker](../run/remote-docker.md) for another machine's daemon). When one fails, decide which is wrong, the expectation or the script, before
    changing either ([references](references.md)).
-6. **Show the manifest:** `go run ./cmd/<suite> manifest` prints what the person approves
-   ([reports and the manifest](../run/reports.md#manifest-manifestgo)).
 7. **Pin:** `go run ./cmd/<suite> pin` writes `sax.lock`. Commit it.
 
 ## Recipes

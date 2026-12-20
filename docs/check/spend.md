@@ -125,8 +125,9 @@ are all charged the long rates once any of them was long. A typical task run, re
   so far, else a typical run of its mode at its model's price, as in [the estimate](#the-estimate)) plus its
   classifier's most. Otherwise its cell stops, and another cell that costs less can still run: with $0.15 left, an
   Opus 5.5 search run in a study with a starter repository isn't started. A model the price table lacks has no expected cost, and only the checks below hold.
-- Each run's spend is checked after each turn, so a run that spends more than expected can still pass its share by
-  one turn (a pick run's first turn, or its follow-up). An answer whose classifying would cost more than what's left
+- Each run's spend is checked after each turn, and the proxy refuses the harness's model calls once what it metered
+  of them reaches the run's share (Cursor's aside), so a run that spends more than expected can still pass its share
+  by the calls in flight then (at most 4), or by one turn (a pick run's first turn, or its follow-up). An answer whose classifying would cost more than what's left
   of its run's share isn't classified (its cell stops, a cap's stop).
 - A run whose agent, judge or classifier model has no price spent an unknown amount, so no later step starts after
   it; nor after a step that failed (its exit 1: a run that couldn't be made or saved, among others), whose spend may
@@ -151,10 +152,13 @@ are all charged the long rates once any of them was long. A typical task run, re
 - Each mode's harnesses run cheapest first by their estimate (ties in `-harness`'s order), so a harness whose runs
   cost many times the others' (agy's) runs after them and can't spend `-max-usd` before they start.
 - `limits.parallel` lowers `-parallel` for every step.
-- `-max-usd` counts what each harness's CLI reports it spent (its dollars, or its tokens at the price table), never the model calls another process in the sandbox makes
-  with the harness's key: the agent's shell or a script it writes can call the provider's API with the placeholder,
-  the proxy swaps in the real key, and that spend counts nowhere ([guarantees](../guarantees.md#recording-what-a-run-keeps),
-  "Not covered"). Set a spend limit for each harness key with its model provider (a dedicated key or project).
+- `-max-usd` counts the more of what each harness reports it spent (its dollars, or its tokens at the price table)
+  and what the proxy metered of its model calls, from any process in the sandbox: the agent's shell or a script it
+  writes calling the provider's API with the harness's key counts too. Once the metered spend reaches a run's share,
+  the proxy refuses the harness's later model calls; calls in flight then (at most 4) finish and count. Cursor's model
+  calls aren't metered: they count as Cursor reports them after each turn
+  ([guarantees](../guarantees.md#recording-what-a-run-keeps), "The harness's spend"). Set a spend limit for each
+  harness key with its model provider (a dedicated key or project).
 - A step skipped because `-max-usd` is spent, or stopped short by it (a run stopped at its share, a run not started),
   is a warning, and sax exits 3. `-max-usd 0` runs nothing paid.
 
