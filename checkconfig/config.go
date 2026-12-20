@@ -367,6 +367,21 @@ func (r *TaskReady) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// validateRefusals reports what's wrong with each of credential.refusals: on api's hosts (sax-check
+// scopes the key to them), in a placement the key takes, with a why (ready.Refusal.ValidateFor).
+func (c *Config) validateRefusals(bad badFunc) {
+	if c.API == nil || c.Credential == nil {
+		return // "credential: needs api" says so
+	}
+	for i, r := range c.Credential.Refusals {
+		if err := r.ValidateFor(c.apiHostsOf(), c.KeyPlacement()); err != nil {
+			for _, m := range strings.Split(err.Error(), "\n") {
+				bad(fmt.Sprintf("credential.refusals[%d]", i), "credential.refusals[%d]: %s", i, m)
+			}
+		}
+	}
+}
+
 // ReadyWarnings warn about a task's ready declaration that is never read: a key_optional task gets no
 // readiness.
 func (c *Config) ReadyWarnings() []Problem {
@@ -992,16 +1007,7 @@ func (c *Config) validate(bad badFunc) {
 		if cr.Example != "" && len(cr.Example) < 16 {
 			bad("credential.example", "credential.example: at least 16 characters, shaped like a real key")
 		}
-		if c.API != nil {
-			// The lowering scopes the key to api's hosts (sax-check's credential).
-			for i, r := range cr.Refusals {
-				if err := r.ValidateFor(c.apiHostsOf(), c.KeyPlacement()); err != nil {
-					for _, m := range strings.Split(err.Error(), "\n") {
-						bad(fmt.Sprintf("credential.refusals[%d]", i), "credential.refusals[%d]: %s", i, m)
-					}
-				}
-			}
-		}
+		c.validateRefusals(bad)
 	}
 	for _, p := range c.preflightProblems() {
 		bad(p[0], "%s", p[1])

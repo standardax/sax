@@ -63,7 +63,8 @@ func TestPublicPackagesImportNoInternals(t *testing.T) {
 	// harnesses', the proxy's guards, the crawl's scope, the placeholders' declared-prefix rule),
 	// so it imports them rather than copying
 	// them, and shows a URL in a problem as redact does (redact.ShownURL); through checks it links
-	// sax itself. Its own imports are pinned, so a new one is a
+	// sax itself. It validates a credential's declared refusals and a task's ready declaration with
+	// package ready's own rules. Its own imports are pinned, so a new one is a
 	// reviewed change to what the package rests on.
 	got = nil
 	for _, p := range list("-f", "{{.Imports}}", "./checkconfig") {
@@ -74,7 +75,7 @@ func TestPublicPackagesImportNoInternals(t *testing.T) {
 	slices.Sort(got)
 	if want := []string{"checks", "internal/checkcatalog", "internal/crawl", "internal/detect", "internal/harness",
 		"internal/harness/builtin", "internal/llm", "internal/mcptool", "internal/measure", "internal/pattern",
-		"internal/price", "internal/proxy", "internal/redact", "internal/secrets", "internal/srcscan", "internal/standin", "internal/textfmt", "results"}; !slices.Equal(got, want) {
+		"internal/price", "internal/proxy", "internal/redact", "internal/secrets", "internal/srcscan", "internal/standin", "internal/textfmt", "ready", "results"}; !slices.Equal(got, want) {
 		t.Errorf("checkconfig imports %v, want %v", got, want)
 	}
 }

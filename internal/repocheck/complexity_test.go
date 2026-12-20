@@ -50,7 +50,7 @@ var longFuncs = map[string]struct {
 	"internal/measure/fix.go:Fix":                      {240, "sax fix's loop over arms and rounds, its Before hook, and the candidate pages' reach"},
 	"cmd/internal/saxcmd/main.go:agentRuns":            {175, "sax-check's steps: the gate, the estimate, a plan's hold, each step capped at what's left, what stops the rest, and report.json's steps not run"},
 	"internal/cli/main.go:runMain":                     {168, "run's three paths (repeats, a selection, one case), each estimated, held in a plan and settled"},
-	"checkconfig/config.go:Config.validate":            {210, "one finding per field of vendor.json, in the file's order"},
+	"checkconfig/config.go:Config.validate":            {212, "one finding per field of vendor.json, in the file's order (refusals and ready each one call)"},
 	"internal/runner/blindprobe.go:BlindProbe":         {147, "a test's probe of the agent's view: one check after another (the harness key's in checkHarnessKey)"},
 	"backends/modal/instance.go:Backend.Start":         {185, "Modal's start: deferred with the Modal package split"},
 	"internal/harness/codex/rollout.go:webCall.events": {162, "one case per kind of Codex web call"},
