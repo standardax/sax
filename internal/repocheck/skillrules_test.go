@@ -103,3 +103,20 @@ func TestSkillsFreeListPaysNothing(t *testing.T) {
 		t.Error("skills/README.md's Free bullet doesn't keep validate --accept out of it")
 	}
 }
+
+// TestSkillsPickRegradeIsPaid: sax report <pick folder> --regrade runs the pick classifier again
+// (preference reclassify), a paid run that prints an estimate and takes --max-usd; the skills say
+// so beside the judge's own no-estimate commands, so an agent asks for the estimate and the cap.
+func TestSkillsPickRegradeIsPaid(t *testing.T) {
+	chdirRoot(t)
+	for _, name := range append([]string{"internal/authoring/skill/hard-rules.md"}, skillRuleFiles...) {
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := string(b)
+		if !strings.Contains(s, "`sax report <pick folder> --regrade` classifies the saved answers again with the pick classifier: a paid run like the others, with its estimate (`--dry-run`) and the person's `--max-usd`") {
+			t.Errorf("%s: its hard rules don't say a pick folder's --regrade is a paid run with an estimate and a cap", name)
+		}
+	}
+}
