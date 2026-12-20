@@ -14,6 +14,7 @@ import (
 	_ "github.com/standardax/sax/internal/harness/builtin"
 	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/pattern"
+	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/sandbox"
@@ -448,12 +449,19 @@ func harnessScope(h *harness, spec Spec) []pattern.Spec {
 }
 
 // harnessKeyCalls are the requests the proxy swaps the run's harness key into (harness.Def.Calls):
-// its CLI's calls on the key's scope, for the run's model and provider URL.
-func harnessKeyCalls(h *harness, spec Spec) []proxy.HarnessCall {
+// its CLI's calls on the key's scope, for the run's model and provider URL. A web search call
+// (harness.Call.WebSearch) is priced at the run's model's search fee (model, its price-table name),
+// as the harness's driver prices the searches it reports, else at the call's own (the provider's
+// highest).
+func harnessKeyCalls(h *harness, spec Spec, prices map[string]price.Price, model string) []proxy.HarnessCall {
 	var out []proxy.HarnessCall
 	for _, c := range h.Calls(spec.Model, spec.ProviderURL) {
+		perCall := c.PerCallUSD
+		if p, ok := prices[model]; ok && c.WebSearch && c.Meter == harnessapi.MeterPerCall && p.WebSearch > 0 {
+			perCall = p.WebSearch / 1000
+		}
 		out = append(out, proxy.HarnessCall{Method: c.Method, Host: c.Host, Path: c.Path, WebSocket: c.WebSocket,
-			Meter: c.Meter, PerCallUSD: c.PerCallUSD})
+			Meter: c.Meter, PerCallUSD: perCall})
 	}
 	return out
 }

@@ -279,3 +279,29 @@ func TestHarnessMeterConfig(t *testing.T) {
 		t.Errorf("agy's model under the API's name: %+v", prices["gemini-4-neon"])
 	}
 }
+
+// Codex's web search call is metered at the price its driver charges a search: the run's model's
+// web search fee ($10 per 1,000 for gpt-6.2-sol, OpenAI's published price for its web search
+// tool), else OpenAI's highest fee for a model whose price has none, so the proxy's figure and the
+// harness's agree.
+func TestCodexSearchMeteredAsTheDriverPricesIt(t *testing.T) {
+	h := lookupHarness("codex")
+	table := price.Default()
+	table["gpt-nosearch"] = price.Price{Input: 1, Output: 1}
+	for model, want := range map[string]float64{"gpt-6.2-sol": 0.010, "gpt-nosearch": price.OpenAIWebSearch / 1000} {
+		spec := Spec{Harness: "codex", Model: model}
+		driver := table[model].SearchFeeOr(price.OpenAIWebSearch).Cost(price.Tokens{Searches: 1})
+		found := false
+		for _, c := range harnessKeyCalls(h, spec, table, model) {
+			if c.Path == "/v1/alpha/search" {
+				found = true
+				if !near(c.PerCallUSD, want) || !near(c.PerCallUSD, driver) {
+					t.Errorf("%s: a search metered at $%v, the driver's $%v, want $%v", model, c.PerCallUSD, driver, want)
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("%s: no search call", model)
+		}
+	}
+}

@@ -752,7 +752,8 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   searches), the Responses API's (its terminal event, over SSE or Codex's WebSocket, each response on a socket one call;
   billed searches, not page reads), Chat Completions' (a stream's usage chunk), Gemini's (a stream's last
   `usageMetadata`, thoughts as output, a grounded answer as one search; a stream as an array too), and Codex's web
-  search at OpenAI's highest published fee. Each is priced from the run's table by the model the answer names (a date
+  search at the run's model's web search fee, as Codex's turns price its searches (OpenAI's highest published fee
+  for a model with none; `TestCodexSearchMeteredAsTheDriverPricesIt`). Each is priced from the run's table by the model the answer names (a date
   suffix dropped), else the request's; without a cap, a model the table lacks is priced at the table's highest rates
   and noted. An error answer bills nothing; a token count isn't metered. A call asking for a premium service (a
   `service_tier` other than `auto`, `default`, `flex` or `standard_only`, a `speed` other than `standard`), billed at a
