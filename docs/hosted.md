@@ -42,10 +42,10 @@ the first authenticated call, you can supply a **test or sandbox key**:
 
 Each test creates one private, unguessable `report_url` saved in `sax/AGENTS.md`. Anyone you forward that link to can
 read it, including the findings your agent posted. Findings are kept for 30 days from the test's start and then
-erased; your agent can post or replace them until 7 days after the test ends. The 30 days apply to findings only.
+erased; hosted accepts posts and replacements until 7 days after the test ends. The 30 days apply to findings only.
 Posted findings are rendered as escaped plain text and kept visibly separate from Standard AX's own measurements
 ("Your agent says" vs. "Standard AX measured").
-Hosted's own raw test tokens stay only in a private temporary folder during the session and are deleted once the findings are posted.
+Hosted's own raw test tokens stay only in a private temporary folder during the session and are deleted right after your agent posts the findings (or would have).
 
 ## What hosted refuses and the local fallback
 

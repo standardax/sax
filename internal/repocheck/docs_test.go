@@ -176,7 +176,8 @@ func TestSkillLinksAbsolute(t *testing.T) {
 			switch {
 			case !strings.Contains(m[1], "://") && !strings.HasPrefix(m[1], "#"):
 				t.Errorf("%s links to %s: link with %s<path> so it resolves from a URL", name, m[1], rawMain)
-			case strings.Contains(m[1], "github.com/standardax/sax/") && !strings.HasPrefix(m[1], rawMain):
+			case (strings.Contains(m[1], "github.com/standardax/sax/") || strings.Contains(m[1], "githubusercontent.com/standardax/sax/")) &&
+				!strings.HasPrefix(m[1], rawMain):
 				t.Errorf("%s links to %s: link sax's own files with %s<path>, which TestDocs checks", name, m[1], rawMain)
 			case m[1] == rawMain || strings.HasPrefix(m[1], rawMain+"#"):
 				t.Errorf("%s links to %s: name a file", name, m[1])
@@ -232,6 +233,13 @@ func TestDocs(t *testing.T) {
 			dir := filepath.Dir(name)
 			if rel, ok := strings.CutPrefix(target, rawMain); ok {
 				target, dir = rel, "." // a raw link to main: checked as a path from the repository's root
+				if f, _, _ := strings.Cut(rel, "#"); filepath.Clean(f) != f || strings.HasPrefix(f, "..") {
+					t.Errorf("%s links to %s: a raw link names a file inside the repository, with no . or ..", name, m[1])
+					continue
+				} else if st, err := os.Stat(f); err == nil && st.IsDir() {
+					t.Errorf("%s links to %s: a raw link to a folder is a 404; name a file", name, m[1])
+					continue
+				}
 			} else if strings.Contains(target, "://") || strings.HasPrefix(target, "mailto:") {
 				continue
 			}
