@@ -307,28 +307,84 @@ func (sp *setSpec) orWith(o *setSpec) *setSpec {
 // what the request sent (phrase.sent). An exercise request the spec keeps then proves the task
 // as a correlated witness (Record.witnessOf) without carrying the run's token.
 func (sp *setSpec) correlated() bool {
+	// Read without listing the alternatives, which an Or of Ors multiplies: true when the spec has
+	// an alternative, no filter on one has a phase that isn't a concrete request's, and every
+	// alternative has a phase filter and a filter of what was sent. Each spec is read once.
+	w := altWalk{has: map[*setSpec]bool{}}
+	if !w.hasAlternative(sp) || w.loosePhase(sp, map[*setSpec]bool{}) {
+		return false
+	}
+	return w.every(sp, func(n node) bool { return len(n.phases) > 0 }, map[*setSpec]bool{}) &&
+		w.every(sp, func(n node) bool { return n.sent }, map[*setSpec]bool{})
+}
+
+// altWalk reads a spec's alternatives (alternatives()) without listing them, each spec once.
+type altWalk struct{ has map[*setSpec]bool }
+
+// hasAlternative reports whether alternatives() is non-empty: a spec, and no Or whose sides both
+// have none.
+func (w altWalk) hasAlternative(sp *setSpec) bool {
 	if sp == nil {
 		return false
 	}
-	alts := sp.alternatives()
-	for _, path := range alts {
-		phased, sent := false, false
-		for _, n := range path {
-			if len(n.phases) > 0 {
-				phased = true
-				for _, p := range n.phases {
-					if id, ok := strings.CutPrefix(p, rec.PhaseRequestPrefix); !ok || id == "" || id == "*" {
-						return false
-					}
-				}
-			}
-			sent = sent || n.sent
-		}
-		if !phased || !sent {
-			return false
+	if v, ok := w.has[sp]; ok {
+		return v
+	}
+	v := true
+	for _, n := range sp.nodes {
+		if n.or != nil && !w.hasAlternative(n.or.left) && !w.hasAlternative(n.or.right) {
+			v = false
+			break
 		}
 	}
-	return len(alts) > 0
+	w.has[sp] = v
+	return v
+}
+
+// loosePhase reports whether a filter on one of the spec's alternatives has a phase that isn't a
+// concrete request's ("request:<id>"): startup, settle or "request:*".
+func (w altWalk) loosePhase(sp *setSpec, memo map[*setSpec]bool) bool {
+	if v, ok := memo[sp]; ok {
+		return v
+	}
+	v := false
+	for _, n := range sp.nodes {
+		if n.or != nil {
+			for _, side := range []*setSpec{n.or.left, n.or.right} {
+				if w.hasAlternative(side) && w.loosePhase(side, memo) {
+					v = true
+				}
+			}
+			continue
+		}
+		for _, p := range n.phases {
+			if id, ok := strings.CutPrefix(p, rec.PhaseRequestPrefix); !ok || id == "" || id == "*" {
+				v = true
+			}
+		}
+	}
+	memo[sp] = v
+	return v
+}
+
+// every reports whether every alternative of the spec has a filter is holds for: one filter
+// does, or an Or every alternative of whose sides does (a side without any counts).
+func (w altWalk) every(sp *setSpec, is func(node) bool, memo map[*setSpec]bool) bool {
+	if !w.hasAlternative(sp) {
+		return true // no alternative
+	}
+	if v, ok := memo[sp]; ok {
+		return v
+	}
+	v := false
+	for _, n := range sp.nodes {
+		if n.or != nil && w.every(n.or.left, is, memo) && w.every(n.or.right, is, memo) || n.or == nil && is(n) {
+			v = true
+			break
+		}
+	}
+	memo[sp] = v
+	return v
 }
 
 // holdsToken reports whether a filter of the spec, on every side of each Or, matches the run's
@@ -635,12 +691,21 @@ func (sp *setSpec) alternatives() [][]node {
 	paths := [][]node{nil}
 	for _, n := range sp.nodes {
 		var next [][]node
+		var subs [][]node
+		if n.or != nil {
+			subs = append(n.or.left.alternatives(), n.or.right.alternatives()...)
+		}
+		// An Or of Ors multiplies the ways: the first maxAlternatives are enough for synth,
+		// which builds an event from the first that works.
 		for _, p := range paths {
+			if len(next) >= maxAlternatives {
+				break
+			}
 			if n.or == nil {
 				next = append(next, append(append([]node(nil), p...), n))
 				continue
 			}
-			for _, sub := range append(n.or.left.alternatives(), n.or.right.alternatives()...) {
+			for _, sub := range subs[:min(len(subs), maxAlternatives-len(next))] {
 				next = append(next, append(append([]node(nil), p...), sub...))
 			}
 		}
@@ -648,6 +713,9 @@ func (sp *setSpec) alternatives() [][]node {
 	}
 	return paths
 }
+
+// maxAlternatives is the most ways alternatives lists.
+const maxAlternatives = 1024
 
 func article(word string) string {
 	if word == "" {

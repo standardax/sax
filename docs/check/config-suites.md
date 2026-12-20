@@ -1130,8 +1130,10 @@ Defines can't be parameterized: write two defines for two variants. `step_sets` 
 (`"setup": [{"use": "reset-sandbox"}]`).
 
 Names may use names, but a config whose step sets, patterns or defines use each other so often that they expand past
-a limit (2,000,000 steps, patterns and define nodes, or 64 per value in the file if that's more) is refused: "the
-config expands past its limit". A list of setup or cleanup steps holds at most 32 steps, step sets expanded.
+a limit is refused: "the config expands past its limit". Each step, pattern or define node copied costs a unit, plus a
+unit per 4 bytes of its text, and the limit is 2,000,000 units, or 64 per unit of the file itself if that's more.
+Defines, and step sets, may name each other at most 32 deep. A list of setup or cleanup steps holds at most 32 steps,
+step sets expanded.
 
 ## Pick studies
 

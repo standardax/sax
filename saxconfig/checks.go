@@ -93,6 +93,12 @@ func resolve[T any](l *loader, at *node, name string, f func(n *node) T) (T, boo
 			return zero, false
 		}
 	}
+	// Each define named inside another adds to the words of what holds it: a long chain would
+	// describe itself in words quadratic in its length.
+	if len(l.sc.stack) >= maxNesting {
+		l.bad(at.path, "define %q: defines name each other more than %d deep", name, maxNesting)
+		return zero, false
+	}
 	l.sc.stack = append(l.sc.stack, name)
 	defer func() { l.sc.stack = l.sc.stack[:len(l.sc.stack)-1] }()
 	return f(n), true

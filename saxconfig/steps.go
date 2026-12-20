@@ -182,7 +182,8 @@ func (sr *stepRunner) collect(n *node, cleanup bool, out *[]*step, seen []string
 		return
 	}
 	for _, sn := range n.arr {
-		if !l.spend(sn.path, 1) {
+		// A step is compiled again at every use of its step set: charged its weight each time.
+		if !l.spend(sn.path, l.defSize(sn)) {
 			return // past the load's expansion budget (reported once)
 		}
 		if sn.kind == 'o' && len(sn.keys) == 1 && sn.keys[0] == "use" {
@@ -195,6 +196,10 @@ func (sr *stepRunner) collect(n *node, cleanup bool, out *[]*step, seen []string
 			if slices.Contains(seen, name) {
 				l.bad(sn.at("use"), "step set %q uses itself", name)
 				continue
+			}
+			if len(seen) >= maxNesting {
+				l.bad(sn.at("use"), "step sets use each other more than %d deep", maxNesting)
+				return
 			}
 			sr.collect(set, cleanup, out, append(seen, name))
 			continue

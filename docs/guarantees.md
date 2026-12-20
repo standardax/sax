@@ -1988,11 +1988,19 @@ real values, as a Go suite's `World.Reset` does, and keep these limits:
   whose values' paths add up to more than 64 times its size (8 MiB at least), is refused before it's built
   (`TestTreeRefusesPathAmplification`, `TestTreeNodeCap`, `TestTreeReadsLargeDocument`). Step sets, named patterns,
   defines and follow-up conditions that use each other are expanded against one budget for the whole load, its task
-  outcomes included: at most 2,000,000 units or 64 per value of the document, whichever is more (a step collected, a
-  pattern copied, a define's every node each time it's compiled). Past it the load stops with that one problem
-  (`TestStepSetDoublingRefused`, `TestPatternDoublingRefused`, `TestNestedExceptRefused`, `TestDefineDoublingRefused`,
-  `TestWideDefineDoublingRefused`, `TestFollowUpConditionFanoutRefused`, `TestOutcomesShareTheBudget`,
-  `TestManyOrdinaryCasesLoad`). The advisory lint walks stop quietly at the same limit (`TestLintWalksBounded`).
+  outcomes included: at most 2,000,000 units or 64 per unit of the document, whichever is more. A step collected, a
+  pattern copied, a define's every node each time it's compiled and a guard's word read through named patterns each
+  cost a unit, plus a unit per 4 bytes of their text, so a long literal copied many times is charged for its bytes
+  (`TestWeightCountsText`, `TestDescriptionsBounded`, `TestGuardWordsBounded`). Past it the load stops at once with
+  that one problem, and reads nothing more (`TestStepSetDoublingRefused`, `TestPatternDoublingRefused`,
+  `TestNestedExceptRefused`, `TestDefineDoublingRefused`, `TestWideDefineDoublingRefused`,
+  `TestFollowUpConditionFanoutRefused`, `TestOutcomesShareTheBudget`, `TestManyOrdinaryCasesLoad`,
+  `TestTrippedBudgetStops`). Defines, and step sets, name each other at most 32 deep (`TestNestingCapped`); a
+  `format` takes widths and precisions of at most 999 and uses each arg at most once (`TestFormatBounded`); a number's exact value
+  is compared from its text, never written out (`TestCanonNumbers`); a v2 config's source map stops marking deeper
+  past 4 MiB of pointers (`TestSourceMapBounded`). The loaders are fuzzed for crashes and runaway work (`FuzzParse`,
+  `FuzzCompileOutcome`, `FuzzLoad`); a `saxconfig` load (`Parse`, `Open`, `CompileOutcome`) that still hits a bug reports it as one problem rather than crashing. The
+  advisory lint walks stop quietly at the same limit (`TestLintWalksBounded`).
 - A `vendor.json` task's `outcome` is the same checks language, compiled when the config loads: it's refused unless
   a deciding check reads what the delivered program printed or wrote (never the agent's replies or the API's answers
   alone, an `either` as weak as its weakest part), unless it fails a run that did nothing, and with a form a task has

@@ -125,9 +125,9 @@ func (l *loader) strayWrites(n *node) assertB {
 	// id_segment's values are refs StrayWrites binds to the run it checks (ctxSegment): it's
 	// built once here, and its example checked with them empty.
 	l.sawRef = false
-	before := len(l.problems)
+	before := l.faulted()
 	mb := l.matcher(n.get("id_segment"), ctxSegment)
-	if mb == nil || len(l.problems) > before {
+	if mb == nil || l.faulted() > before {
 		return nil
 	}
 	seg := mb(env{})
