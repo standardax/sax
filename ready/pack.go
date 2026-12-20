@@ -361,8 +361,17 @@ func (b *packBuilder) build(in Input) *Pack {
 			t = tierCore
 		}
 		ref := f.ref
-		add(PackItem{ID: f.id, Kind: "fetch", Ref: &ref, AtMS: f.at.Milliseconds(), BeforeGraded: before(f.at), URL: b.scrub(queryNames(f.f.URL)),
-			Status: f.f.Status, Title: b.cut(f.f.Title, 200), Note: b.cut(f.f.Note, 200)}, t, f.at)
+		fi := PackItem{ID: f.id, Kind: "fetch", Ref: &ref, AtMS: f.at.Milliseconds(), BeforeGraded: before(f.at), URL: b.scrub(queryNames(f.f.URL)),
+			Status: f.f.Status, Title: b.cut(f.f.Title, 200), Note: b.cut(f.f.Note, 200)}
+		if q := fetchedPage(rec, f); q != nil && a.docsPage(mustURL(q.URL)) {
+			// The page the fetch tool read through the proxy: what the agent read of the docs.
+			body, h := decodeBody(q.RespBody), canonical(q.RespHeader)
+			if fi.Title == "" && isHTML(h, body) {
+				fi.Title = b.cut(pageTitle(body), 200)
+			}
+			fi.Excerpt = b.cut(docsExcerpt(body, h, terms, b.scrub), packExcerptMax+64)
+		}
+		add(fi, t, f.at)
 	}
 	for _, s := range a.searches {
 		t := tierOther
@@ -1044,4 +1053,60 @@ func (b *packBuilder) addFiles(in Input, p *Pack, add func(PackItem, tier, time.
 			add(fi, t, 1<<62-2)
 		}
 	}
+}
+
+// fetchedPage is the response the harness's fetch tool got for fetch f, when it went through the
+// proxy (Claude Code's WebFetch): the fetch tool's own request (Source "harness", not the harness's
+// model traffic) for f's URL, asked from just before f to two minutes after it, its redirects
+// followed on the same host, the first that answered 2xx; nil when none did (a provider-side fetch,
+// Codex's, never reaches the proxy).
+func fetchedPage(rec *Record, f fetchEv) *Request {
+	u := fetchURL(f.f.URL)
+	if u == nil {
+		return nil
+	}
+	want := map[string]bool{pageKey(u): true}
+	for hop := 0; hop < 10; hop++ {
+		var next []string
+		for i := range rec.Requests {
+			q := &rec.Requests[i]
+			if q.Source != "harness" || q.Harness || q.At < f.at-5*time.Second || q.At > f.at+2*time.Minute {
+				continue
+			}
+			qu, err := url.Parse(q.URL)
+			if err != nil || !want[pageKey(qu)] {
+				continue
+			}
+			switch {
+			case q.Status >= 200 && q.Status <= 299:
+				return q
+			case q.Status >= 300 && q.Status < 400:
+				if loc, err := qu.Parse(canonical(q.RespHeader).Get("Location")); err == nil && strings.EqualFold(loc.Hostname(), qu.Hostname()) {
+					next = append(next, pageKey(loc))
+				}
+			}
+		}
+		if len(next) == 0 {
+			return nil
+		}
+		for _, k := range next {
+			want[k] = true
+		}
+	}
+	return nil
+}
+
+// pageKey is a page's URL as a fetch names it: host lower case, no fragment, no trailing slash,
+// http and https alike.
+func pageKey(u *url.URL) string {
+	return strings.ToLower(u.Hostname()) + strings.TrimSuffix(u.EscapedPath(), "/") + "?" + u.RawQuery
+}
+
+// mustURL is raw parsed, an empty URL when it doesn't parse.
+func mustURL(raw string) *url.URL {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return &url.URL{}
+	}
+	return u
 }

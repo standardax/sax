@@ -227,3 +227,30 @@ func TestPackReviewCases(t *testing.T) {
 		t.Error("which commands stand for the code")
 	}
 }
+
+// A fetch the harness's tool made through the proxy (Claude Code's WebFetch) shows the page it
+// read, its redirect followed; the harness's model traffic and another host's answer never do.
+func TestPackFetchedPage(t *testing.T) {
+	rec := walled()
+	rec.Requests = rec.Requests[1:] // no proxy read by the agent itself
+	rec.Fetches = []results.Fetch{{Event: results.Event{At: 2 * time.Second}, URL: "https://docs.example.com/api", Status: 200}}
+	redirect := rq(2, "GET", "https://docs.example.com/api", 308, map[string][]string{"User-Agent": {"Claude-User"}}, "text/plain", "")
+	redirect.Source, redirect.RespHeader["Location"] = "harness", []string{"/api/send"}
+	page := rq(3, "GET", "https://docs.example.com/api/send", 200, map[string][]string{"User-Agent": {"Claude-User"}}, "text/markdown", "# Send\nPOST /v1/send with to and subject.")
+	page.Source = "harness"
+	model := rq(3, "POST", "https://docs.example.com/api", 200, map[string][]string{}, "text/plain", "secret model traffic")
+	model.Source, model.Harness = "harness", true
+	rec.Requests = append([]results.Request{redirect, page, model}, rec.Requests...)
+	_, p, _ := packOf(t, walledInput(rec))
+	for _, it := range p.Items {
+		if it.ID == "fetch:1" && !strings.Contains(it.Excerpt, "POST /v1/send") {
+			t.Errorf("fetch:1 excerpt %q", it.Excerpt)
+		}
+		if strings.Contains(it.Excerpt, "model traffic") {
+			t.Error("the harness's model traffic reached an excerpt")
+		}
+	}
+	if !slices.Contains(p.Facts.DocsEvidence, "fetch:1") {
+		t.Errorf("docs evidence %v", p.Facts.DocsEvidence)
+	}
+}
