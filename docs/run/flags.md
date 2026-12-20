@@ -67,7 +67,7 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
   -locks string
     	where Case.Exclusive's locks are held: local (this machine's file locks, the default) or exec:///path/to/hook (a command that holds the locks: docs/extend/storage.md); gs:// with integrations/gcp
   -max-usd value
-    	the most the runs may spend, in US dollars: they stop once they've spent it (each run after the turn that passes its share), and the command refuses to start when the estimate (what the runs are expected to cost) is over it, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no cap without one. It counts the harness's model calls as the proxy meters them (from any process in the sandbox) or as the harness reports them, whichever is more; calls in flight when it's reached can pass it: set a spend limit with the provider too
+    	the most the runs may spend, in US dollars: they stop once they've spent it (each run after the turn that passes its share), and the command refuses to start when the estimate (what the runs are expected to cost) is over it, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no cap without one. It counts the harness's model calls as the proxy meters them (from any process in the sandbox) or as the harness reports them, whichever is more (Cursor's as Cursor reports them after each turn); calls in flight when it's reached can pass it: set a spend limit with the provider too
   -model string
     	the harness's model, bare or harness=model (default: sax.lock's, else the harness's)
   -n int
@@ -120,7 +120,7 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
   -judge-provider string
     	the judge's model provider: anthropic, gemini, gemini-decisions, openai, openai-decisions; jev with integrations/jev (default: sax.lock's, else the suite's, else anthropic)
   -reuse-judged
-    	grade judged assertions with the answers the run folder's earlier verdict.json recorded for the same rubric: no model call, no key; a rubric with no recorded answer is undecided
+    	grade judged assertions with the answers the run folder's earlier verdict.json recorded for the same rubric (no model call for those; a rubric with no recorded answer is undecided); a case's criteria are judged again, a model call with the judge's key, and a case with criteria is refused without it or a provider that judges evidence
   -run-dir string
     	a run folder holding record.json
   -store string
@@ -290,7 +290,7 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
   -locks string
     	where Case.Exclusive's locks are held: local (this machine's file locks, the default) or exec:///path/to/hook (a command that holds the locks: docs/extend/storage.md); gs:// with integrations/gcp
   -max-usd value
-    	the most the runs may spend, in US dollars: they stop once they've spent it (each run after the turn that passes its share), and the command refuses to start when the estimate (what the runs are expected to cost) is over it, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no cap without one. It counts the harness's model calls as the proxy meters them (from any process in the sandbox) or as the harness reports them, whichever is more; calls in flight when it's reached can pass it: set a spend limit with the provider too
+    	the most the runs may spend, in US dollars: they stop once they've spent it (each run after the turn that passes its share), and the command refuses to start when the estimate (what the runs are expected to cost) is over it, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no cap without one. It counts the harness's model calls as the proxy meters them (from any process in the sandbox) or as the harness reports them, whichever is more (Cursor's as Cursor reports them after each turn); calls in flight when it's reached can pass it: set a spend limit with the provider too
   -model string
     	the harness's model (default: sax.lock's, else claude-sonnet-5-5 for claude-code, gpt-6.2-sol for codex, gemini-4-neon-medium for agy, anthropic/claude-sonnet-5-5 for opencode and pi, Cursor's own choice for cursor and claude-sonnet-5-5 for chat; opencode's and pi's is provider/model, e.g. openrouter/qwen/qwen3-coder-next; chat's provider follows the name: claude-, gpt-, gemini-, or provider:model)
   -n int
@@ -359,7 +359,7 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
   -image string
     	the agent image, or harness=image,...
   -max-usd value
-    	the most the runs may spend, in US dollars: they stop once they've spent it (each run after the turn that passes its share), and the command refuses to start when the estimate (what the runs are expected to cost) is over it, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no cap without one. It counts the harness's model calls as the proxy meters them (from any process in the sandbox) or as the harness reports them, whichever is more; calls in flight when it's reached can pass it: set a spend limit with the provider too
+    	the most the runs may spend, in US dollars: they stop once they've spent it (each run after the turn that passes its share), and the command refuses to start when the estimate (what the runs are expected to cost) is over it, or part of it is unknown, unless -yes (exit 3; on a terminal, asks); 0: nothing paid may run, -yes or not; default: the suite's Budget, and no cap without one. It counts the harness's model calls as the proxy meters them (from any process in the sandbox) or as the harness reports them, whichever is more (Cursor's as Cursor reports them after each turn); calls in flight when it's reached can pass it: set a spend limit with the provider too
   -mode string
     	only these modes, comma-separated: plain, search, research, memory (default: every mode each study enables)
   -model string

@@ -175,7 +175,17 @@ for `Accept-Encoding: identity` and drops a WebSocket's extension offer (a 101 n
 wraps a 2xx body in a `meterReader` (an SSE parser for `text/event-stream`, else the body read whole up to 16 MiB,
 decoded if it came encoded anyway, a JSON object or array) or a 101's socket in a `harnessSocket` (the server's
 frames read for each response's terminal event; the client's data messages held until whole, so a `response.create`
-asking for `background`, or any once the cap is reached, closes the socket instead of going). The call is counted
+asking for `background`, or any once the cap is reached, closes the socket instead of going). A create's settings are
+read from its top level and its `response` object merged: one that can't be read, or a setting on both levels, closes
+the socket. The socket pairs each response's end with its create by the response's ID (the first event naming an ID
+starts the oldest create not yet started; one starting with no create waiting is unmetered at once); a terminal event
+it can't pair is counted, its usage priced, as unmetered; an `error` naming a started response ends it unmetered
+(its usage, if any, still priced), one naming none (or a response not seen to start) ends the oldest create not yet
+started, free (rejected before it began),
+unless the client has sent a message other than a create (then it's unmetered and ends nothing), and otherwise ends
+nothing. A control frame that isn't whole or is over 125 bytes closes the socket. The client's creates each take
+their slot as they go, in order, so one waits only on creates already sent; a binary message is refused at its first
+frame, and a message past 4,096 frames or 16 MiB of frames closes the socket. The call is counted
 when its body ends, before the client has its last bytes (at its declared length, EOF, an error or close): priced
 from `harness.prices` (the runner's table by the API's names: `meterPrices`) by the answer's model, a trailing date
 dropped, else the request's (its JSON body's `model`, or a Gemini path's `{model}`), else at `harness.ceiling`, the
@@ -185,7 +195,12 @@ terminal event's `response.usage`, billed `web_search_call` items with no action
 `openai-chat` (the chunk with `usage`; `[DONE]` ends it), `gemini` (the last `usageMetadata`, prompt and tool-use
 prompt as input, candidates and thoughts as output; `groundingMetadata.webSearchQueries` anywhere is one search) and
 `per-call` (`per_call_usd` each). An answer cut before its end, or one whose usage wasn't there or couldn't be read,
-counts as `unmetered`; a non-2xx answer isn't counted; a call whose client gave up after it was sent is unmetered.
+counts as `unmetered`, with whatever usage it did read priced and added; a cancelled Responses answer with no usage is
+unmetered (an error or a failed one with none bills nothing); an `"error": null` is no error. A non-2xx answer isn't
+counted. A call the provider had whole (`callSent`, from the request's write; a 429 or 503 the provider hold refused it
+with clears it) whose answer never came, for any reason (the client gave up, the connection broke), is unmetered;
+one never sent isn't counted. A metered call whose body can't be read whole for its model and tier (`callBody`: not one
+JSON object, a field named twice in any case) is refused, `refused: "harness call"`.
 `harness-spend.json` (`HarnessSpend`: `usd`, `cap_usd`, `calls`, `unmetered`, `unpriced`, `refused`, per-model
 tokens) is rewritten after each. With `harness.cap_usd` above 0, `admitMetered` refuses a metered call (the spend cap's
 402, `refused: "harness spend cap"`) once `usd` has reached the cap, a call was unmetered, or the file couldn't be

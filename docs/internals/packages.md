@@ -500,7 +500,7 @@ needs its row in the table, by hand.
 
 - `internal/proctrace`: 860 lines; imports nothing from the module.
 
-- `internal/proxy`: ~13k lines; imports detect, hostnet, mcp, mcpauth, netguard, pattern, price, proxyenv, query, rec, redact, sse, standin.
+- `internal/proxy`: ~17k lines; imports detect, hostnet, mcp, mcpauth, netguard, pattern, price, proxyenv, query, rec, redact, sse, standin.
 
 - `internal/proxyenv`: 90 lines; imports nothing from the module.
 

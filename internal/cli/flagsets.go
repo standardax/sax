@@ -151,7 +151,7 @@ func (f *judgeCmdFlags) register(fs *flag.FlagSet) {
 	f.jsel = judgeFlags(fs)
 	fs.StringVar(&f.o.SuiteDir, "suite-dir", ".", "the suite's package directory (for Grading and ReferenceLib)")
 	fs.StringVar(&f.o.Image, "image", "", "the image Record.Exec runs in (default: the one the run used)")
-	fs.BoolVar(&f.o.ReuseJudged, "reuse-judged", false, "grade judged assertions with the answers the run folder's earlier verdict.json recorded for the same rubric: no model call, no key; a rubric with no recorded answer is undecided")
+	fs.BoolVar(&f.o.ReuseJudged, "reuse-judged", false, "grade judged assertions with the answers the run folder's earlier verdict.json recorded for the same rubric (no model call for those; a rubric with no recorded answer is undecided); a case's criteria are judged again, a model call with the judge's key, and a case with criteria is refused without it or a provider that judges evidence")
 	storeFlag(fs, &f.o.Store, "where the run is kept: it's fetched into -run-dir, and the new verdict.json and judgments.json written back")
 }
 

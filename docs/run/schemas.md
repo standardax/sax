@@ -75,7 +75,7 @@ Record is one run of one case.
 | `judge_unpriced`, omitempty | string | a judge model the price table lacks (JudgeUSD above) |
 | `agent_unpriced`, omitempty | string | AgentUnpriced names the agent model ("(unknown)" when the harness didn't say) whose spend isn't all in AgentUSD or CostUSD: the price table lacks it, or a turn ended before the harness reported what it spent (the run's notes say which). What the run spent is more by an unknown amount. |
 | `harness_metered_usd`, omitempty | number | HarnessMeteredUSD is the agent's model spend as the proxy metered it: every call made with the harness's key, from any process in the sandbox, priced from the run's table. AgentUSD is the more of it and what the harness reported. |
-| `harness_unmetered`, omitempty | number | HarnessUnmetered counts the harness's model calls whose usage the proxy couldn't read: their spend isn't in HarnessMeteredUSD. |
+| `harness_unmetered`, omitempty | number | HarnessUnmetered counts the harness's model calls whose usage the proxy couldn't read: their spend isn't all in HarnessMeteredUSD, so the agent's spend is unknown (AgentSpendUnknown). |
 | `custom_prices`, omitempty | array of object (`results.CustomPrice`) | CustomPrices are the prices from -prices, not sax's own, that priced the run's agent or its judging (price.Custom's lines for their models): that spend, caps included, was counted at prices the person running sax confirmed, not sax's. |
 | `image`, omitempty | string | Image is the agent image the run used; offline Exec in Check runs in it. |
 | `sandbox_runtime`, omitempty | string | SandboxRuntime is the Docker runtime the run's containers ran under: SAX_DOCKER_RUNTIME's (such as runsc), or the daemon's default when it's unset; empty for other backends. |
@@ -865,7 +865,7 @@ Classification is one pick run, saved as classification.json in its folder (the 
 | `agent_usd` | number | the agent's run, or the memory-baseline call |
 | `judge_usd` | number | the classifying |
 | `judge_unpriced`, omitempty | string | a classifier model the price table lacks |
-| `unpriced`, omitempty | boolean | the agent's cost is unknown (no price for the model, or a turn that didn't report it) |
+| `unpriced`, omitempty | boolean | the agent's cost is unknown (no price for the model, a turn that didn't report it, or a model call the proxy couldn't meter) |
 | `spend_estimated`, omitempty | boolean | Estimated says a turn's cost was counted from what it streamed or at the run's cap, not reported (rec.Record.SpendEstimated): cost estimates skip the run. |
 | `tokens`, omitempty | object (`results.Tokens`) or null | a memory-baseline call's tokens |
 | `classified` | boolean | the classifier answered |
@@ -1562,7 +1562,7 @@ RunLine is one line of report -runs: a case run's values, flat where they can be
 | `cost_usd` | number | the agent's and the judging's model spend |
 | `agent_usd` | number | the agent's |
 | `judge_usd` | number | the judging's |
-| `unpriced`, omitempty | boolean | the agent's cost is unknown (no price for its model, or a turn that didn't report it) |
+| `unpriced`, omitempty | boolean | the agent's cost is unknown (no price for its model, a turn that didn't report it, or a model call the proxy couldn't meter) |
 | `judge_unpriced`, omitempty | string | a judge model the price table lacks |
 | `assertions` | object: string keys to object (`results.RunAssertion`) | each assertion's outcome, by its name in the checklist |
 | `metrics` | object: string keys to any JSON value | t.Metric values, by name |

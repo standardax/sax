@@ -980,6 +980,7 @@ type Record (not comparable) struct
 	ProcessTrace *TraceFacts `json:"process_trace,omitempty"`
 	Trace *ProcessTrace `json:"-"`
 	method (T) MarshalJSON() ([]byte, error)
+	method (*T) AgentSpendUnknown() bool
 	method (*T) RequestCapped() int
 	method (*T) RunDay() string
 	method (*T) SpendEstimated() bool

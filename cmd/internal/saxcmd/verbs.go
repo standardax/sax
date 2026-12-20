@@ -904,11 +904,29 @@ func (l lowering) translateReport(rest []string) (translation, error) {
 		}
 		return translation{args: args}, nil
 	case v.on("regrade"):
+		// Read the flags of the command --regrade lowers to with their values (--max-usd <cap>, a
+		// judge's -judge-model <m>), never as a second folder: a pick study's folder lowers to
+		// the pick command's reclassify, a paid classifier run that takes the cost flags, and
+		// --case to judge. --dry-run prints the reclassify's estimate (-estimate-only), as on
+		// the other paid commands.
+		cmd := "report,pick"
+		if _, ok := v.own["case"]; ok {
+			cmd = "report,judge"
+		}
+		if v, err = splitVerb(rest, reportViewOwn, append(slices.Clone(reportBools), "dry-run"), cmd); err != nil {
+			return translation{}, err
+		}
 		dir, err := one("--regrade")
 		if err != nil {
 			return translation{}, err
 		}
 		if c, ok := v.own["case"]; ok {
+			if v.on("dry-run") {
+				return translation{}, errors.New("--dry-run goes with a pick study's folder: --regrade with --case calls the judge and prints no estimate")
+			}
+			if _, capped := v.flags["max-usd"]; capped {
+				return translation{}, errors.New("--max-usd goes with a pick study's folder: --regrade with --case calls the judge and takes no cap")
+			}
 			return translation{args: append([]string{"judge", "-case", c, "-run-dir", dir}, v.rest...)}, nil
 		}
 		if err := refuseQuickFolder(dir); err != nil {
@@ -920,7 +938,19 @@ func (l lowering) translateReport(rest []string) (translation, error) {
 		}
 		switch kind {
 		case "pick":
-			return translation{args: append([]string{"preference", "reclassify", "-run-dir", dir}, v.rest...)}, nil
+			args := append([]string{"preference", "reclassify", "-run-dir", dir}, v.rest...)
+			if v.on("dry-run") {
+				args = append(args, "-estimate-only")
+			}
+			return translation{args: args, estimateOnly: v.on("dry-run") && !helpToken(v.rest)}, nil
+		}
+		if v.on("dry-run") {
+			return translation{}, errors.New("--dry-run goes with a pick study's folder: --regrade on a check's folder calls the judge and prints no estimate")
+		}
+		if _, capped := v.flags["max-usd"]; capped {
+			return translation{}, errors.New("--max-usd goes with a pick study's folder: --regrade on a check's folder calls the judge and takes no cap")
+		}
+		switch kind {
 		case "check":
 			return translation{args: append(append([]string{"report", "rebuild"}, v.rest...), "-run-dir", dir, "-rejudge")}, nil
 		}

@@ -3,10 +3,12 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	harnessapi "github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/price"
@@ -171,6 +173,65 @@ func TestHarnessMeteredSpendStopsTheRun(t *testing.T) {
 	}
 }
 
+// S2-SA4-3, S2-SA6-6: a call the proxy couldn't meter with nothing refused (its last call's stream
+// cut) leaves the run's spend unknown under a cap or a suite's budget: the run stops after the
+// turn, and its record and result say so (AgentUnpriced), for the runs after it. Without either,
+// it's noted, and the record's HarnessUnmetered still says the spend is unknown.
+func TestHarnessUnmeteredSpendIsUnknown(t *testing.T) {
+	turn := func(n int, hs *proxy.HarnessSpend) (harnessapi.TurnResult, error) {
+		hs.USD += 0.1
+		hs.Unmetered = 1 // nothing refused: the cap never closed during the turn
+		return harnessapi.TurnResult{Reply: "done", CostUSD: 0.1}, nil
+	}
+	for _, c := range []struct {
+		name string
+		set  func(*Spec)
+	}{
+		{"cap", func(s *Spec) { s.USD = 5 }},
+		{"budget", func(s *Spec) { s.BudgetSet, s.BudgetLeft = true, 5 }},
+	} {
+		spec := testSpec(t, "x/unmetered-"+c.name)
+		c.set(&spec)
+		sess := &meterSess{turn: turn}
+		res := runMetered(t, spec, &meterInstance{}, sess, loopN(5))
+		r := res.Record
+		want := map[string]string{"cap": "usd limit", "budget": "suite budget"}[c.name]
+		if r.AgentUnpriced == "" || res.Unpriced == "" || !r.AgentSpendUnknown() || sess.turns != 1 || r.HarnessUnmetered != 1 ||
+			r.Stopped != want || !strings.HasPrefix(r.Incomplete, want+": the spend of model") {
+			t.Errorf("%s: unpriced %q/%q after %d turns: %q", c.name, r.AgentUnpriced, res.Unpriced, sess.turns, r.Incomplete)
+		}
+	}
+	spec := testSpec(t, "x/unmetered-nocap")
+	sess := &meterSess{turn: turn}
+	res := runMetered(t, spec, &meterInstance{}, sess, loopN(2))
+	r := res.Record
+	if r.AgentUnpriced != "" || sess.turns != 2 || !r.AgentSpendUnknown() || r.Stopped != "" {
+		t.Errorf("no cap: unpriced %q after %d turns, stopped %q", r.AgentUnpriced, sess.turns, r.Stopped)
+	}
+	if notes := strings.Join(res.Verdict.Notes, "\n"); !strings.Contains(notes, "couldn't be metered") {
+		t.Errorf("notes %q", notes)
+	}
+}
+
+// A turn its time limit cut, counted at what was left of the cap (an upper bound the scheduler
+// held), keeps the run's spend known though the cut left the proxy's call unmetered: the runs
+// after it go on.
+func TestHarnessUnmeteredInATimeCutTurnStaysKnown(t *testing.T) {
+	spec := testSpec(t, "x/unmetered-timeout")
+	spec.Budget, spec.BudgetLeft, spec.BudgetSet, spec.Timeout = 5, 0.6, true, 10*time.Minute
+	sess := &meterSess{turn: func(n int, hs *proxy.HarnessSpend) (harnessapi.TurnResult, error) {
+		hs.USD, hs.Unmetered = 0.1, 1
+		res := harnessapi.TurnResult{Model: "gpt-x"}
+		res.Unreported("codex", "start")
+		return res, fmt.Errorf("cut: %w", harnessapi.ErrTimeLimit)
+	}}
+	res := runMetered(t, spec, &meterInstance{}, sess, loopN(1))
+	r := res.Record
+	if r.Stopped != "timeout" || r.AgentUnpriced != "" || res.Unpriced != "" || r.HarnessUnmetered != 1 || !near(r.AgentUSD, 0.6) || r.AgentSpendUnknown() {
+		t.Errorf("stopped %q, unpriced %q/%q, unmetered %d, agent $%v", r.Stopped, r.AgentUnpriced, res.Unpriced, r.HarnessUnmetered, r.AgentUSD)
+	}
+}
+
 type errorString string
 
 func (e errorString) Error() string { return string(e) }
@@ -216,5 +277,31 @@ func TestHarnessMeterConfig(t *testing.T) {
 	r = &run{spec: Spec{Harness: "agy", Model: "gemini-4-neon-high"}, h: lookupHarness("agy"), prices: table}
 	if prices, _ = r.meterPrices(); prices["gemini-4-neon"].Input != 2.5 {
 		t.Errorf("agy's model under the API's name: %+v", prices["gemini-4-neon"])
+	}
+}
+
+// Codex's web search call is metered at the price its driver charges a search: the run's model's
+// web search fee ($10 per 1,000 for gpt-6.2-sol, OpenAI's published price for its web search
+// tool), else OpenAI's highest fee for a model whose price has none, so the proxy's figure and the
+// harness's agree.
+func TestCodexSearchMeteredAsTheDriverPricesIt(t *testing.T) {
+	h := lookupHarness("codex")
+	table := price.Default()
+	table["gpt-nosearch"] = price.Price{Input: 1, Output: 1}
+	for model, want := range map[string]float64{"gpt-6.2-sol": 0.010, "gpt-nosearch": price.OpenAIWebSearch / 1000} {
+		spec := Spec{Harness: "codex", Model: model}
+		driver := table[model].SearchFeeOr(price.OpenAIWebSearch).Cost(price.Tokens{Searches: 1})
+		found := false
+		for _, c := range harnessKeyCalls(h, spec, table, model) {
+			if c.Path == "/v1/alpha/search" {
+				found = true
+				if !near(c.PerCallUSD, want) || !near(c.PerCallUSD, driver) {
+					t.Errorf("%s: a search metered at $%v, the driver's $%v, want $%v", model, c.PerCallUSD, driver, want)
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("%s: no search call", model)
+		}
 	}
 }

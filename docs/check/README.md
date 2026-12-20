@@ -5,7 +5,7 @@ agent runs on your product or with its owner's consent ([workflow overview](../R
 Docker or model keys, see [the hosted free test](../hosted.md).
 
 ```bash
-sh skills/sax-setup/install-sax-check.sh .                           # installs .bin/sax (v0.2.15+)
+sh skills/sax-setup/install-sax-check.sh .                           # installs .bin/sax (the newest release release-sums pins)
 ./.bin/sax test acme.example --out sax/runs/find                     # free probe + authoring brief ($0)
 ./.bin/sax doctor --for use --config sax/sax.yaml                    # check Docker, images, keys ($0)
 ./.bin/sax test --config sax/sax.yaml --dry-run                      # preview plan and cost ($0)

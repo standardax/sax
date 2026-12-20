@@ -256,6 +256,28 @@ func TestSelectionBudgetUnpriced(t *testing.T) {
 	}
 }
 
+// S2-SA6-6: a run with a model call the proxy couldn't meter (its record's HarnessUnmetered, no
+// model named) stops a selection with a budget too, and is counted among the unknown spends.
+func TestSelectionBudgetHarnessUnmetered(t *testing.T) {
+	var ran []string
+	run := func(_ context.Context, q RunReq) (Result, error) {
+		ran = append(ran, q.Case)
+		return Result{Record: &rec.Record{Case: q.Case, Harness: rec.Harness{Name: "codex"}, Turns: make([]rec.Turn, 1),
+			AgentUSD: 0.1, CostUSD: 0.1, HarnessUnmetered: 1}}, nil
+	}
+	var b bytes.Buffer
+	ok := RunSelection(context.Background(), &b, budgetSuite(5), Selection{tags: multiFlag{"b"}}, t.TempDir(), "claude-code", "", run)
+	out := b.String()
+	if ok || len(ran) != 1 {
+		t.Fatalf("ok %v, ran %v:\n%s", ok, ran, out)
+	}
+	for _, want := range []string{"1 model call(s) the proxy couldn't meter", "NOT RUN", "1 run's spend is unknown"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("output lacks %q:\n%s", want, out)
+		}
+	}
+}
+
 // An unpriced judge makes a run's spend unknown too: under a budget it stops the selection like
 // an unpriced agent, rather than counting the judging as $0.
 func TestSelectionBudgetJudgeUnpriced(t *testing.T) {

@@ -257,7 +257,7 @@ func HistoryOf(runs []results.Run) History {
 			rc := r.Record
 			// A run cut short by its environment or its provider (IncompleteKind) isn't a typical run's spend.
 			// So is one whose spend was counted from what streamed or at its cap (SpendEstimated).
-			if rc.AgentUnpriced != "" || rc.JudgeUnpriced != "" || rc.AgentUSD+rc.JudgeUSD <= 0 || rc.IncompleteKind != "" || rc.SpendEstimated() {
+			if rc.AgentSpendUnknown() || rc.JudgeUnpriced != "" || rc.AgentUSD+rc.JudgeUSD <= 0 || rc.IncompleteKind != "" || rc.SpendEstimated() {
 				continue
 			}
 			m := filepath.Base(filepath.Dir(filepath.Dir(filepath.Dir(filepath.Clean(r.Dir))))) // <run-dir>/<mode>/<case>/<harness>/<i>
