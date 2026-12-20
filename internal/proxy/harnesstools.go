@@ -441,8 +441,9 @@ func remoteInput(meter string, f map[string]json.RawMessage) bool {
 			return false
 		}
 		for _, x := range list {
-			if m, ok := callFields(x); ok && fn(m) {
-				return true
+			m, ok := callFields(x)
+			if !ok || fn(m) {
+				return true // an item it can't read could hold one
 			}
 		}
 		return false
@@ -488,7 +489,7 @@ func remoteParts(raw json.RawMessage, gemini bool, depth int) bool {
 	for _, x := range list {
 		p, ok := callFields(x)
 		if !ok {
-			continue
+			return true // a part it can't read could be one the provider fetches
 		}
 		if remote(p["image_url"]) || remote(p["file_url"]) || set(p["file_id"]) || set(p["filedata"]) ||
 			gemini && set(p["file_data"]) {
