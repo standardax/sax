@@ -75,7 +75,7 @@ Record is one run of one case.
 | `judge_unpriced`, omitempty | string | a judge model the price table lacks (JudgeUSD above) |
 | `agent_unpriced`, omitempty | string | AgentUnpriced names the agent model ("(unknown)" when the harness didn't say) whose spend isn't all in AgentUSD or CostUSD: the price table lacks it, or a turn ended before the harness reported what it spent (the run's notes say which). What the run spent is more by an unknown amount. |
 | `harness_metered_usd`, omitempty | number | HarnessMeteredUSD is the agent's model spend as the proxy metered it: every call made with the harness's key, from any process in the sandbox, priced from the run's table. AgentUSD is the more of it and what the harness reported. |
-| `harness_unmetered`, omitempty | number | HarnessUnmetered counts the harness's model calls whose usage the proxy couldn't read: their spend isn't in HarnessMeteredUSD. |
+| `harness_unmetered`, omitempty | number | HarnessUnmetered counts the harness's model calls whose usage the proxy couldn't read: their spend isn't all in HarnessMeteredUSD, so the agent's spend is unknown (AgentSpendUnknown). |
 | `custom_prices`, omitempty | array of object (`results.CustomPrice`) | CustomPrices are the prices from -prices, not sax's own, that priced the run's agent or its judging (price.Custom's lines for their models): that spend, caps included, was counted at prices the person running sax confirmed, not sax's. |
 | `image`, omitempty | string | Image is the agent image the run used; offline Exec in Check runs in it. |
 | `sandbox_runtime`, omitempty | string | SandboxRuntime is the Docker runtime the run's containers ran under: SAX_DOCKER_RUNTIME's (such as runsc), or the daemon's default when it's unset; empty for other backends. |
