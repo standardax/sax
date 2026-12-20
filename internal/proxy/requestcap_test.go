@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/standardax/sax/internal/pattern"
+	"github.com/standardax/sax/internal/proxyenv"
 	"github.com/standardax/sax/internal/rec"
 )
 
@@ -112,5 +113,39 @@ func TestRequestCapCountsTheSessionOnly(t *testing.T) {
 func TestRequestCapConfigValidate(t *testing.T) {
 	if err := validateCharges(&Config{MaxRequests: -1}); err == nil {
 		t.Fatal("a negative max_requests was accepted")
+	}
+}
+
+// The egress-policy header only tightens: a request carrying it counts against the request cap
+// like any other, so a credential whose real value the agent holds (Signing) can't be used past
+// the cap by adding the header.
+func TestRequestCapCountsEgressPolicyRequests(t *testing.T) {
+	noTarpit(t)
+	cfg := viaJSON(t, Config{Credentials: []Credential{{
+		Name: "webhook", Flow: FlowSigning,
+		Parts: map[string]Part{"secret": {Real: realSign}},
+		Scope: []pattern.Spec{spec("api.vendor.test", "/*")},
+	}}, MaxRequests: 2})
+	e := newEnv(t, cfg, map[string]http.HandlerFunc{"api.vendor.test": echo})
+	var got []int
+	for i := 0; i < 4; i++ {
+		resp, _ := e.get("https://api.vendor.test/v1/x", "X-Secret", realSign, proxyenv.EgressHeader, proxyenv.EgressPublicOnly)
+		got = append(got, resp.StatusCode)
+	}
+	if want := []int{200, 200, 403, 403}; !equalInts(got, want) {
+		t.Fatalf("statuses with the egress-policy header %v, want %v", got, want)
+	}
+	if n := e.upstreamCount(); n != 2 {
+		t.Errorf("the vendor saw %d requests, want 2", n)
+	}
+	// Mixed: the header can't reset or skip the count either.
+	resp, _ := e.get("https://api.vendor.test/v1/x", "X-Secret", realSign)
+	if resp.StatusCode != http.StatusForbidden {
+		t.Errorf("a plain request after the cap: %d, want 403", resp.StatusCode)
+	}
+	for _, l := range e.lines(5)[2:] {
+		if l.Request.Refused != rec.RefusedRequestCap {
+			t.Errorf("%s refused %q, want %q", l.Request.URL, l.Request.Refused, rec.RefusedRequestCap)
+		}
 	}
 }

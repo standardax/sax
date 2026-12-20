@@ -1583,7 +1583,8 @@ not that it's measured.
   requests to a credential's scope carrying its placeholder past it, with the neutral refusal, before it leaves: the product never sees it,
   and it's recorded `refused: "request cap"`. The harness's own traffic, requests with no credential, keyless
   credentials' and requests a guard refused don't count, and a guard's refusal stays the guard's
-  (`TestRequestCapRefusesPastIt`); the agent's container counts only from the session's start to grading's, so
+  (`TestRequestCapRefusesPastIt`); a request carrying the egress-policy header counts like any other, so the header
+  can't take a `Signing` or `PassTokens` credential past the cap (`TestRequestCapCountsEgressPolicyRequests`); the agent's container counts only from the session's start to grading's, so
   Prepare's and Grade's requests never do (`TestRequestCapCountsTheSessionOnly`). A run past the cap fails, its
   checks held or not, and a time, turn or spend limit after it doesn't make it void; the provider's fault, a record
   that didn't capture the run, or a fault of the test's own still does (`TestSettleRules`, `TestRequestCapFailsARunawayLoop`); every reader (the verdict's `Passed`, the reports, `sax fix`, `results`) reads it as a fail (`TestRequestCappedRunAgreesEverywhere`).
