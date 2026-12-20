@@ -92,7 +92,7 @@
       },
       {
         "name": "sax key upload",
-        "args": "--test <id> --env <VARIABLE> --url <link>",
+        "args": "--test <id> --env <VARIABLE> --url <link> [--via-proxy]",
         "does": "sends a test key from this machine's environment to a hosted free test's one-time upload link, never printed",
         "spends": [],
         "saves": "nothing here"
