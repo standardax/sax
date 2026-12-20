@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/standardax/sax/checkconfig"
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/clicontract"
 	"github.com/standardax/sax/internal/rec"
@@ -354,5 +355,21 @@ func TestReadinessSymptomRows(t *testing.T) {
 	none.addRuns(nil, false)
 	if c := checkOf(t, none.finish(), checkcatalog.KeylessDocs); c.Result != resNotTested {
 		t.Errorf("no readiness: %+v", c)
+	}
+}
+
+// TestReadyTasks: a vendor.json's tasks that need the key for readiness: keyless with the
+// credential, never key_optional or opted out (ready: false); none without a credential.
+func TestReadyTasks(t *testing.T) {
+	c := crawlkit(t)
+	c.Tasks = append(c.Tasks, Task{ID: "optional", KeyOptional: true}, Task{ID: "off", Ready: &checkconfig.TaskReady{Off: true}}, Task{ID: "free", Accountless: true})
+	got := newBuilder(c, modeKeyless).readyTasks()
+	want := map[string]bool{"scrape-billing": true, "optional": false, "off": false}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("%v, want %v", got, want)
+	}
+	c.Credential = nil
+	if got := newBuilder(c, modeKeyless).readyTasks(); got["scrape-billing"] {
+		t.Errorf("no credential: %v", got)
 	}
 }

@@ -81,7 +81,8 @@ func (b *builder) addAttempt(task, h, mode string, r results.Run, tr *taskRun) {
 }
 
 // readyTasks are the tasks whose keyless attempts need the key, so they get a readiness up to
-// auth: every task that runs keyless with the config's credential, unless it's key_optional; none
+// auth: every task that runs keyless with the config's credential, unless it's key_optional or
+// opted out (ready: false); none
 // without a credential (no key to refuse). Nil without a config.
 func (b *builder) readyTasks() map[string]bool {
 	if b.c == nil {
@@ -90,7 +91,7 @@ func (b *builder) readyTasks() map[string]bool {
 	out := map[string]bool{}
 	for _, t := range b.c.Tasks {
 		if t.RunsIn(modeKeyless) {
-			out[t.ID] = b.c.Credential != nil && !t.KeyOptional
+			out[t.ID] = b.c.Credential != nil && !t.KeyOptional && (t.Ready == nil || !t.Ready.Off)
 		}
 	}
 	return out
