@@ -311,7 +311,7 @@ func (r *run) checkSpend() {
 		return
 	}
 	if r.unpriced != "" {
-		r.stopWith(limit, fmt.Sprintf("%s: the spend of model %s is unknown (no price for it, or a turn that didn't report it), so the run's spend can't be counted against the cap of $%.2f (the run's notes say which)",
+		r.stopWith(limit, fmt.Sprintf("%s: the spend of model %s is unknown (no price for it, a turn that didn't report it, or a model call the proxy couldn't meter), so the run's spend can't be counted against the cap of $%.2f (the run's notes say which)",
 			limit, r.unpriced, cap))
 		return
 	}

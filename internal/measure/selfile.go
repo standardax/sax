@@ -97,7 +97,7 @@ func Undecided(err error) bool {
 func IsUndecided(res Result, err error) bool {
 	r := res.Record
 	return err == nil && r != nil && r.Incomplete == "" && r.Stopped == "" && res.Verdict.Incomplete != "" &&
-		r.AgentUnpriced == "" && r.JudgeUnpriced == "" && res.Unpriced == "" && r.VendorUncounted == 0
+		!r.AgentSpendUnknown() && r.JudgeUnpriced == "" && res.Unpriced == "" && r.VendorUncounted == 0
 }
 
 // IsRegistryFault reports whether a run, made without an error, ended incomplete for its own
@@ -108,7 +108,7 @@ func IsUndecided(res Result, err error) bool {
 func IsRegistryFault(res Result, err error) bool {
 	r := res.Record
 	return err == nil && r != nil && r.IncompleteKind == rec.IncompleteRegistry && r.Incomplete != "" && r.Stopped == "" &&
-		len(r.Turns) == 0 && r.AgentUnpriced == "" && r.JudgeUnpriced == "" && res.Unpriced == "" && r.VendorUncounted == 0
+		len(r.Turns) == 0 && !r.AgentSpendUnknown() && r.JudgeUnpriced == "" && res.Unpriced == "" && r.VendorUncounted == 0
 }
 
 // IsProviderFault reports whether a run, made without an error, ended incomplete because the
@@ -118,7 +118,7 @@ func IsRegistryFault(res Result, err error) bool {
 func IsProviderFault(res Result, err error) bool {
 	r := res.Record
 	return err == nil && r != nil && r.IncompleteKind == rec.IncompleteProvider && r.Incomplete != "" && r.Stopped == "" &&
-		r.AgentUnpriced == "" && r.JudgeUnpriced == "" && res.Unpriced == "" && r.VendorUncounted == 0
+		!r.AgentSpendUnknown() && r.JudgeUnpriced == "" && res.Unpriced == "" && r.VendorUncounted == 0
 }
 
 // Continuable reports whether a run that wasn't made leaves the runs after it free to go on: it
@@ -155,11 +155,11 @@ func (e *CapStopped) Error() string { return e.Err.Error() }
 // Unwrap is the stop's error.
 func (e *CapStopped) Unwrap() error { return e.Err }
 
-// StoppedByCap reports whether a run's record (its Stopped, AgentUnpriced and JudgeUnpriced) says a
-// spend cap stopped it, with its spend known: the suite's budget or the vendor budget, not a cap
-// closed by an unknown spend.
-func StoppedByCap(stopped, agentUnpriced, judgeUnpriced string) bool {
-	return (stopped == "suite budget" || stopped == "vendor budget") && agentUnpriced == "" && judgeUnpriced == ""
+// StoppedByCap reports whether a run's record says a spend cap stopped it, with its spend known
+// (AgentSpendUnknown, JudgeUnpriced): the suite's budget or the vendor budget, not a cap closed by
+// an unknown spend.
+func StoppedByCap(r *rec.Record) bool {
+	return r != nil && (r.Stopped == "suite budget" || r.Stopped == "vendor budget") && !r.AgentSpendUnknown() && r.JudgeUnpriced == ""
 }
 
 // Made reports whether a run was made, for the exit code: it is a result, passed or failed, when it

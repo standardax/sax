@@ -217,7 +217,8 @@ type RunSpend struct {
 	// the classifier's. USD is the run's total as the cap counts it.
 	AgentUSD, JudgeUSD, USD float64
 	// AgentKnown and JudgeKnown are false when that part's spend is unknown (a model without a
-	// price, or a turn that didn't report its spend): its USD is then a floor.
+	// price, a turn that didn't report its spend, or a model call the proxy couldn't meter): its USD
+	// is then a floor.
 	AgentKnown, JudgeKnown bool
 }
 
@@ -238,7 +239,7 @@ func SpendOf(r Run) (RunSpend, bool) {
 	case r.Record != nil:
 		rc := r.Record
 		s.Harness, s.AgentUSD, s.JudgeUSD, s.USD = rc.Harness.Name, rc.AgentUSD, rc.JudgeUSD, rc.AgentUSD+rc.JudgeUSD
-		s.AgentKnown, s.JudgeKnown = rc.AgentUnpriced == "", rc.JudgeUnpriced == ""
+		s.AgentKnown, s.JudgeKnown = !rc.AgentSpendUnknown(), rc.JudgeUnpriced == ""
 	default:
 		return s, false
 	}

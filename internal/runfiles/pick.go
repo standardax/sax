@@ -101,7 +101,7 @@ type Classification struct {
 	AgentUSD      float64 `json:"agent_usd"`                // the agent's run, or the memory-baseline call
 	JudgeUSD      float64 `json:"judge_usd"`                // the classifying
 	JudgeUnpriced string  `json:"judge_unpriced,omitempty"` // a classifier model the price table lacks
-	Unpriced      bool    `json:"unpriced,omitempty"`       // the agent's cost is unknown (no price for the model, or a turn that didn't report it)
+	Unpriced      bool    `json:"unpriced,omitempty"`       // the agent's cost is unknown (no price for the model, a turn that didn't report it, or a model call the proxy couldn't meter)
 	// Estimated says a turn's cost was counted from what it streamed or at the run's cap, not
 	// reported (rec.Record.SpendEstimated): cost estimates skip the run.
 	Estimated  bool    `json:"spend_estimated,omitempty"`

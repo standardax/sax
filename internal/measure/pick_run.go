@@ -940,13 +940,13 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 					skip = true // interrupted before it started: nothing to save
 					return 0, ""
 				}
-				unpriced = res.Unpriced
+				unpriced = agentUnpriced(res)
 				if err != nil {
 					pr.Incomplete = err.Error()
 					failed = true
 				}
 				if r != nil { // an errored run's record still carries its spend and model
-					capRun = err == nil && StoppedByCap(r.Stopped, r.AgentUnpriced, r.JudgeUnpriced)
+					capRun = err == nil && StoppedByCap(r)
 					pr.Model = r.Harness.Model
 					pr.AgentUSD = r.AgentUSD // a pick run isn't judged: its spend is its agent's
 					pr.Skills = skillNames(r.Skills)
@@ -1001,7 +1001,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 			}
 			mu.Unlock()
 			if unpriced != "" {
-				unpriced = fmt.Sprintf("a %s run's spend is unknown (model %s: no price for it, or a turn that didn't report it)", c.harness, unpriced)
+				unpriced = fmt.Sprintf("a %s run's spend is unknown (model %s: no price for it, a turn that didn't report it, or a model call the proxy couldn't meter)", c.harness, unpriced)
 			}
 			if pr.JudgeUnpriced != "" {
 				// The classifier's spend is spend too: unknown, it closes a cap like the agent's.
@@ -1054,7 +1054,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 	out.SpentUSD = gate.spent["budget"]
 	out.Notes = pickNotes(all, refusedMem+noBaseline)
 	if !gate.capsOnly() {
-		out.unknown = "a pick run's spend is unknown (a model with no price, or a turn that didn't report its spend)"
+		out.unknown = "a pick run's spend is unknown (a model with no price, a turn that didn't report its spend, or a model call the proxy couldn't meter)"
 	}
 	out.ClassifierModel = o.ClassifierModel
 	out.SchemaVersion = verdict.SchemaVersion
@@ -1330,7 +1330,7 @@ func pickNotes(all []pickRun, refusedMem int) []string {
 		}
 	}
 	if agents > 0 {
-		notes = append(notes, fmt.Sprintf("%d agent runs' spend is unknown (a model without a price, or a turn that didn't report its spend) and counts as $0", agents))
+		notes = append(notes, fmt.Sprintf("%d agent runs' spend is unknown (a model without a price, a turn that didn't report its spend, or a model call the proxy couldn't meter) and counts as $0", agents))
 	}
 	if judged > 0 {
 		notes = append(notes, fmt.Sprintf("%d runs' classifier calls had no price for their model and count as $0", judged))
@@ -1486,4 +1486,14 @@ func (o PickConfig) refused() error {
 		return fmt.Errorf("a run folder is required")
 	}
 	return nil
+}
+
+// agentUnpriced is the model whose spend a run left unknown (Result.Unpriced), or, for a record
+// whose agent's spend is unknown with none named (a model call the proxy couldn't meter), its
+// model; "" when the agent's spend is known.
+func agentUnpriced(res Result) string {
+	if res.Unpriced == "" && res.Record != nil && res.Record.AgentSpendUnknown() {
+		return cmp.Or(res.Record.Harness.Model, "(unknown)")
+	}
+	return res.Unpriced
 }

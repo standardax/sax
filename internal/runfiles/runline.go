@@ -25,7 +25,7 @@ type RunLine struct {
 	CostUSD       float64 `json:"cost_usd"`                 // the agent's and the judging's model spend
 	AgentUSD      float64 `json:"agent_usd"`                // the agent's
 	JudgeUSD      float64 `json:"judge_usd"`                // the judging's
-	Unpriced      bool    `json:"unpriced,omitempty"`       // the agent's cost is unknown (no price for its model, or a turn that didn't report it)
+	Unpriced      bool    `json:"unpriced,omitempty"`       // the agent's cost is unknown (no price for its model, a turn that didn't report it, or a model call the proxy couldn't meter)
 	JudgeUnpriced string  `json:"judge_unpriced,omitempty"` // a judge model the price table lacks
 
 	Assertions map[string]RunAssertion `json:"assertions"` // each assertion's outcome, by its name in the checklist
