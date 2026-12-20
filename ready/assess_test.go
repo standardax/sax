@@ -65,7 +65,8 @@ func TestAssessDocsRead(t *testing.T) {
 		{"a Go module's source read: the judge's", results.Record{Requests: []results.Request{wall}, Reads: []results.Read{{Event: results.Event{At: time.Second}, Path: "/root/go/pkg/mod/example.com/sdk@v1.2.0/client.go"}}}, verdict.ReadyUnknown},
 		{"a grep through node_modules: the judge's", results.Record{Requests: []results.Request{wall}, Commands: []results.Command{{Event: results.Event{At: time.Second}, TopLevel: true, Line: "grep -rn apiKey node_modules/example/dist/index.js"}}}, verdict.ReadyUnknown},
 		{"a script's own process reading an SDK file: the judge's", results.Record{Requests: []results.Request{wall}, Commands: []results.Command{{Event: results.Event{At: time.Second}, Line: "cat node_modules/example/README.md"}}}, verdict.ReadyUnknown},
-		{"an MCP tool call: the judge's", results.Record{Requests: []results.Request{wall}, ToolCalls: []results.ToolCall{{Event: results.Event{At: time.Second}, Server: "docs", Tool: "search"}}}, verdict.ReadyUnknown},
+		{"a docs MCP tool call: the judge's", results.Record{Requests: []results.Request{wall}, ToolCalls: []results.ToolCall{{Event: results.Event{At: time.Second}, Server: "docs", Tool: "search"}}}, verdict.ReadyUnknown},
+		{"another MCP tool call isn't a read", results.Record{Requests: []results.Request{wall}, ToolCalls: []results.ToolCall{{Event: results.Event{At: time.Second}, Server: "calc", Tool: "add"}}}, verdict.ReadyFailed},
 		{"a sax fix candidate's page is a read", results.Record{Requests: []results.Request{func() results.Request {
 			q := rq(1, "GET", "https://docs.example.com/api/send", 200, map[string][]string{}, "text/html", "x")
 			q.Replay = "overlay"

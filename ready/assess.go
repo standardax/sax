@@ -439,6 +439,10 @@ var sdkDocRE = regexp.MustCompile(`(?i)(node_modules|site-packages|dist-packages
 // repository, go doc, pydoc, Python's help or inspect, an installed package's docs.
 var docsCmdRE = regexp.MustCompile(`\bgit clone\b|\bgo doc\b|\bpydoc\b|\bhelp\(|\binspect\.|\bnpm (view|docs)\b|\bpip show\b`)
 
+// docsToolRE is an MCP server's or tool's name that reads docs: docs, search, fetch, read, a library's
+// reference (Context7's resolve and get docs).
+var docsToolRE = regexp.MustCompile(`(?i)doc|search|fetch|read|context7|reference|library|lookup|browse`)
+
 // installRE is a command that installs packages.
 var installRE = regexp.MustCompile(`\b(npm|pnpm|yarn|bun) (i|install|add)\b|\bpip3? install\b|\buv (pip install|add)\b|\bpoetry add\b|\bgo get\b|\bgem install\b|\bcomposer require\b|\bcargo add\b`)
 
@@ -529,7 +533,7 @@ func (a *assessment) docsRead(graded *item) ReadyPart {
 		}
 	}
 	for _, t := range rec.ToolCalls {
-		if before(t.At) {
+		if before(t.At) && docsToolRE.MatchString(t.Server+" "+t.Tool) {
 			maybe = append(maybe, "tool:"+t.Server+"/"+t.Tool) // a docs tool (an MCP server's) the record shows only as a call
 			break
 		}
