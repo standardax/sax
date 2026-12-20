@@ -25,7 +25,7 @@ var valueKinds = map[string][]string{
 }
 
 // value compiles a value: a JSON scalar as it is, or a value object.
-func (l *loader) value(n *node, c ctx) valB {
+func (l *loader) valueOf(n *node, c ctx) valB {
 	if n == nil {
 		return nil
 	}
@@ -286,8 +286,8 @@ func (l *loader) runToken(v *node, c ctx) valB {
 }
 
 func (l *loader) valueList(n *node, c ctx) []valB {
-	if n.kind != 'a' {
-		l.bad(n.path, "want a list of values, not %s", n.what())
+	if n.kind != 'a' || len(n.arr) == 0 {
+		l.bad(n.path, "want a list of one or more values, not %s", n.what())
 		return nil
 	}
 	var out []valB
@@ -352,7 +352,7 @@ var matcherKinds = map[string][]string{
 }
 
 // matcher compiles a matcher: a JSON scalar is eq.
-func (l *loader) matcher(n *node, c ctx) matchB {
+func (l *loader) matcherOf(n *node, c ctx) matchB {
 	if n == nil {
 		return nil
 	}
@@ -641,15 +641,20 @@ func (l *loader) metric(n *node) metricB {
 		if !l.object(v, "docs_results") {
 			return nil
 		}
+		if v.get("sources") == nil {
+			l.bad(v.path, `docs_results needs "sources": the docs pages ([{"host", "path"}]) whose results it counts`)
+			return nil
+		}
 		srcs := l.docsSources(v.get("sources"))
 		var topics []checks.DocsSource
 		if t := v.get("topic"); t != nil {
-			topics = l.docsSources(t)
-			if topics == nil {
+			if topics = l.docsSources(t); topics == nil {
+				l.atLeastOneSource(t)
 				return nil
 			}
 		}
 		if srcs == nil {
+			l.atLeastOneSource(v.get("sources"))
 			return nil
 		}
 		return func(_ *sax.T, e env) any { return checks.DocsResults(e.r, srcs, topics...) }
@@ -857,4 +862,11 @@ func formatProblem(format string, n int) string {
 		arg++
 	}
 	return ""
+}
+
+// atLeastOneSource reports a docs source list that read as none, unless it said why already.
+func (l *loader) atLeastOneSource(n *node) {
+	if n.kind == 'a' && len(n.arr) == 0 {
+		l.bad(n.path, `want one or more {"host", "path"}`)
+	}
 }

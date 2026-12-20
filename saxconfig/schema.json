@@ -418,7 +418,9 @@
             }
           },
           "required": [
-            "that"
+            "that",
+            "value",
+            "is"
           ],
           "type": "object"
         },
@@ -475,7 +477,8 @@
             }
           },
           "required": [
-            "value"
+            "value",
+            "is"
           ],
           "type": "object"
         },
@@ -5554,7 +5557,8 @@
             }
           },
           "required": [
-            "group"
+            "group",
+            "checks"
           ],
           "type": "object"
         },
@@ -5647,7 +5651,8 @@
             }
           },
           "required": [
-            "when"
+            "when",
+            "checks"
           ],
           "type": "object"
         }
