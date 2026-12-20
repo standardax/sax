@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"net"
+	"slices"
 	"sync"
 	"time"
 )
@@ -38,6 +39,9 @@ type harnessSocket struct {
 	// when it started).
 	unstarted []string
 	started   map[string]startedResponse
+	// ended are the IDs of responses ended lately (up to socketMaxPending), so an event naming
+	// one again starts nothing.
+	ended []string
 	// otherSent: the client sent a data message other than a create, which the server may answer
 	// with an error naming no response: such an error can't then be read as a create's rejection.
 	otherSent bool
@@ -133,9 +137,12 @@ func responseID(v map[string]json.RawMessage) string {
 // ended. The first event naming a response's ID starts the oldest create not yet started; one
 // naming an ID with no create waiting starts a response no create asked for, counted unmetered at
 // once. A terminal event ends the response it names, metered from its usage; one with nothing to
-// pair with (naming no ID, or one no create started) is counted unmetered, its usage still priced. An error naming a started response ends it, unmetered unless it carries usage. One
-// naming none ends the oldest create not yet started, free (rejected before it began), unless the
-// client has sent other messages it could answer: then it's counted unmetered, and ends nothing.
+// pair with (naming no ID, or one no create started) is counted unmetered, its usage still priced.
+// An error naming a started response ends it, unmetered (what usage it carries still priced). One
+// naming none, or a response not seen to start, ends the oldest create not yet started, free
+// (rejected before it began), unless the client has sent other messages it could answer: then it's
+// counted unmetered, and ends nothing. An event naming a response ended lately starts or ends
+// nothing.
 func (s *harnessSocket) serverMessage(m []byte) []socketEnd {
 	var v map[string]json.RawMessage
 	if json.Unmarshal(m, &v) != nil {
@@ -145,7 +152,7 @@ func (s *harnessSocket) serverMessage(m []byte) []socketEnd {
 	json.Unmarshal(v["type"], &typ)
 	id := responseID(v)
 	var ends []socketEnd
-	if _, known := s.started[id]; typ != "error" && id != "" && !known {
+	if _, known := s.started[id]; typ != "error" && id != "" && !known && !slices.Contains(s.ended, id) {
 		if len(s.unstarted) > 0 {
 			s.started[id] = startedResponse{model: s.unstarted[0], slot: true}
 			s.unstarted = s.unstarted[1:]
@@ -163,21 +170,29 @@ func (s *harnessSocket) serverMessage(m []byte) []socketEnd {
 	switch typ {
 	case "response.completed", "response.incomplete", "response.failed", "response.cancelled", "response.done":
 		if r, ok := s.started[id]; ok {
-			delete(s.started, id)
+			s.endID(id)
 			u, metered := meter(r.model)
 			// One no create asked for was counted unmetered when it started: its usage counts here.
 			return append(ends, socketEnd{u: u, metered: metered || !r.slot, release: r.slot})
+		}
+		if id != "" && slices.Contains(s.ended, id) {
+			return ends // ended already: counted then
 		}
 		u, _ := meter("")
 		return append(ends, socketEnd{u: u}) // no create it answers: its usage counts, its spend unknown
 	case "error":
 		if r, ok := s.started[id]; ok {
-			delete(s.started, id)
+			s.endID(id)
 			u, _ := meter(r.model)
 			// A response that had started may have been billed for what it made.
 			return append(ends, socketEnd{u: u, release: r.slot})
 		}
-		if id == "" && len(s.unstarted) > 0 {
+		if id != "" && slices.Contains(s.ended, id) {
+			return ends
+		}
+		// One naming no response, or one the socket hasn't seen start: a create rejected before
+		// it began.
+		if len(s.unstarted) > 0 {
 			if s.otherSent {
 				return append(ends, socketEnd{}) // a create's rejection, or another message's answer
 			}
@@ -247,12 +262,30 @@ func (s *harnessSocket) admit(model string) bool {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.closed {
+	if s.closed || len(s.unstarted)+len(s.started) >= socketMaxPending {
 		s.hm.release()
 		return false
 	}
+	if len(model) > socketMaxModel {
+		model = "" // no table names one so long: priced from the answer's model, else the highest rates
+	}
 	s.unstarted = append(s.unstarted, model) // given back by its response's end, or the socket's (end)
 	return true
+}
+
+// socketMaxPending is the most responses a socket may have open (asked for and not ended), cap or
+// not: a create past it closes the socket. socketMaxModel bounds the model name kept for each.
+const (
+	socketMaxPending = 64
+	socketMaxModel   = 256
+)
+
+// endID remembers a response's ID as ended (under s.mu).
+func (s *harnessSocket) endID(id string) {
+	delete(s.started, id)
+	if s.ended = append(s.ended, id); len(s.ended) > socketMaxPending {
+		s.ended = s.ended[1:]
+	}
 }
 
 // socketSlotWait is how long a response.create waits for a slot under a cap before its socket is

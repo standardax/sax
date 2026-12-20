@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"math"
 	"net/http"
@@ -353,10 +354,11 @@ func TestHarnessMeterWebSocket(t *testing.T) {
 			}
 			mu.Lock()
 			creates = append(creates, string(msg))
+			id := fmt.Sprintf("resp_%d", len(creates)) // each response's own ID, as the API gives
 			mu.Unlock()
-			brw.Write(wsFrame(true, 0x1, []byte(`{"type":"response.created","response":{"id":"r","status":"in_progress","usage":null}}`), false))
+			brw.Write(wsFrame(true, 0x1, []byte(`{"type":"response.created","response":{"id":"`+id+`","status":"in_progress","usage":null}}`), false))
 			brw.Write(wsFrame(true, 0x1, []byte(`{"type":"response.output_text.delta","delta":"hi"}`), false))
-			brw.Write(wsFrame(true, 0x1, []byte(`{"type":"response.completed","response":{"id":"r","model":"gpt-6.2-sol","status":"completed","output":[],"usage":{"input_tokens":2000,"input_tokens_details":{"cached_tokens":0},"output_tokens":1000}}}`), false))
+			brw.Write(wsFrame(true, 0x1, []byte(`{"type":"response.completed","response":{"id":"`+id+`","model":"gpt-6.2-sol","status":"completed","output":[],"usage":{"input_tokens":2000,"input_tokens_details":{"cached_tokens":0},"output_tokens":1000}}}`), false))
 			brw.Flush()
 		}
 	}

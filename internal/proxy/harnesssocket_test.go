@@ -368,3 +368,45 @@ func TestHarnessSocketEndWithoutIDSettlesNothing(t *testing.T) {
 		t.Error("a reserved control opcode passed")
 	}
 }
+
+// A socket holds at most socketMaxPending open responses, cap or not; an error naming a response
+// not seen to start is a create's rejection; an event naming a response ended lately starts and
+// ends nothing.
+func TestHarnessSocketBoundsAndLateEvents(t *testing.T) {
+	hm := socketMeter(t, 0)
+	s := newHarnessSocket(hm, MeterOpenAIResponses, &socketRWC{})
+	var err error
+	n := 0
+	for ; n <= socketMaxPending && err == nil; n++ {
+		_, err = s.Write(clientMsg(wsCreate))
+	}
+	if !errors.Is(err, net.ErrClosed) || n != socketMaxPending+1 {
+		t.Errorf("create %d: %v, want the socket closed past %d", n, err, socketMaxPending)
+	}
+
+	hm = socketMeter(t, 0)
+	rwc := &socketRWC{}
+	s = newHarnessSocket(hm, MeterOpenAIResponses, rwc)
+	s.Write(clientMsg(wsCreate))
+	rwc.serve(`{"type":"error","response_id":"resp_never","error":{"message":"invalid"}}`)
+	readSocket(s)
+	s.mu.Lock()
+	waiting := len(s.unstarted)
+	s.mu.Unlock()
+	if hs := hm.snapshot(); waiting != 0 || hs.Unmetered != 0 {
+		t.Errorf("an error naming an unseen response: %d waiting, %+v", waiting, hm.snapshot())
+	}
+	s.Write(clientMsg(wsCreate))
+	rwc.serve(`{"type":"response.created","response":{"id":"r1"}}`,
+		`{"type":"response.completed","response":{"id":"r1","model":"gpt-6.2-sol","status":"completed","usage":{"input_tokens":1000000,"output_tokens":0}}}`,
+		`{"type":"response.completed","response":{"id":"r1","model":"gpt-6.2-sol","status":"completed","usage":{"input_tokens":1000000,"output_tokens":0}}}`,
+		`{"type":"codex.rate_limits","response":{"id":"r1"}}`)
+	readSocket(s)
+	s.Write(clientMsg(wsCreate))
+	s.mu.Lock()
+	waiting = len(s.unstarted)
+	s.mu.Unlock()
+	if hs := hm.snapshot(); hs.Calls != 1 || hs.Unmetered != 0 || !near(hs.USD, 2) || waiting != 1 {
+		t.Errorf("late events for an ended response: %+v, %d creates waiting", hs, waiting)
+	}
+}

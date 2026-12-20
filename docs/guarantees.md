@@ -774,7 +774,8 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   call naming a model the table lacks (or none) is refused before it goes, `refused: "harness call"`, since its spend
   couldn't be held to the cap; at most 4 metered calls or WebSocket responses are in flight at once (more wait their
   turn, a socket's creates each taking theirs as they go); a WebSocket is closed once the cap is reached, and one whose
-  client sends a binary message, a message past 4,096 frames or 16 MiB, or a `response.create` asking for background
+  client sends a binary message, a message past 4,096 frames or 16 MiB, a 65th response open at once, or a
+  `response.create` asking for background
   work or a premium tier, or naming a model the table lacks (its settings read from its top level and its `response`
   object together, a setting on both or a `response` it can't read refused too), is closed before it goes. A metered call still going when the proxy stops is counted unmetered. The run then stops at
   its `usd limit` (or `suite budget`), the turn's own failure the cap's, or with its spend unknown when a call
@@ -786,7 +787,7 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `TestHarnessMeterConfig`, `TestHarnessMeterUnreadableBodyRefused`, `TestHarnessMeterNullErrorIsNoFailure`,
   `TestHarnessMeterUnansweredCall`, `TestHarnessSocketErrorDoesNotEndAResponse`, `TestHarnessSocketUnpairedEndClosesTheCap`,
   `TestHarnessSocketPairsByID`, `TestHarnessSocketCreateChecksBothLevels`, `TestHarnessSocketPipelinedCreates`,
-  `TestHarnessSocketClientFramesBounded`, `TestHarnessSocketOtherMessagesCantFreeACreate`, `TestHarnessSocketEndWithoutIDSettlesNothing`).
+  `TestHarnessSocketClientFramesBounded`, `TestHarnessSocketOtherMessagesCantFreeACreate`, `TestHarnessSocketEndWithoutIDSettlesNothing`, `TestHarnessSocketBoundsAndLateEvents`).
   A package registry's answer over 16 KiB (`proxy.RegistryBodyMax`, as sent or decoded) that isn't a page (HTML,
   Markdown) and isn't on a host the world names (a credential's scope or token URL, keyed or keyless, a guard's or a
   charge's) is recorded with a note and its size in place of its body (the package documents and archives a cold `npx` or `pip install` fetches would fill the record); the

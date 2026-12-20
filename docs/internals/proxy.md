@@ -180,7 +180,8 @@ read from its top level and its `response` object merged: one that can't be read
 the socket. The socket pairs each response's end with its create by the response's ID (the first event naming an ID
 starts the oldest create not yet started; one starting with no create waiting is unmetered at once); a terminal event
 it can't pair is counted, its usage priced, as unmetered; an `error` naming a started response ends it unmetered
-(unless it carries usage), one naming none ends the oldest create not yet started, free (rejected before it began),
+(its usage, if any, still priced), one naming none (or a response not seen to start) ends the oldest create not yet
+started, free (rejected before it began),
 unless the client has sent a message other than a create (then it's unmetered and ends nothing), and otherwise ends
 nothing. A control frame that isn't whole or is over 125 bytes closes the socket. The client's creates each take
 their slot as they go, in order, so one waits only on creates already sent; a binary message is refused at its first
