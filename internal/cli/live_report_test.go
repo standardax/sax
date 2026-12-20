@@ -225,3 +225,28 @@ func TestFailedRequestsFormat(t *testing.T) {
 		t.Errorf("got\n%s\nwant\n%s", b.String(), want)
 	}
 }
+
+// A reference must settle pass (or not graded only because nothing in its case proves the task):
+// keyless, not judged, a key it never used or asked for, or no verdict at all isn't verified.
+func TestLiveRunStateNeedsAReferencePass(t *testing.T) {
+	ok := []verdict.Assertion{req("", "the call happened", true)}
+	for _, tc := range []struct {
+		name string
+		v    *verdict.Run
+		want LiveState
+	}{
+		{"proved", &verdict.Run{Assertions: ok}, LiveVerified},
+		{"keyless", &verdict.Run{Keyless: true, Assertions: ok}, LiveFailed},
+		{"no keyed call", &verdict.Run{NoKeyedCall: "acme", Assertions: ok}, LiveFailed},
+		{"asked for the key", &verdict.Run{AskedForKey: "acme", Assertions: ok}, LiveFailed},
+		{"nothing proves (the reply alone)", &verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Holds: true, Pass: true}}}, LiveVerified},
+		{"not judged", &verdict.Run{Assertions: append(ok, verdict.Assertion{Kind: "require", Name: "j", Applied: true, Undecided: true, NotJudged: true})}, LiveFailed},
+		{"settled not graded", &verdict.Run{State: verdict.StateNotGraded, Assertions: ok}, LiveFailed},
+		{"not judged", nil, LiveFailed},
+	} {
+		c := LiveCase{ID: "use/x", Verdict: tc.v, Record: &rec.Record{Case: "use/x"}}
+		if got := liveRunState(c); got != tc.want {
+			t.Errorf("%s: %s, want %s", tc.name, got, tc.want)
+		}
+	}
+}

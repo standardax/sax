@@ -65,7 +65,7 @@ const modeKeyless = ModeKeyless
 func SummaryAttemptOf(task, harness, mode string, r *rec.Record, v *verdict.Run) SummaryAttempt {
 	a := SummaryAttempt{Task: task, Harness: harness, Mode: mode}
 	cut := v != nil && v.CutAfterPass
-	a.Incomplete = r != nil && (r.Incomplete != "" || r.Unobserved) && !cut
+	a.Incomplete = r != nil && (r.Incomplete != "" || r.Unobserved) && !cut && !verdict.RequestCapDecides(Facts(r), v)
 	if v == nil {
 		a.State = ""
 		if a.Incomplete {

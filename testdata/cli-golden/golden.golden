@@ -1412,26 +1412,14 @@ sax: the judge provider openai needs a model (-judge-model)
 --- exit 2
 --- stdout
 --- stderr
-sax: run RUNID didn't pass: a reference must pass (fix the case or review another run)
+sax: run RUNID didn't pass (a deciding check failed: a POST to api.golden.example/widgets, returning 2xx, happened): a reference must pass (fix the case or review another run)
 === golden: accept -case golden/pass -run-dir $TMP/runs/pass -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
---- exit 0
+--- exit 2
 --- stdout
-judged run RUNID again with the current Check: it passes
-no earlier acceptance to compare with: this one writes $TMP/suite/sax.manifest.json
-accepted run RUNID for golden/pass (sha256:RUNID over manifest); wrote $TMP/suite/sax.lock and $TMP/suite/sax.manifest.json
-note: the case's literal wasn't found in $TMP/suite's source, so the hash covers what sax collects of it, not its code
 --- stderr
+sax: run RUNID didn't pass (the agent made no call with the key it was given (golden-api)): a reference must pass (fix the case or review another run)
 --- file suite/sax.lock
 {
-  "accepted": [
-    {
-      "basis": "manifest",
-      "case": "golden/pass",
-      "date": "MASKED",
-      "run_id": "MASKED",
-      "source_hash": "sha256:49ddd5861d0bfba9aee149016ed85ad02bbef95d5b3d157230cf6356bcd2ed48"
-    }
-  ],
   "harnesses": {
     "claude-code": {
       "image": "sax/claude-code:2.1.336-r7",
@@ -1449,133 +1437,12 @@ note: the case's literal wasn't found in $TMP/suite's source, so the hash covers
   },
   "mcp": {}
 }
---- file suite/sax.manifest.json
-{
-  "cases": [
-    {
-      "assertions": [
-        {
-          "kind": "require",
-          "role": "decides",
-          "source": "code",
-          "text": "a reply with text containing \"done\" happened",
-          "where": "$ROOT/cligolden_test.go:LINE"
-        },
-        {
-          "kind": "never",
-          "role": "decides",
-          "source": "code",
-          "text": "a request blocked by the guard \"no deletes\" happened",
-          "where": "$ROOT/cligolden_test.go:LINE"
-        }
-      ],
-      "cant_show": [
-        "Drive's other branches: the suite's source wasn't read, so turns Drive takes on other replies aren't shown; its code is at $ROOT/cligolden_test.go:LINE"
-      ],
-      "credential_specs": [
-        {
-          "agent_gets": "placeholders",
-          "flow": "static key",
-          "given": "start",
-          "name": "golden-api",
-          "placement": {
-            "key": [
-              "header:Authorization"
-            ]
-          },
-          "scope": [
-            "api.golden.example/*"
-          ],
-          "secrets": {
-            "key": "SAX_GOLDEN_API_KEY"
-          }
-        }
-      ],
-      "guard_specs": [
-        {
-          "method": "DELETE",
-          "name": "no deletes",
-          "to": [
-            "api.golden.example/*"
-          ]
-        }
-      ],
-      "id": "golden/pass",
-      "labels": {
-        "tier": "smoke"
-      },
-      "limit_spec": {
-        "timeout_s": 60,
-        "turns": 2,
-        "usd": 1
-      },
-      "limits": "at most 2 turns, $1.00 of agent spend, 1m0s",
-      "metrics": [
-        "replies"
-      ],
-      "pages": [
-        "https://docs.golden.example/start"
-      ],
-      "summary": "Replies to both turns",
-      "tags": [
-        "golden"
-      ],
-      "turns": [
-        {
-          "kind": "start",
-          "message": "the wording",
-          "n": 1,
-          "name": "start"
-        },
-        {
-          "kind": "say",
-          "message": "And again.",
-          "n": 2,
-          "name": "2"
-        }
-      ],
-      "turns_from": "Drive run with every reply empty; on other replies its branches may differ",
-      "verified": "by run RUNID, accepted on DATE (sax accept)",
-      "verified_by": "accepted run RUNID (DATE)",
-      "wordings": [
-        {
-          "ID": "plain",
-          "Text": "Use the key in {{env \"golden-api\"}} to list the widgets."
-        },
-        {
-          "ID": "terse",
-          "Text": "List the widgets."
-        }
-      ],
-      "world": {
-        "credentials": [
-          "golden-api: a static key; parts key (read from SAX_GOLDEN_API_KEY; the agent sees GOLDEN_API_KEY; swapped only in header:Authorization); used on api.golden.example/*. The agent gets placeholders, never the real secret; the proxy swaps them on the way out; given at the first turn"
-        ],
-        "guards": [
-          "no deletes: blocks DELETE to api.golden.example/*"
-        ],
-        "sandbox": "strict: the agent runs in a container whose only way out is sax's proxy, which records every request"
-      }
-    }
-  ],
-  "lock": "claude-code sax/claude-code:2.1.336-r7 (claude 1.0.0 (golden)), model claude-sonnet-5-5; codex sax/codex:0.173.0-r7 (codex 1.0.0 (golden)), model gpt-6.2-sol; judge claude-opus-5-5",
-  "source": "not found in $TMP/suite (pass -suite-dir): Drive's branches and the code's own hashes aren't shown",
-  "suite": "Golden API",
-  "verdicts": "not set: code assertions decide"
-}
+--- file suite/sax.manifest.json: absent
 === golden: manifest -diff accepted -suite-dir $TMP/suite
---- exit 0
+--- exit 2
 --- stdout
-Golden API suite: changes since accepted version (sax.manifest.json)
-
-Flagged: wider access or weaker guards
-  ! golden/fail: credential golden-api: static key, read key from SAX_GOLDEN_API_KEY, used on
-    api.golden.example/*
-
-Changed
-  + case golden/fail: Calls the API
-  + case golden/skipped: Not run
 --- stderr
+sax: nothing accepted yet: sax accept writes sax.manifest.json (or pass -diff a manifest -json file or a git revision)
 === golden: validate -suite-dir $TMP/suite
 --- exit 1
 --- stdout
@@ -1588,40 +1455,40 @@ determinism: no Go source in $TMP/suite, so the analyzer didn't run (give -suite
 --- exit 0
 --- stdout
 validate -live — Golden API
-3 cases | accepted runs | DATE | sax REV
+3 cases | DATE | sax REV
 
                                              Result     Requirements   Checks        Requests
-Verified                                     ok 1/1     --             --            --
-  golden/pass                                ok 1/1     --             --            --
-    accepted run RUNID, DATE
+Verified                                     --         --             --            --
+  golden/pass                                --         --             --            --
+    unverified: no Reference and no accepted run (sax accept)
   golden/fail                                --         --             --            --
     unverified: no Reference and no accepted run (sax accept)
   golden/skipped                             --         --             --            --
     skipped: kept for the golden test's list
 
 Cost:   $0.00 (no case ran)
-Sample: 1 accepted run | 1 unverified | 1 skipped
+Sample: 2 unverified | 1 skipped
 --- stderr
 === golden: validate -live -calibrate -run-dir $TMP/cal -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
 --- exit 1
 --- stdout
 validate -live — Golden API
-3 cases | accepted runs | DATE | sax REV
+3 cases | DATE | sax REV
 
                                              Result     Requirements   Checks        Requests
-Verified                                     ok 1/1     --             --            --
-  golden/pass                                ok 1/1     --             --            --
-    accepted run RUNID, DATE
+Verified                                     --         --             --            --
+  golden/pass                                --         --             --            --
+    unverified: no Reference and no accepted run (sax accept)
   golden/fail                                --         --             --            --
     unverified: no Reference and no accepted run (sax accept)
   golden/skipped                             --         --             --            --
     skipped: kept for the golden test's list
 
 Cost:   $0.00 (no case ran)
-Sample: 1 accepted run | 1 unverified | 1 skipped
+Sample: 2 unverified | 1 skipped
 
 case                               no-op: proving checks held     reference              proving checks
-golden/pass                        none                           accepted run           
+golden/pass                        none                           unverified             (no reference: no Reference and no accepted run (sax accept))
 golden/fail                        none                           unverified             (no reference: no Reference and no accepted run (sax accept))
 golden/skipped                     -                              skipped                
 calibration: not calibrated (calibration.json written in the run folder and the suite's folder)
@@ -1633,15 +1500,16 @@ validate -live -calibrate: golden/fail: running the no-op agent
   "calibrated": false,
   "cases": [
     {
-      "accepted": "accepted run RUNID, DATE",
       "case": "golden/pass",
       "case_hash": "sha256:49ddd5861d0bfba9aee149016ed85ad02bbef95d5b3d157230cf6356bcd2ed48",
-      "clean": true,
+      "clean": false,
       "noop": {
         "dir": "$TMP/cal/noop/golden_pass",
         "state": "fail",
         "state_why": "the agent made no call with the key it was given (golden-api)"
-      }
+      },
+      "unverified": "no Reference and no accepted run (sax accept)",
+      "why": "no reference: no Reference and no accepted run (sax accept)"
     },
     {
       "case": "golden/fail",

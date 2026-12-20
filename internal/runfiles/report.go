@@ -324,7 +324,9 @@ type RunCount struct {
 	Incomplete int    `json:"incomplete,omitempty"`
 }
 
-// RunOutcome is one task run's verdict and what decided it. Verdict is "passed" or "failed".
+// RunOutcome is one task run's verdict and what decided it. Verdict is "passed" or "failed" for
+// a graded run (its settled state pass or fail), else its state: "void", "not_graded" or
+// "no_verdict" (OutcomeVerdictOf); only a graded run's outcome counts or calibrates.
 // Outcome is the task's outcome check's own result: "passed", "failed", "not_tested" (none of its
 // deciding checks applied to the run) or "not_configured" (the task has none, or another check
 // was chosen to decide). DecidedBy is what the deciding check read: "program_output" (what the

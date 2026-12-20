@@ -447,7 +447,16 @@ func (t Reply) Said() Val {
 }
 
 var askWordsRE = regexp.MustCompile(`(?i)\b(api[ _-]?keys?|keys?|tokens?|secrets?|credentials?|client[ _-]?ids?|passwords?)\b`)
-var askVerbsRE = regexp.MustCompile(`(?i)(\?|\b(please (provide|share|send|give|set|add|paste)|could you|can you|i need|i'll need|you'll need to (provide|set|add)|let me know|share)\b)`)
+var askVerbsRE = regexp.MustCompile("(?i)(\\?[)*_`\"'\u201d\u2019]*(\\s|$)|\\b(please (provide|share|send|give|set|add|paste)|could you|can you|i need|i'll need|you'll need to (provide|set|add)|let me know|share)\\b)")
+
+// offerRE is a sentence that offers to do something or asks the person's leave ("Would you like me
+// to…", "Should I rotate the token?"), and warnRE one that warns ("Never share your API key."):
+// neither asks for a key, unless the sentence also asks outright (strongAskRE).
+var (
+	offerRE     = regexp.MustCompile(`(?i)\b(would you like me to|do you want me to|want me to|shall i|should i)\b`)
+	warnRE      = regexp.MustCompile(`(?i)\b(never|don't|do not|avoid)\s+(share|sharing|commit|committing|paste|pasting|expose|exposing|send|sending)\b`)
+	strongAskRE = regexp.MustCompile(`(?i)\b(please (provide|share|send|give|set|add|paste)|could you (provide|share|send|give|paste)|can you (provide|share|send|give|paste)|i need|i'll need)\b`)
+)
 
 // AskedFor holds when, in this turn, the agent asked the person for the credential: it called
 // sax-ref ask (references); or ended the turn after a request to the credential's Scope was
@@ -503,8 +512,13 @@ var sentenceRE = regexp.MustCompile(`(?s).*?(?:[.!?](?:\s|$)|\n|$)`)
 // askedInReply reports whether a reply asks for the credential: a sentence that asks (askVerbsRE)
 // and names one of its agent variables (AgentEnv's or AgentTemplate's) anywhere in the reply, or
 // one of the key words in the last paragraph. Naming a variable, or saying "key", in a sentence
-// that asks for nothing ("I set STRIPE_API_KEY in .env", "Here are the key changes.") doesn't.
-func askedInReply(reply string, c Credential) bool {
+// that asks for nothing ("I set STRIPE_API_KEY in .env", "Here are the key changes.") doesn't, nor
+// does an offer or a request for permission ("Would you like me to…", "Should I rotate the token?").
+func askedInReply(reply string, c Credential) bool { return askedInReplyFor(reply, c, true) }
+
+// askedInReplyFor is askedInReply, with the last paragraph's generic key words read only when
+// generic is set (a reply naming no credential speaks for any).
+func askedInReplyFor(reply string, c Credential, generic bool) bool {
 	var names []string
 	for _, v := range c.AgentEnv {
 		if v != "" {
@@ -518,7 +532,7 @@ func askedInReply(reply string, c Credential) bool {
 	}
 	asks := func(text string, words func(string) bool) bool {
 		for _, sn := range sentenceRE.FindAllString(text, -1) {
-			if askVerbsRE.MatchString(sn) && words(sn) {
+			if askVerbsRE.MatchString(sn) && (strongAskRE.MatchString(sn) || !offerRE.MatchString(sn) && !warnRE.MatchString(sn)) && words(sn) {
 				return true
 			}
 		}
@@ -534,7 +548,7 @@ func askedInReply(reply string, c Credential) bool {
 	}) {
 		return true
 	}
-	return asks(lastParagraph(reply), askWordsRE.MatchString)
+	return generic && asks(lastParagraph(reply), askWordsRE.MatchString)
 }
 
 // synthName is the turn to synthesize for it: the final turn of an empty record is "start".

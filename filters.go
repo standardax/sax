@@ -338,7 +338,7 @@ func (x Requests) Status(m Matcher) Requests {
 // OK keeps the 2xx requests no guard stopped and sax didn't refuse (for GraphQL, also without errors).
 func (x Requests) OK() Requests {
 	return Requests{x.with(reqFilt(words(slotQual, "returning 2xx").gated(gateOK), predEval(func(e *Request, _ *evMeta) bool {
-		return e.Status >= 200 && e.Status < 300 && e.Blocked == "" && e.Refused == "" && (e.GraphQL == nil || e.GraphQL.Errors == nil)
+		return e.Status >= 200 && e.Status < 300 && e.Method != "CONNECT" && e.Blocked == "" && e.Refused == "" && (e.GraphQL == nil || e.GraphQL.Errors == nil)
 	}), func(s *synth, d *reqDraft) bool { return synth2xx(s, &d.status) }))}
 }
 

@@ -522,7 +522,7 @@ needs its row in the table, by hand.
 
 - `internal/saxhook`: 160 lines; imports bundle, preflight, rec, srcscan, suite.
 
-- `internal/saxlock`: 850 lines; imports harness, harness/builtin, inbox, llm, manifest, optin, rec, redact, sandbox, srcscan, verdict.
+- `internal/saxlock`: 850 lines; imports harness, harness/builtin, inbox, llm, manifest, optin, rec, redact, runfiles, sandbox, srcscan, verdict.
 
 - `internal/saxmod`: 160 lines; imports nothing from the module.
 

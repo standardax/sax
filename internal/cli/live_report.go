@@ -63,8 +63,8 @@ func liveRunState(c LiveCase) LiveState {
 		return LiveIncomplete
 	case c.Verdict != nil && c.Verdict.State == verdict.StateVoid:
 		return LiveFailed // the test's own fault got in the reference's way: a finding about the setup
-	case c.Verdict != nil && !c.Verdict.Passed():
-		return LiveFailed
+	case c.Verdict == nil || !c.Verdict.ReferencePass():
+		return LiveFailed // a reference must pass: not graded (nothing proved, keyless) or a key rule's fail isn't verified
 	}
 	return LiveVerified
 }
@@ -369,6 +369,9 @@ func printLiveFailure(w io.Writer, c LiveCase, g textfmt.Glyphs) {
 		}
 	case c.State == LiveFailed:
 		reason = "the Reference doesn't pass: the case's expectations may not match the product"
+		if c.Verdict != nil && c.Verdict.StateWhy != "" {
+			reason = "the Reference doesn't pass (" + c.Verdict.State + ": " + c.Verdict.StateWhy + "): the case's expectations may not match the product"
+		}
 	}
 	labeled(w, "  ", "", reason)
 	if c.Record != nil {

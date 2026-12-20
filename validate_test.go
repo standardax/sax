@@ -974,7 +974,7 @@ func TestValidateLiveRefusesLiveCredentials(t *testing.T) {
 	t.Setenv("SAX_TEST_LIVE_KEY", "sk_live_0123456789abcdef")
 	cred := Credential{Name: "billing", Live: true, Secrets: map[string]string{"key": "SAX_TEST_LIVE_KEY"},
 		AgentEnv: map[string]string{"key": "BILLING_KEY"}, Scope: []Pattern{Host("api.billing.example").Any()}, Placement: map[string][]string{"key": {"header:Authorization"}}}
-	c := Case{ID: "use/charge", Reference: "ref", Wordings: []Wording{{ID: "w", Text: "t"}},
+	c := Case{ID: "use/charge", Reference: "ref", Wordings: []Wording{{ID: "w", Text: "t"}}, KeyOptional: true,
 		World: World{Credentials: []Credential{cred}},
 		Drive: func(d *Driver) { d.Start(Give(cred)) },
 		Check: func(t *T, r *Record) { t.Never(r.Requests().Blocked().Exists()) }}

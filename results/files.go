@@ -2,6 +2,7 @@ package results
 
 import (
 	"encoding/json"
+	"slices"
 
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/verdict"
@@ -253,21 +254,43 @@ func SpendOf(r Run) (RunSpend, bool) {
 // case, Harness its harness; Mode is the caller's. An incomplete run (r.Incomplete) is the
 // caller's to leave out: it neither passes nor fails.
 func OutcomeOf(r Run) RunOutcome {
-	o := RunOutcome{Dir: r.Dir, Verdict: runfiles.OutcomeFailed, Outcome: runfiles.OutcomeNotConfigured}
+	o := RunOutcome{Dir: r.Dir, Outcome: runfiles.OutcomeNotConfigured}
 	if r.Record != nil {
 		o.Task, o.Harness = r.Record.Case, r.Record.Harness.Name
 	}
+	o.Verdict = runfiles.OutcomeVerdictOf(r.outcomeState())
 	if r.Verdict == nil {
 		return o
-	}
-	if r.Record != nil && r.Passed() || r.Record == nil && r.Verdict.Passed() {
-		o.Verdict = runfiles.OutcomePassed
 	}
 	if runfiles.HasOutcome(*r.Verdict) {
 		runfiles.FillOutcome(&o, *r.Verdict)
 	}
 	return o
 }
+
+// outcomeState is r's settled state for OutcomeOf: its State with a record; without one, the
+// verdict's saved state (settled again only when it has none); for a run not judged, void when its
+// record is incomplete, else "".
+func (r Run) outcomeState() string {
+	switch {
+	case r.Verdict == nil && r.Record != nil && (r.Record.Incomplete != "" || r.Record.Unobserved):
+		return StateVoid
+	case r.Verdict == nil:
+		return ""
+	case r.Record != nil:
+		return r.State()
+	case r.Verdict.State != "":
+		return r.Verdict.State
+	}
+	v := *r.Verdict
+	v.Faults = slices.Clone(v.Faults)
+	verdict.Settle(&v, verdict.RecordFacts{})
+	return v.State
+}
+
+// Graded reports whether r is a judged case run whose settled state is pass or fail: one that
+// counts in pass rates and calibrates a judge. Void, not graded and pick runs aren't.
+func (r Run) Graded() bool { s := r.State(); return s == StatePass || s == StateFail }
 
 // Calibrate compares each outcome check's judge (by Task, criteria and model) with a person's
 // labels of the runs it graded, labels keyed by each run's folder as RunOutcome.Dir names it

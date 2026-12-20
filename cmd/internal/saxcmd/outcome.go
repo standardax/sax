@@ -26,13 +26,10 @@ const (
 // task's outcome check when its pack says the outcome decided (Pack.OutcomeDecides), else HTTP
 // statuses.
 func runOutcomeOf(r taskRun, rr results.Run) RunOutcome {
-	o := RunOutcome{Dir: r.dir, Task: r.task, Harness: r.harness, Mode: r.pack.Mode, Verdict: outcomeFailed, Outcome: outcomeNotConfigured}
+	o := RunOutcome{Dir: r.dir, Task: r.task, Harness: r.harness, Mode: r.pack.Mode, Verdict: runfiles.OutcomeVerdictOf(rr.State()), Outcome: outcomeNotConfigured}
 	v := rr.Verdict
 	if v == nil {
 		return o
-	}
-	if rr.Passed() {
-		o.Verdict = outcomePassed
 	}
 	if !r.pack.OutcomeDecides {
 		o.DecidedBy = decidedByStatus

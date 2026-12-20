@@ -355,3 +355,15 @@ func TestPassBasis(t *testing.T) {
 		t.Errorf("proving judge: %+v", j)
 	}
 }
+
+// A run past its request cap that an agent limit then stopped is decided (a fail), not incomplete,
+// as results.Run.Incomplete reads it.
+func TestSummaryAttemptRequestCapDecides(t *testing.T) {
+	r := &rec.Record{Stopped: verdict.StoppedTimeout, Incomplete: "timeout: the run passed the case's limit", Unobserved: true}
+	v := &verdict.Run{RequestCap: "4 refused at 200"}
+	verdict.Settle(v, Facts(r))
+	a := SummaryAttemptOf("use/x", "codex", "keyed", r, v)
+	if a.Incomplete || a.State != verdict.StateFail {
+		t.Errorf("incomplete %v, state %s", a.Incomplete, a.State)
+	}
+}

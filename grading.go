@@ -74,9 +74,24 @@ func keyFacts(r *Record, c Case, v *verdict.Run) {
 			v.NoKeyedCallExpected = expectedOnly
 		}
 	}
+	// Asking for a key the agent already used (an answered call with it) asks for nothing it lacked:
+	// a closing offer, warning or rotation question on a run that worked isn't a request for the key.
+	// A record without the exercise can't show the app using the key: no rule then either.
 	reply := r.FinalReply()
+	if !reply.Happened() || c.Exercise != nil && rr.Exercise == nil {
+		return
+	}
+	var unused []Credential
 	for _, g := range given {
-		if reply.Happened() && askedInReply(reply.Text, g) {
+		if used, _ := usedAKey(r, []Credential{g}, c.Exercise != nil, r.promptCase, provingWitnesses(v)); !used {
+			unused = append(unused, g)
+		}
+	}
+	// The reply's generic key words (askWordsRE) name no credential: they count only when the agent
+	// used none of the keys it was given; with one used, only an unused credential's own variable does.
+	generic := len(unused) == len(given)
+	for _, g := range unused {
+		if askedInReplyFor(reply.Text, g, generic) {
 			v.AskedForKey = g.Name
 			break
 		}
@@ -751,14 +766,17 @@ func failedProbe(q rec.Request) bool {
 		q.Status == 502 && string(q.RespBody) == rec.BadGatewayBody
 }
 
-// apiReached reports whether an agent request to the product's hosts got an answer.
+// apiReached reports whether an agent request (or the exercised app's) to the product's hosts got
+// a server's answer: never the proxy's own rows (a CONNECT tunnel, a guard's block, sax's refusal,
+// a failed lookup, the proxy's 502), nor World.Prepare's, a person's or a grading command's.
 func apiReached(rr *rec.Record, hosts []string) bool {
 	qs := rr.Requests
 	if rr.Exercise != nil {
 		qs = append(slices.Clip(qs), rr.Exercise.Requests...)
 	}
 	for _, q := range qs {
-		if q.Harness || q.Status == 0 {
+		if !agentsOwn(q) || q.Status == 0 || q.Method == "CONNECT" || q.Blocked != "" || q.Refused != "" || q.Lookup != "" ||
+			q.Status == 502 && string(q.RespBody) == rec.BadGatewayBody {
 			continue
 		}
 		if u, err := url.Parse(q.URL); err == nil && onHosts(u.Hostname(), hosts) {
