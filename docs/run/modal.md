@@ -46,8 +46,8 @@ and [guarantees](../guarantees.md#on-modal).
 
 ## Versions
 
-The backend is a module of its own (`github.com/standardax/sax/backends/modal`), so sax's core keeps no
-dependencies, and it uses sax's internal packages, so the two move in lockstep: `backends/modal` vX.Y.Z requires
+The backend is a module of its own (`github.com/standardax/sax/backends/modal`), so Modal's SDK stays out of
+sax's core module, and it uses sax's internal packages, so the two move in lockstep: `backends/modal` vX.Y.Z requires
 sax vX.Y.Z, and a suite uses the same version of both. Working in the repository, `backends/modal/go.work` builds
 the backend against the sax around it; a module that requires the backend ignores that file.
 

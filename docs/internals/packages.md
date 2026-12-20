@@ -122,8 +122,8 @@ Everything else serves one of these.
 | `tools/imageindex` | Checks the image indexes `release-images.yml` publishes: a published version is reused only if it holds exactly linux/amd64 and linux/arm64 and is annotated with this repository as its source (a shape check, not a signature); a new one must hold the digests the run pushed, each image's configuration built for the platform it's published under. |
 
 Two directions are fixed: the internal packages never import `sax` (`go list -deps ./internal/...` shows it), and
-the leaves import nothing of ours: `rec`, `verdict`, `pattern`, `redact`, `query`, `conffmt`, `gcp`, `price`,
-`netguard`, `proxyenv`, `saxmod`, `optin`, `checkcatalog`, `mcptool`, `textfmt`, `saxrev`, `sse`, `gradetrust` and `harness/lineio`. Above them (the [generated list](#sizes-and-imports) has the whole list,
+the leaves import nothing of ours: `verdict`, `pattern`, `redact`, `query`, `conffmt`, `gcp`, `price`,
+`netguard`, `proxyenv`, `saxmod`, `optin`, `checkcatalog`, `mcptool`, `textfmt`, `saxrev`, `sse`, `gradetrust` and `harness/lineio`; `rec` imports only `proctrace`, itself a leaf, for the run's process trace. Above them (the [generated list](#sizes-and-imports) has the whole list,
 checked by `TestPackagesDoc`): `fakeoauth` imports only `netguard`, and `mcpauth` `netguard` and `pattern` (for `CanonHost`), as `endpoint` does `pattern`; `probe` those two, `checkcatalog`, `mcptool`, `query` (for the JSON-RPC 2.0 envelope its answers are read by) and `sse`; `crawl` `probe`, `mcptool`, `redact`, `detect`, `netguard` and `secrets`, and only `crawl/firecrawl`, `cmd/internal/saxcmd` and `checkconfig` (the crawl block's scope, never a crawl) import it; `scan` imports `detect`, `redact`, `rec` (the member names a path shows) and `standin` (for its substitute marker); `mcp` only `query`,
 `rec` (its owner redacts a tool call's arguments, `Tracker.JSON`) and `sse`; `store` and `lock` only `optin`, and `secrets` `optin` and `redact`; `llm` imports `optin`, `redact`, `secrets` and
 `verdict`; `sandbox` only `proxyenv`, and `inbox` only `optin` and `sandbox` (for `Sidecar`). An integration's internal

@@ -5,7 +5,7 @@
 //
 //	import _ "github.com/standardax/sax/backends/modal"
 //
-// The package is a module of its own, so sax's core keeps no dependencies; it imports sax's
+// The package is a module of its own, so Modal's SDK stays out of sax's core module; it imports sax's
 // internal/sandbox, which Go allows a package below sax's import path.
 //
 // One run is one Modal sandbox:

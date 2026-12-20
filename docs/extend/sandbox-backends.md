@@ -49,7 +49,7 @@ has each method's contract):
   `TestConformanceDocker` (`-tags docker`), Modal's `TestConformanceModal` (`-tags modal,blindprobe`).
 - Register it with `Register`. The registry is internal, so only packages below sax's import path can call it: this
   package's `init` (Docker), or a nested module under `backends/` (Modal's), whose own `go.mod` carries its
-  SDK so sax's core stays dependency-free. A suite opts into a nested backend with a blank import
+  SDK so Modal's SDK stays out of sax's core module. A suite opts into a nested backend with a blank import
   (`import _ "github.com/standardax/sax/backends/modal"`, below); `-sandbox <name>`, `sax.SandboxBackend` or
   `sax.lock` then chooses it. That import is the whole public hook: no other API changes.
 

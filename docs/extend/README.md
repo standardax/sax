@@ -20,7 +20,7 @@ it in a pull request to sax. Three shapes:
   the refusal and the flags' help name the package.
 - **An integration with a dependency:** a nested module below the module root (`backends/modal`, with Modal's SDK),
   which may import sax's internal packages and register from its `init`; a suite opts in with a blank import, so
-  sax's core stays dependency-free.
+  Modal's SDK stays out of sax's core module.
 
 `TestCoreLinksNoIntegration` checks the core (`sax`, `results`, `checks`, `saxtest`, the runner) links no
 integration. Suites only choose among the registered ones, by name: the options `sax.JudgeWith`,
