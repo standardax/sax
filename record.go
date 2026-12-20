@@ -74,6 +74,10 @@ type Record struct {
 	judgeOutage string
 	// judgeSteered says the outage was one Go code read (Holds): it voids any failure.
 	judgeSteered bool
+	// proofOutage is an outage on a deciding requirement that held without what it lost (an
+	// Either's judged branch that could have proved the task): it voids the run only when nothing
+	// proved the task (judgeFacts).
+	proofOutage string
 	// evidenceRuns are the evidence judge's judgments on this record (verdict.Run.JudgeRuns).
 	evidenceRuns []verdict.EvidenceRun
 	// criteriaSeen says criteria were evaluated on this record, judged or not (usesCriteria).
@@ -682,8 +686,8 @@ func (r *Record) holds(a Assertion, steers bool) bool {
 		}
 	}
 	o := r.evalSafe(a)
-	if steers && o.outage != "" && r.judgeOutage == "" {
-		r.judgeOutage, r.judgeSteered = o.outage, true
+	if steers && o.outage != "" && !r.judgeSteered {
+		r.judgeOutage, r.judgeSteered = o.outage, true // steered wins over an earlier outage: it voids any failure
 	}
 	switch {
 	case o.panicked != "":

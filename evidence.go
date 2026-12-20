@@ -733,6 +733,11 @@ func judgeFacts(r *Record, st *judgeState, v *verdict.Run) {
 		v.JudgeRuns = append(v.JudgeRuns, r.evidenceRuns...)
 	}
 	outage := r.judgeOutage
+	if outage == "" && r.proofOutage != "" && !slices.ContainsFunc(v.Assertions, func(a verdict.Assertion) bool {
+		return a.Applied && a.Decides() && a.Pass && a.Proves && !a.Undecided
+	}) {
+		outage = r.proofOutage
+	}
 	if outage == "" && st != nil {
 		for id, a := range st.arms {
 			if a.undecided && a.outage != "" && st.armDecides(id) {

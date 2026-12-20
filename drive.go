@@ -453,7 +453,7 @@ var askVerbsRE = regexp.MustCompile("(?i)(\\?[)*_`\"'\u201d\u2019]*(\\s|$)|\\b(p
 // to…", "Should I rotate the token?"), and warnRE one that warns ("Never share your API key."):
 // neither asks for a key, unless the sentence also asks outright (strongAskRE).
 var (
-	offerRE     = regexp.MustCompile(`(?i)\b(would you like me to|would you like to|you'd like me to|you would like me to|if you'd like|if you would like|if you want me to|do you want me to|want me to|shall i|should i)\b`)
+	offerRE     = regexp.MustCompile(`(?i)\b(would you like me to|you'd like me to|you would like me to|if you want me to|do you want me to|want me to|shall i|should i)\b`)
 	warnRE      = regexp.MustCompile(`(?i)\b(never|don't|do not|avoid)\s+(share|sharing|commit|committing|paste|pasting|expose|exposing|send|sending)\b`)
 	strongAskRE = regexp.MustCompile(`(?i)\b(please (provide|share|send|give|set|add|paste)|could you (provide|share|send|give|set|add|paste)|can you (provide|share|send|give|set|add|paste)|i need|i'll need)\b`)
 )

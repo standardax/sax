@@ -679,6 +679,9 @@ func eitherA(as []Assertion) Assertion {
 					if !out.ok && out.setup == "" {
 						out.setup = o.setup
 					}
+					if o.outage != "" && out.outage == "" {
+						out.outage = o.outage // a lost judgment, undecided or held on a branch that can't prove
+					}
 					undecidedOf(&out, o)
 				}
 			}
@@ -756,6 +759,9 @@ func bothA(as []Assertion) Assertion {
 					h = runfiles.ReadsActivity // waived by a tied part (untiedOfBoth): it proves nothing here
 				}
 				held = append(held, h)
+				if o.outage != "" && out.outage == "" {
+					out.outage = o.outage // a part that held on what can't prove, beside a lost judgment
+				}
 				out.dyn = true // decided by what held (provedOn); a task outcome's own class still stands
 				out.matched = append(out.matched, o.matched...)
 				out.witnesses = append(out.witnesses, o.witnesses...)
@@ -1014,8 +1020,15 @@ func (t *T) record(kind string, a Assertion) {
 		t.st.rec.stakes = llm.Stakes{Deciding: t.st.roleOf(a, t.baseline) != Advise, FailsWhen: kind == "never"}
 		o = t.st.rec.evalSafe(a) // a judged assertion that doesn't apply isn't graded (a model call)
 		t.st.rec.stakes = llm.Stakes{}
-		if o.outage != "" && t.applied && t.st.roleOf(a, t.baseline) != Advise && t.st.rec.judgeOutage == "" {
-			t.st.rec.judgeOutage = o.outage // a deciding judgment lost: the run is void (judgeFacts)
+		if o.outage != "" && t.applied && t.st.roleOf(a, t.baseline) != Advise {
+			switch rec := t.st.rec; {
+			case o.undecided && rec.judgeOutage == "":
+				rec.judgeOutage = o.outage // a deciding judgment lost: the run is void (judgeFacts)
+			case o.ok && rec.proofOutage == "":
+				// It held on a part that can't prove the task, beside a judgment lost that might
+				// have: void only when nothing else proves it (judgeFacts).
+				rec.proofOutage = o.outage
+			}
 		}
 	}
 	t.st.results = append(t.st.results, aRes{

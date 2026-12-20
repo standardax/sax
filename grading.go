@@ -796,7 +796,9 @@ func apiReached(r *Record, c Case, hosts []string) bool {
 		}
 	}
 	creds := worldCredentials(c.World)
-	scoped := slices.ContainsFunc(creds, func(cr Credential) bool { return len(cr.Scope) > 0 })
+	// A credential with no scope reaches anywhere: the product's hosts stand for its API then, as
+	// they do for a case with neither a scope nor an MCP server.
+	anyHost := len(creds) == 0 || slices.ContainsFunc(creds, func(cr Credential) bool { return len(cr.Scope) == 0 })
 	ask := askTurns(rr)
 	qs := rr.Requests
 	if rr.Exercise != nil {
@@ -812,11 +814,8 @@ func apiReached(r *Record, c Case, hosts []string) bool {
 		if err != nil {
 			continue
 		}
-		if !scoped && len(mcpHosts) == 0 {
-			if onHosts(u.Hostname(), hosts) {
-				return true
-			}
-			continue
+		if anyHost && onHosts(u.Hostname(), hosts) {
+			return true
 		}
 		if slices.Contains(mcpHosts, strings.ToLower(u.Hostname())) {
 			return true
