@@ -37,22 +37,38 @@ type mClass struct {
 	neg           bool
 }
 
-// classedM is a matcher of this package that holds operands (Vals, Refs) or other matchers.
-type classedM interface{ classes() mClass }
+// classedM is a matcher of this package that holds operands (Vals, Refs) or other matchers. live
+// says to read its operands as they were read on this record: a value that proves nothing here
+// (Val.noProof: an aggregate over nothing, a value read from an event that isn't the agent's own)
+// gives no proof. The static class (live false) is what validate reads on the empty record.
+type classedM interface{ classes(live bool) mClass }
 
 // classOfM is m's class: a literal matcher's is empty (it reads nothing of the record itself).
-func classOfM(m Matcher) mClass {
+func classOfM(m Matcher) mClass { return classOfMAt(m, false) }
+
+// classOfMAt is classOfM, live or static (classedM).
+func classOfMAt(m Matcher, live bool) mClass {
 	if c, ok := m.(classedM); ok {
-		return c.classes()
+		return c.classes(live)
 	}
 	return mClass{}
 }
 
 // classOfOp is an operand's class: a Val's (where it was read), a Ref's (a value setup or the
 // wording set: other), a literal's none.
-func classOfOp(o operand) (reads, proves string) {
+func classOfOp(o operand) (reads, proves string) { return classOfOpAt(o, false) }
+
+// classOfOpAt is classOfOp, live or static: live, a Val that proves nothing on this record
+// (noProof) proves nothing, nor does its share of a Join or Format.
+func classOfOpAt(o operand, live bool) (reads, proves string) {
 	switch x := o.x.(type) {
 	case Val:
+		if live && x.noProof {
+			return x.reads, ""
+		}
+		if live && x.org != nil && (x.org.kind == "join" || x.org.kind == "format") {
+			return x.org.classesAt(true)
+		}
 		return x.reads, x.proves
 	case Ref:
 		return runfiles.ReadsOther, runfiles.ReadsOther
@@ -60,10 +76,10 @@ func classOfOp(o operand) (reads, proves string) {
 	return "", ""
 }
 
-func opClass(os ...operand) mClass {
+func opClass(live bool, os ...operand) mClass {
 	var c mClass
 	for _, o := range os {
-		r, p := classOfOp(o)
+		r, p := classOfOpAt(o, live)
 		c.reads, c.proves = stronger(c.reads, r), stronger(c.proves, p)
 	}
 	return c
@@ -71,10 +87,12 @@ func opClass(os ...operand) mClass {
 
 // allClass is a conjunction's: the strongest part; it can match an absent value only when every
 // part can.
-func allClass(ms []Matcher) mClass {
+func allClass(ms []Matcher) mClass { return allClassAt(ms, false) }
+
+func allClassAt(ms []Matcher, live bool) mClass {
 	out := mClass{neg: len(ms) > 0}
 	for _, m := range ms {
-		c := classOfM(m)
+		c := classOfMAt(m, live)
 		out.reads, out.proves = stronger(out.reads, c.reads), stronger(out.proves, c.proves)
 		out.neg = out.neg && c.neg
 	}
@@ -83,10 +101,10 @@ func allClass(ms []Matcher) mClass {
 
 // anyClass is a disjunction's: it can match on its weakest part, so it proves only what every
 // part proves, and can match an absent value when any part can.
-func anyClass(ms []Matcher) mClass {
+func anyClass(ms []Matcher, live bool) mClass {
 	var out mClass
 	for i, m := range ms {
-		c := classOfM(m)
+		c := classOfMAt(m, live)
 		out.reads = stronger(out.reads, c.reads)
 		if i == 0 {
 			out.proves = c.proves
@@ -98,22 +116,27 @@ func anyClass(ms []Matcher) mClass {
 	return out
 }
 
-func (m eqM) classes() mClass     { return opClass(m.o) }
-func (m textM) classes() mClass   { return opClass(m.o) }
-func (m regexM) classes() mClass  { return opClass(m.o) }
-func (m cmpM) classes() mClass    { return opClass(m.lo, m.hi) }
-func (m timeM) classes() mClass   { return opClass(m.o) }
-func (m amountM) classes() mClass { return opClass(m.o) }
-func (m inM) classes() mClass     { return mClass{reads: m.vals.reads, proves: m.vals.proves} }
-func (m inStateM) classes() mClass {
+func (m eqM) classes(live bool) mClass     { return opClass(live, m.o) }
+func (m textM) classes(live bool) mClass   { return opClass(live, m.o) }
+func (m regexM) classes(live bool) mClass  { return opClass(live, m.o) }
+func (m cmpM) classes(live bool) mClass    { return opClass(live, m.lo, m.hi) }
+func (m timeM) classes(live bool) mClass   { return opClass(live, m.o) }
+func (m amountM) classes(live bool) mClass { return opClass(live, m.o) }
+func (m inM) classes(live bool) mClass {
+	if live && m.vals.noProof() {
+		return mClass{reads: m.vals.reads}
+	}
+	return mClass{reads: m.vals.reads, proves: m.vals.proves}
+}
+func (m inStateM) classes(bool) mClass {
 	return mClass{reads: runfiles.ReadsOther, proves: runfiles.ReadsOther}
 }
 
 // oneOfM matches on any of its operands, a literal's included: a disjunction.
-func (m oneOfM) classes() mClass {
+func (m oneOfM) classes(live bool) mClass {
 	var out mClass
 	for i, o := range m.os {
-		r, p := classOfOp(o)
+		r, p := classOfOpAt(o, live)
 		out.reads = stronger(out.reads, r)
 		if i == 0 {
 			out.proves = p
@@ -124,20 +147,26 @@ func (m oneOfM) classes() mClass {
 	return out
 }
 
-func (m presentM) classes() mClass  { return mClass{neg: !m.want} }
-func (m addrM) classes() mClass     { return classOfM(m.m) }
-func (m onlyAddrM) classes() mClass { c := classOfM(m.m); return mClass{reads: c.reads, neg: true} } // matches an absent value
-func (m hasM) classes() mClass      { return classOfM(m.m) }
-func (m lenM) classes() mClass      { return classOfM(m.m) }
-func (m allM) classes() mClass      { return allClass(m.ms) }
-func (m anyM) classes() mClass      { return anyClass(m.ms) }
-func (m notM) classes() mClass      { c := classOfM(m.m); return mClass{reads: c.reads, neg: true} }
-func (f Fields) classes() mClass {
+func (m presentM) classes(bool) mClass   { return mClass{neg: !m.want} }
+func (m addrM) classes(live bool) mClass { return classOfMAt(m.m, live) }
+func (m onlyAddrM) classes(live bool) mClass {
+	c := classOfMAt(m.m, live)
+	return mClass{reads: c.reads, neg: true}
+}                                       // matches an absent value
+func (m hasM) classes(live bool) mClass { return classOfMAt(m.m, live) }
+func (m lenM) classes(live bool) mClass { return classOfMAt(m.m, live) }
+func (m allM) classes(live bool) mClass { return allClassAt(m.ms, live) }
+func (m anyM) classes(live bool) mClass { return anyClass(m.ms, live) }
+func (m notM) classes(live bool) mClass {
+	c := classOfMAt(m.m, live)
+	return mClass{reads: c.reads, neg: true}
+}
+func (f Fields) classes(live bool) mClass {
 	ms := make([]Matcher, 0, len(f))
 	for _, m := range f {
 		ms = append(ms, m)
 	}
-	c := allClass(ms)
+	c := allClassAt(ms, live)
 	c.neg = len(f) > 0 && c.neg
 	return c
 }
@@ -147,7 +176,12 @@ func (f Fields) classes() mClass {
 // classes of its matchers' operands. A matcher that can match a value that isn't there proves
 // nothing of the event, so the filter proves only what its operands do.
 func filterClass(own string, ms ...Matcher) (reads, proves string) {
-	c := allClass(ms)
+	return filterClassAt(own, false, ms...)
+}
+
+// filterClassAt is filterClass, live or static (classedM).
+func filterClassAt(own string, live bool, ms ...Matcher) (reads, proves string) {
+	c := allClassAt(ms, live)
 	if len(ms) == 0 {
 		c = mClass{}
 	}
@@ -160,7 +194,11 @@ func filterClass(own string, ms ...Matcher) (reads, proves string) {
 }
 
 // valClass is a Val's class from where it was read.
-func (o *origin) classes() (reads, proves string) {
+func (o *origin) classes() (reads, proves string) { return o.classesAt(false) }
+
+// classesAt is classes, live or static: live, a Join's or Format's part that proves nothing on
+// this record (Val.noProof) gives no proof.
+func (o *origin) classesAt(live bool) (reads, proves string) {
 	if o == nil {
 		return "", ""
 	}
@@ -174,7 +212,12 @@ func (o *origin) classes() (reads, proves string) {
 			p = runfiles.ReadsResponse
 		}
 		c := readerClass(o.reader)
-		return stronger(r, c), stronger(p, c)
+		p = stronger(p, c)
+		if o.set.verifies() {
+			// sax's own read of the state, through a value reader too: it proves nothing alone.
+			p = weaker(p, runfiles.ReadsActivity)
+		}
+		return stronger(r, c), p
 	case "reply":
 		return runfiles.ReadsReply, runfiles.ReadsReply
 	case "file":
@@ -182,7 +225,7 @@ func (o *origin) classes() (reads, proves string) {
 	case "join", "format":
 		var r, p string
 		for _, x := range o.parts {
-			rr, pp := classOfOp(operandOf(x))
+			rr, pp := classOfOpAt(operandOf(x), live)
 			r, p = stronger(r, rr), stronger(p, pp)
 		}
 		return r, p
@@ -213,7 +256,11 @@ func kindClass(kind string) string {
 
 // classes is the set's: the strongest of its kind's and its filters'; an Or of two sets the weaker
 // of theirs.
-func (sp *setSpec) classes() (reads, proves string) {
+func (sp *setSpec) classes() (reads, proves string) { return sp.classesAt(false) }
+
+// classesAt is classes, live or static: live, each filter's proof is what its matchers' operands
+// prove on this record (phrase.liveProves).
+func (sp *setSpec) classesAt(live bool) (reads, proves string) {
 	if sp == nil {
 		return "", ""
 	}
@@ -223,8 +270,8 @@ func (sp *setSpec) classes() (reads, proves string) {
 	}
 	for i, n := range sp.nodes {
 		if n.or != nil {
-			lr, lp := n.or.left.classes()
-			rr, rp := n.or.right.classes()
+			lr, lp := n.or.left.classesAt(live)
+			rr, rp := n.or.right.classesAt(live)
 			r, p := weaker(lr, rr), weaker(lp, rp)
 			if i == 0 {
 				reads, proves = r, p
@@ -233,7 +280,11 @@ func (sp *setSpec) classes() (reads, proves string) {
 			}
 			continue
 		}
-		reads, proves = stronger(reads, n.reads), stronger(proves, n.proves)
+		np := n.proves
+		if live {
+			np = n.liveProves
+		}
+		reads, proves = stronger(reads, n.reads), stronger(proves, np)
 	}
 	if sp.answered() {
 		proves = stronger(proves, runfiles.ReadsAnswer) // never reads: verdict.Assertion.Reads stays the response's
@@ -242,7 +293,10 @@ func (sp *setSpec) classes() (reads, proves string) {
 		proves = stronger(proves, runfiles.ReadsExerciseAnswer)
 	}
 	if sp.verify {
-		proves = weaker(proves, sp.base) // sax's own read of the state: nothing in it proves alone
+		proves = weaker(proves, runfiles.ReadsActivity) // sax's own read of the state: nothing in it proves alone
 	}
 	return reads, proves
 }
+
+// verifies reports whether the set keeps sax's own verify reads (on any side of an Or).
+func (sp *setSpec) verifies() bool { return sp != nil && sp.verify }

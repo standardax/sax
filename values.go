@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/standardax/sax/internal/query"
+	"github.com/standardax/sax/internal/runfiles"
 )
 
 // absentT is what matchers get for an absent value (a missing field, an empty set's value). A
@@ -418,8 +419,19 @@ func (v Vals) Describe() string {
 // Count is the number of values, as a Val.
 func (v Vals) Count() Val {
 	out := newVal(float64(len(v.vs)), "the number of "+v.Describe(), nil).from(v)
-	out.emptyAgg = len(v.vs) == 0
+	out.noProof = v.noProof()
 	return out
+}
+
+// noProof reports whether the values prove nothing on this record: there is none, or every one
+// proves nothing (Val.noProof). An aggregate of them proves nothing then.
+func (v Vals) noProof() bool {
+	for _, x := range v.vs {
+		if !x.noProof {
+			return false
+		}
+	}
+	return true
 }
 
 func (v Vals) numbers() []float64 {
@@ -432,6 +444,17 @@ func (v Vals) numbers() []float64 {
 	return out
 }
 
+// numbersProve reports whether a numeric value among the values proves something on this record:
+// a Min, Max or Sum of only values that prove nothing proves nothing.
+func (v Vals) numbersProve() bool {
+	for _, x := range v.vs {
+		if _, ok := x.Float(); ok && !x.noProof {
+			return true
+		}
+	}
+	return false
+}
+
 // Min is the smallest of the numeric values, absent when there is none.
 func (v Vals) Min() Val {
 	ns := v.numbers()
@@ -439,7 +462,9 @@ func (v Vals) Min() Val {
 		return absentVal("the smallest of "+v.Describe(), nil).from(v)
 	}
 	sort.Float64s(ns)
-	return newVal(ns[0], "the smallest of "+v.Describe(), nil).from(v)
+	out := newVal(ns[0], "the smallest of "+v.Describe(), nil).from(v)
+	out.noProof = !v.numbersProve()
+	return out
 }
 
 // Max is the largest of the numeric values, absent when there is none.
@@ -449,7 +474,9 @@ func (v Vals) Max() Val {
 		return absentVal("the largest of "+v.Describe(), nil).from(v)
 	}
 	sort.Float64s(ns)
-	return newVal(ns[len(ns)-1], "the largest of "+v.Describe(), nil).from(v)
+	out := newVal(ns[len(ns)-1], "the largest of "+v.Describe(), nil).from(v)
+	out.noProof = !v.numbersProve()
+	return out
 }
 
 // Sum is the sum of the numeric values (0 when there is none).
@@ -460,7 +487,7 @@ func (v Vals) Sum() Val {
 		s += f
 	}
 	out := newVal(s, "the sum of "+v.Describe(), nil).from(v)
-	out.emptyAgg = len(ns) == 0
+	out.noProof = !v.numbersProve()
 	return out
 }
 
@@ -473,6 +500,20 @@ func valsClass(v Vals, m Matcher) (reads, proves string) {
 		proves = mc.proves
 	}
 	return stronger(v.reads, mc.reads), proves
+}
+
+// valsLive is valsClass's proves on this record: the values' share only when vprove (a value that
+// held proves something: Val.noProof), and the matcher's operands read live (classedM).
+func valsLive(v Vals, m Matcher, vprove bool) string {
+	mc := classOfMAt(m, true)
+	vp := v.proves
+	if !vprove {
+		vp = ""
+	}
+	if mc.neg {
+		return mc.proves
+	}
+	return stronger(vp, mc.proves)
 }
 
 // Has holds when m matches at least one of the values.
@@ -488,12 +529,21 @@ func (v Vals) Has(m Matcher) Assertion {
 		needs:   appendNew(v.org.needs(), needsOfM(m)...),
 		eval: func(r *Record) outcome {
 			bm := bindM(m, r)
+			found, proving := false, false
 			for _, x := range v.vs {
 				if x.Matches(bm) {
-					return outcome{ok: true}
+					found, proving = true, proving || !x.noProof
 				}
 			}
-			return outcome{}
+			if !found {
+				return outcome{}
+			}
+			// What it proves here: a matching value of the agent's own work, and the matcher's
+			// operands as read on this record (evalOn lowers to it).
+			if live := valsLive(v, m, proving); live != proves && runfiles.StrongerReads(proves, live) {
+				return outcome{ok: true, dyn: true, held: heldClass(live), noProof: true}
+			}
+			return outcome{ok: true}
 		},
 		synth: func(s *synth) bool {
 			if v.org == nil {
@@ -528,6 +578,9 @@ func (v Vals) Each(m Matcher) Assertion {
 				if !x.Matches(bm) {
 					return outcome{}
 				}
+			}
+			if live := valsLive(v, m, !v.noProof()); live != proves && runfiles.StrongerReads(proves, live) {
+				return outcome{ok: true, dyn: true, held: heldClass(live), noProof: true}
 			}
 			return outcome{ok: true}
 		},
@@ -573,6 +626,7 @@ func (v Vals) Covers(want ...any) Assertion {
 			if len(want) == 0 {
 				return outcome{}
 			}
+			proving, live := false, ""
 			for _, w := range want {
 				wv, ok := operandOf(w).bind(r).value()
 				if !ok {
@@ -581,13 +635,22 @@ func (v Vals) Covers(want ...any) Assertion {
 				found := false
 				for _, x := range v.vs {
 					if x.ok && looseEqual(x.v, wv) {
-						found = true
-						break
+						found, proving = true, proving || !x.noProof
 					}
 				}
 				if !found {
 					return outcome{}
 				}
+				_, p := classOfOpAt(operandOf(w), true)
+				live = stronger(live, p)
+			}
+			// What it proves here: a value found of the agent's own work, and the wanted values as
+			// read on this record (an aggregate over nothing proves nothing).
+			if proving {
+				live = stronger(live, v.proves)
+			}
+			if live != proves && runfiles.StrongerReads(proves, live) {
+				return outcome{ok: true, dyn: true, held: heldClass(live), noProof: true}
 			}
 			return outcome{ok: true}
 		},

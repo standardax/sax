@@ -115,6 +115,10 @@ type Assertion struct {
 	// reads is what the assertion reads, proves what its holding proves ("" for nothing): see
 	// reads.go. verdict.Assertion.Reads and Proves are made from them.
 	reads, proves string
+	// liveProves, when lives, is proves read live (classedM): with what its operands prove on this
+	// record. Where it's weaker, a holding outcome proves only that (evalOn).
+	lives      bool
+	liveProves string
 	// scoped, when set, says whether a proves the task without an answer from requests no stage
 	// turn limits (judgeState.scopedProof): an answered count, Both and Either set it.
 	scoped func(st *judgeState, stage func(turn string) bool) bool
@@ -284,6 +288,7 @@ func (a Assertion) Advises() Assertion { a.role = Advise; return a }
 // requirement that reads such evidence: one that can hold without it makes every run pass.
 func (a Assertion) ProvesOutcome() Assertion {
 	a.reads, a.proves = runfiles.ReadsDeclared, runfiles.ReadsDeclared
+	a.lives, a.liveProves = false, "" // the author's declaration stands for what it reads
 	return a
 }
 
@@ -317,9 +322,12 @@ type Val struct {
 	// needs is the evidence an aggregate (Count, Min, Max, Sum) was read from that only some
 	// records hold: its values' (Val.from). A value with an origin reads it from origin.needs.
 	needs []string
-	// emptyAgg marks an aggregate over no values (a Count of none, a Sum of no numbers): it can
-	// hold with nothing recorded, so holding proves nothing (thatA).
-	emptyAgg bool
+	// noProof marks a value that proves nothing on this record, whatever its class: an aggregate
+	// over no values (a Count of none, a Sum of no numbers), which holds with nothing recorded, or
+	// over values that all prove nothing; or a value read from an event that isn't the agent's work
+	// (agentResponse: World.Prepare's request, a grading command's, a refusal). The class stays
+	// (validate reads it on the empty record); a check holding on it proves nothing (evalOn).
+	noProof bool
 }
 
 // Val's methods, Join and Format are in values.go.
@@ -441,10 +449,23 @@ type outcome struct {
 	// Either its holding branches' weakest. judgeState.provedOn reads it.
 	dyn  bool
 	held string
+	// noProof says held was lowered because what the assertion read proves nothing on this record
+	// (an aggregate over nothing, a value of sax's own request): it stands over a task outcome's
+	// class too (provedOn).
+	noProof bool
 	// witnesses are the events a proving assertion held on that may prove the task (an answer
 	// from the vendor's API to an eligible request, the two reads of a transition): verdict.json's
 	// Assertion.Witnesses.
 	witnesses []verdict.Event
+}
+
+// heldClass is what holding on class c proves when nothing checked its events: an answer's (or
+// the exercise's answer's) only the response's (only a count of an answered set checks them).
+func heldClass(c string) string {
+	if c == runfiles.ReadsAnswer || c == runfiles.ReadsExerciseAnswer {
+		return runfiles.ReadsResponse
+	}
+	return c
 }
 
 // heldOf is what a proved on the record, given its outcome o: o's held when set, else a's
@@ -464,7 +485,20 @@ func (a Assertion) evalOn(r *Record) outcome {
 	if a.eval == nil {
 		return outcome{}
 	}
-	return a.eval(r)
+	o := a.eval(r)
+	if o.ok && a.lives && a.liveProves != a.proves && runfiles.StrongerReads(a.proves, a.liveProves) {
+		// What it read proves less on this record than its class says (an aggregate over nothing
+		// as an operand): it proves only that.
+		h := heldClass(a.liveProves)
+		if o.dyn {
+			h = weaker(o.held, h)
+		}
+		o.dyn, o.held, o.noProof = true, h, true
+		if h != runfiles.ReadsAnswer && h != runfiles.ReadsExerciseAnswer {
+			o.witnesses = nil
+		}
+	}
+	return o
 }
 
 // ---- composition ----
@@ -684,6 +718,7 @@ func eitherA(as []Assertion) Assertion {
 			var out outcome
 			var held []string
 			eligible := false
+			allNo := true // every branch that held proves nothing on this record (outcome.noProof)
 			for _, judged := range []bool{false, true} {
 				for _, a := range as {
 					if a.judged != judged || judged && out.ok && (eligible || !r.mayProve(a.proves) || !r.provingStakes() || !r.gradesJudgedBranch) {
@@ -693,6 +728,7 @@ func eitherA(as []Assertion) Assertion {
 					if o.ok {
 						h := heldOf(a, o)
 						held = append(held, h)
+						allNo = allNo && o.noProof
 						eligible = eligible || r.mayProve(h)
 						out.ok = true
 						out.matched = append(out.matched, o.matched...)
@@ -713,6 +749,7 @@ func eitherA(as []Assertion) Assertion {
 				// task, else (none does) their weakest.
 				out.held = r.composeHeld(held, weaker)
 				out.dyn = true // decided by what held (provedOn); a task outcome's own class still stands
+				out.noProof = allNo
 				// A branch held: an undecided judged branch never fails it (the requirement holds,
 				// proving only what held). Its outage stands only when what held can't prove the
 				// task: the lost branch may have.
@@ -767,6 +804,7 @@ func bothA(as []Assertion) Assertion {
 			out := outcome{ok: len(as) > 0}
 			var pending outcome
 			var held []string
+			allNo := true // every part that held proves nothing on this record (outcome.noProof)
 			for _, a := range as {
 				o := a.evalOn(r)
 				if o.undecided {
@@ -777,6 +815,7 @@ func bothA(as []Assertion) Assertion {
 					return outcome{j: o.j, setup: o.setup}
 				}
 				h := heldOf(a, o)
+				allNo = allNo && o.noProof
 				if waived && r.exerciseCase && !a.untied.none() {
 					h = runfiles.ReadsActivity // waived by a tied part (untiedOfBoth): it proves nothing here
 				}
@@ -797,6 +836,7 @@ func bothA(as []Assertion) Assertion {
 			// held: the strongest class among the parts that proves the case's task, else their
 			// strongest.
 			out.held = r.composeHeld(held, stronger)
+			out.noProof = len(held) > 0 && allNo
 			return out
 		},
 		synth: func(s *synth) bool {
@@ -821,12 +861,20 @@ func thatA(label string, got any, m Matcher) Assertion {
 	if mc.neg {
 		proves = mc.proves // an absent value can match: what got was read from isn't proved
 	}
+	_, lgp := classOfOpAt(o, true)
+	lmc := classOfMAt(m, true)
+	live := stronger(lgp, lmc.proves)
+	if lmc.neg {
+		live = lmc.proves
+	}
 	return Assertion{
-		desc:    label + " is " + describeM(m),
-		custom:  isCustomM(m),
-		invalid: cmp.Or(invalidOf(m), o.org().invalid()),
-		reads:   stronger(gr, mc.reads),
-		proves:  proves,
+		lives:      true,
+		liveProves: live,
+		desc:       label + " is " + describeM(m),
+		custom:     isCustomM(m),
+		invalid:    cmp.Or(invalidOf(m), o.org().invalid()),
+		reads:      stronger(gr, mc.reads),
+		proves:     proves,
 		// The evidence its value and its matcher's were read from: on a record without it, the
 		// value is absent for want of evidence, not because the agent didn't do it.
 		needs: appendNew(needsOfOp(o), needsOfM(m)...),
@@ -838,13 +886,10 @@ func thatA(label string, got any, m Matcher) Assertion {
 			if !ok {
 				return outcome{ok: bindM(m, r).Match(absentV)}
 			}
-			held := bindM(m, r).Match(v)
-			if gv, isVal := o.x.(Val); isVal && gv.emptyAgg && held {
-				// An aggregate over nothing recorded (Count() == 0, Sum() == 0) holds without any
-				// evidence of the work: it proves nothing on this run (provedOn reads held).
-				return outcome{ok: true, dyn: true, held: ""}
-			}
-			return outcome{ok: held}
+			// An aggregate over nothing recorded (Count() == 0, Sum() == 0), as got or as the
+			// matcher's operand, holds without any evidence of the work: it proves nothing on this
+			// run (liveProves, evalOn).
+			return outcome{ok: bindM(m, r).Match(v)}
 		},
 		synth: func(s *synth) bool {
 			org := o.org()
@@ -1495,6 +1540,10 @@ func (st *judgeState) provedOn(r aRes) bool {
 		return false
 	}
 	c := st.provingClass(r)
+	if r.out.dyn && r.out.noProof {
+		// What it read proves nothing (or less) on this record: a task outcome's class doesn't stand.
+		return st.rec.mayProve(r.out.held)
+	}
 	if r.reads != "" && c == r.reads && c != runfiles.ReadsAnswer && c != runfiles.ReadsTransition && c != runfiles.ReadsExerciseAnswer {
 		return true
 	}

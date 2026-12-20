@@ -590,15 +590,18 @@ func edgeMarkedHeader(h map[string][]string) bool {
 }
 
 // recAnswer reports whether the recorded request q is an answer from the vendor's API that may
-// prove the task (answerOf), its source def when it names none.
+// prove the task (answerOf), its source def when it names none: for a batched GraphQL or JSON-RPC
+// body, when any of its operations is one, whatever their order (an operation answered with
+// errors isn't).
 func (r *Record) recAnswer(q rec.Request, def Source) bool {
 	evs, _ := convRequest(q, def)
-	if len(evs) == 0 {
-		return false
+	for _, e := range evs {
+		e.replayed = q.Replay != "" && q.Replay != "miss"
+		if r.answerOf(e) {
+			return true
+		}
 	}
-	e := evs[0]
-	e.replayed = q.Replay != "" && q.Replay != "miss"
-	return r.answerOf(e)
+	return false
 }
 
 // stateEligible reports whether reads[i], a verify step's read, may meet the cite floor, by the
