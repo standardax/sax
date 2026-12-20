@@ -1,0 +1,61 @@
+package repocheck
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// TestSkillHostedSecrets: the sax skill keeps hosted's tokens off command lines, runs no untrusted variable name
+// through a shell expansion, and keeps the private report link in its own file, which sax/.gitignore always ignores.
+func TestSkillHostedSecrets(t *testing.T) {
+	chdirRoot(t)
+	files, err := filepath.Glob("skills/*/*.md")
+	if err != nil || len(files) < 5 {
+		t.Fatalf("found %d skill files (%v)", len(files), err)
+	}
+	read := func(name string) string {
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	// A token expanded into curl's arguments: `-H "Authorization: Bearer $(jq …)"` or `Bearer $TOKEN`. The one
+	// sentence that names the form to forbid it starts with "Never".
+	bearerArg := regexp.MustCompile(`Bearer \$[({A-Za-z_]`)
+	// `${NAME+x}` / `${NAME-…}` on a name read from a file: bash evaluates an array subscript in it.
+	plusX := regexp.MustCompile(`\$\{[A-Za-z_]*NAME[A-Za-z_]*\+x\}`)
+	// The report link saved anywhere but report-link.txt.
+	linkElsewhere := regexp.MustCompile("report_url`?[^.|]{0,80}(saved in|save (it )?to|write (it )?(to|into)) `sax/(AGENTS\\.md|report\\.md|findings\\.json)")
+	for _, name := range files {
+		text := read(name)
+		for _, m := range bearerArg.FindAllStringIndex(text, -1) {
+			start := strings.LastIndex(text[:m[0]], "Never")
+			if start < 0 || m[0]-start > 40 {
+				t.Errorf("%s puts a hosted token into a command's arguments (%q): write a header file and pass -H @file", name, text[m[0]:min(len(text), m[1]+20)])
+			}
+		}
+		if plusX.MatchString(text) {
+			t.Errorf("%s checks a variable with ${NAME+x}: validate the name and use ${NAME:+x}", name)
+		}
+		if linkElsewhere.MatchString(text) {
+			t.Errorf("%s saves the report link outside sax/report-link.txt", name)
+		}
+	}
+	names := read("skills/sax/names.md")
+	if !strings.Contains(names, "| `report-link` | `sax/report-link.txt` |") {
+		t.Error("names.md's Files table has no report-link row")
+	}
+	for _, name := range []string{"skills/sax/names.md", "skills/sax/local.md", "skills/sax-setup/SKILL.md"} {
+		text := read(name)
+		if !strings.Contains(text, "report-link.txt") || !strings.Contains(text, "runs/") {
+			t.Errorf("%s: sax/.gitignore must list report-link.txt and runs/", name)
+		}
+	}
+	if !strings.Contains(read("skills/sax/SKILL.md"), `-H @"$TMP/read.h"`) {
+		t.Error("SKILL.md step 5.1 no longer passes the read token as a header file")
+	}
+}
