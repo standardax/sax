@@ -122,19 +122,18 @@ func providerTools(meter string, f map[string]json.RawMessage) []string {
 		api := "openai:"
 		if meter == MeterOpenAIChat {
 			api = "chat:"
-		}
-		for _, t := range tools {
-			typ, ok := str(t, "type")
-			switch {
-			case !ok:
-				add("unreadable:tools")
-			case typ == "function", typ == "custom" && meter == MeterOpenAIResponses:
-			default:
-				add(known(api, openaiTools, typ))
+			for _, t := range tools {
+				typ, ok := str(t, "type")
+				switch {
+				case !ok:
+					add("unreadable:tools")
+				case typ == "function":
+				default:
+					add(known(api, openaiTools, typ))
+				}
 			}
-		}
-		if meter == MeterOpenAIResponses && set("prompt") {
-			add("openai:stored_prompt") // a stored prompt can carry its own tools
+		} else {
+			responsesTools(f, tools, add, known)
 		}
 		var model string
 		json.Unmarshal(f["model"], &model)
@@ -174,6 +173,123 @@ func providerTools(meter string, f map[string]json.RawMessage) []string {
 	return out
 }
 
+// responsesFields are the Responses API's request fields a metered call (a POST, or a WebSocket
+// response.create's settings) may set: any other is refused as "openai:unknown_field", since a field
+// the proxy doesn't read could bring a tool by some other route. "tools", "input" (read for its
+// items' tools) and "previous_response_id" (read by the meter) included; "prompt" and
+// "conversation", which bring their own stored tools, refused.
+var responsesFields = []string{"model", "input", "instructions", "tools", "tool_choice", "parallel_tool_calls", "reasoning",
+	"text", "include", "store", "stream", "stream_options", "previous_response_id", "prompt_cache_key", "prompt_cache_retention",
+	"client_metadata", "access_programs", "generate", "metadata", "temperature", "top_p", "top_logprobs", "max_output_tokens",
+	"max_tool_calls", "truncation", "user", "safety_identifier", "service_tier", "background"}
+
+// responsesCallItems are the input item types that record a provider-side tool's call: replayed
+// into a request, they're the tool's own state.
+var responsesCallItems = map[string]string{"web_search_call": "web_search", "file_search_call": "file_search",
+	"code_interpreter_call": "code_interpreter", "image_generation_call": "image_generation", "mcp_call": "mcp",
+	"mcp_list_tools": "mcp", "mcp_approval_request": "mcp", "mcp_approval_response": "mcp", "computer_call": "computer_use",
+	"computer_call_output": "computer_use", "local_shell_call": "local_shell", "local_shell_call_output": "local_shell",
+	"shell_call": "shell", "shell_call_output": "shell", "tool_search_call": "tool_search", "tool_search_output": "tool_search",
+	"item_reference": "item_reference"}
+
+// responsesTools adds a Responses request's provider-side tools: its top-level tools, the tools an
+// input item declares (Codex's "additional_tools" item, the way it declares its own), tool calls of
+// a provider's replayed as input, fields it doesn't read, and the stored prompt or conversation
+// that bring their own tools. The CLI's own tools are functions and custom tools, alone or in a
+// namespace of them.
+func responsesTools(f map[string]json.RawMessage, tools []map[string]json.RawMessage, add func(string),
+	known func(string, map[string]string, string) string) {
+	for k := range f {
+		switch {
+		case k == "prompt" && string(bytes.TrimSpace(f[k])) != "null":
+			add("openai:stored_prompt") // a stored prompt can carry its own tools
+		case k == "conversation" && string(bytes.TrimSpace(f[k])) != "null":
+			add("openai:conversation") // so can a conversation's items
+		case k == "prompt", k == "conversation":
+		case !slices.Contains(responsesFields, k):
+			add("openai:unknown_field")
+		}
+	}
+	responsesToolList(tools, 0, add, known)
+	raw, ok := f["input"]
+	if !ok || string(bytes.TrimSpace(raw)) == "null" {
+		return
+	}
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		return // a prompt as text: no items
+	}
+	var items []json.RawMessage
+	if json.Unmarshal(raw, &items) != nil {
+		add("unreadable:tools")
+		return
+	}
+	for _, x := range items {
+		it, ok := callFields(x)
+		if !ok {
+			add("unreadable:tools")
+			continue
+		}
+		var typ string
+		if v, ok := it["type"]; ok && string(bytes.TrimSpace(v)) != "null" && json.Unmarshal(v, &typ) != nil {
+			add("unreadable:tools")
+			continue
+		}
+		if fam, ok := responsesCallItems[typ]; ok {
+			add("openai:" + fam)
+		}
+		if v, ok := it["tools"]; ok && string(bytes.TrimSpace(v)) != "null" {
+			list, ok := toolObjects(v)
+			if !ok {
+				add("unreadable:tools")
+				continue
+			}
+			responsesToolList(list, 0, add, known)
+		}
+	}
+}
+
+// responsesToolList adds the provider-side tools of a Responses tools list: anything but a
+// function, a custom tool, or a namespace of them (read to a depth of 3).
+func responsesToolList(tools []map[string]json.RawMessage, depth int, add func(string), known func(string, map[string]string, string) string) {
+	for _, t := range tools {
+		var typ string
+		if v, ok := t["type"]; ok && json.Unmarshal(v, &typ) != nil {
+			add("unreadable:tools")
+			continue
+		}
+		switch typ {
+		case "function", "custom":
+		case "namespace":
+			list, ok := toolObjects(t["tools"])
+			if !ok || depth >= 3 {
+				add("unreadable:tools")
+				continue
+			}
+			responsesToolList(list, depth+1, add, known)
+		default:
+			add(known("openai:", openaiTools, typ))
+		}
+	}
+}
+
+// toolObjects is a tools list's entries, each read with callFields; false for anything else.
+func toolObjects(raw json.RawMessage) ([]map[string]json.RawMessage, bool) {
+	var list []json.RawMessage
+	if json.Unmarshal(raw, &list) != nil {
+		return nil, false
+	}
+	out := make([]map[string]json.RawMessage, 0, len(list))
+	for _, x := range list {
+		t, ok := callFields(x)
+		if !ok {
+			return nil, false
+		}
+		out = append(out, t)
+	}
+	return out, true
+}
+
 // anthropicWebSearchType is the version of Anthropic's web search Claude Code's WebSearch declares,
 // the one ToolAnthropicWebSearch allows.
 const anthropicWebSearchType = "web_search_20250305"
@@ -188,6 +304,21 @@ func (k *HarnessKey) refusedTool(meter string, f map[string]json.RawMessage) str
 		if !slices.Contains(k.ProviderTools, t) {
 			return t
 		}
+	}
+	return ""
+}
+
+// unseenPrevious is the refusal of a Responses request continuing a response the proxy didn't see
+// answered ("openai:unseen_previous_response"): its tools, which the request inherits, were never
+// read. "" for one with none, or one the meter saw.
+func (m *harnessMeter) unseenPrevious(f map[string]json.RawMessage) string {
+	v, ok := f["previous_response_id"]
+	if !ok || string(bytes.TrimSpace(v)) == "null" {
+		return ""
+	}
+	var id string
+	if json.Unmarshal(v, &id) != nil || id == "" || !m.seenResponse(id) {
+		return "openai:unseen_previous_response"
 	}
 	return ""
 }

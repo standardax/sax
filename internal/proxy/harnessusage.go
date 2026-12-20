@@ -267,6 +267,10 @@ func (cm *callMeter) responses(v map[string]json.RawMessage) {
 // response reads a response object: its model, usage and billed web searches; a failed one, or one
 // carrying an error, is the provider's failure (billed only by its usage).
 func (cm *callMeter) response(r map[string]json.RawMessage) {
+	var id string
+	if json.Unmarshal(r["id"], &id) == nil && id != "" {
+		cm.u.id = id
+	}
 	var status string
 	json.Unmarshal(r["status"], &status)
 	if status == "failed" || len(r["error"]) > 0 && string(r["error"]) != "null" {

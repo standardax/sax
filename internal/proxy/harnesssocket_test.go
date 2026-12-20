@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/standardax/sax/internal/rec"
 )
 
 // socketRWC is a harness socket's upstream for its unit tests: Write keeps what goes upstream,
@@ -87,11 +89,10 @@ const (
 	wsCompletedBig = `{"type":"response.completed","response":{"id":"resp_1","model":"gpt-6.2-sol","status":"completed","output":[],"usage":{"input_tokens":2000000,"output_tokens":1000000}}}`
 )
 
-// S2-SA4-1: an error event the client provoked (a message the server can't read, sent after a
-// create) never makes the create's response free: a response's end is paired with its create by
-// the response's ID, an error naming no response once the client sent other messages is
-// unmetered, and a terminal event the socket can't pair with a create is counted, priced and as
-// unmetered, never dropped.
+// S2-SA4-1: an error event never makes a response that started free: a response's end is paired
+// with its create by the response's ID, an error naming no response ends only a create not yet
+// started (the client sends nothing but creates), and a terminal event the socket can't pair with a
+// create is counted, priced and as unmetered, never dropped.
 func TestHarnessSocketErrorDoesNotEndAResponse(t *testing.T) {
 	for _, c := range []struct {
 		name      string
@@ -103,7 +104,7 @@ func TestHarnessSocketErrorDoesNotEndAResponse(t *testing.T) {
 		{"error before the response started", []string{
 			`{"type":"error","error":{"message":"unknown event type"}}`,
 			wsCompletedBig,
-		}, 14, 1, 1}, // the error is unmetered (the client sent another message); the completion settles the create
+		}, 14, 1, 1}, // the error ends the create unstarted (free); the completion's response no create waited for: unmetered, its usage counted
 		{"error after the response started", []string{
 			`{"type":"response.created","response":{"id":"resp_1","status":"in_progress"}}`,
 			`{"type":"error","error":{"message":"unknown event type"}}`,
@@ -117,18 +118,15 @@ func TestHarnessSocketErrorDoesNotEndAResponse(t *testing.T) {
 			`{"type":"response.created","response":{"id":"resp_1","status":"in_progress"}}`,
 			`{"type":"error","response_id":"resp_1","error":{"message":"server_error"}}`,
 		}, 0, 0, 1},
-		{"an error naming no response, after another message", []string{
+		{"a create rejected before it started", []string{
 			`{"type":"error","error":{"message":"invalid model"}}`,
-		}, 0, 0, 1},
+		}, 0, 0, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			hm := socketMeter(t, 0)
 			rwc := &socketRWC{}
 			s := newHarnessSocket(hm, MeterOpenAIResponses, rwc)
 			if _, err := s.Write(clientMsg(wsCreate)); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := s.Write(clientMsg(`{"type":"bogus"}`)); err != nil {
 				t.Fatal(err)
 			}
 			rwc.serve(c.server...)
@@ -198,7 +196,7 @@ func TestHarnessSocketCreateChecksBothLevels(t *testing.T) {
 		`{"type":"response.create","model":"gpt-6.2-sol"}`:                                    false,
 		`{"type":"response.create","model":"gpt-6.2-sol","response":null,"background":false}`: false,
 		`{"type":"response.create","response":{"model":"gpt-6.2-sol","service_tier":"auto"}}`: false,
-		`{"type":"session.update"}`:                                                           false,
+		`{"type":"session.update"}`:                                                           true,
 	} {
 		s := newHarnessSocket(socketMeter(t, 10), MeterOpenAIResponses, &socketRWC{})
 		if _, _, reason, _ := s.checkMessage([]byte(msg)); (reason != "") != refuse {
@@ -303,24 +301,22 @@ func TestHarnessSocketClientFramesBounded(t *testing.T) {
 	}
 }
 
-// A client that sends another message before its creates can't have the server's answer to it
-// read as a create's rejection: an error naming no response is then unmetered, and a response no
-// create was waiting for is unmetered when it starts, so it can't settle a later create's.
+// The client may send nothing but creates: another message (one the server could answer with an
+// error naming no response, or a session's settings) closes the socket before it goes. A response
+// no create was waiting for is unmetered when it starts, so it can't settle a later create's.
 func TestHarnessSocketOtherMessagesCantFreeACreate(t *testing.T) {
 	hm := socketMeter(t, 100)
 	rwc := &socketRWC{}
 	s := newHarnessSocket(hm, MeterOpenAIResponses, rwc)
-	if _, err := s.Write(append(clientMsg(`{"type":"bogus"}`), clientMsg(wsCreate)...)); err != nil {
-		t.Fatal(err)
+	if _, err := s.Write(append(clientMsg(`{"type":"bogus"}`), clientMsg(wsCreate)...)); !errors.Is(err, net.ErrClosed) || rwc.sent() != 0 {
+		t.Errorf("another message: %v, %d bytes sent", err, rwc.sent())
 	}
-	rwc.serve(`{"type":"error","error":{"message":"unknown event type"}}`)
-	readSocket(s)
-	if hs := hm.snapshot(); hs.Unmetered != 1 || !hm.closed() {
-		t.Errorf("an error naming no response after another message: %+v, closed %v", hs, hm.closed())
+	if hs := hm.snapshot(); hs.SocketRefused[rec.HarnessRefusedSocketMessage] != 1 {
+		t.Errorf("spend %+v", hs)
 	}
 
-	// No other message: the error is the create's rejection, but a response that then starts with
-	// no create waiting is unmetered at once, and its end can't settle a later create.
+	// The error is the create's rejection, but a response that then starts with no create waiting
+	// is unmetered at once, and its end can't settle a later create.
 	hm = socketMeter(t, 0)
 	rwc = &socketRWC{}
 	s = newHarnessSocket(hm, MeterOpenAIResponses, rwc)
