@@ -118,11 +118,15 @@ func (e *expander) keyChecks(k *Node, name, role string, c *obj) {
 
 	// Only an agent's key: a host key's values never reach the agent, nor would a token issued for them.
 	if role == "agent" && kind == "static" && !(flow != nil && flow.Kind == String) {
+		// Names and references only: a pasted value is V-SECRET's, never quoted here.
 		var refs []string
 		for _, p := range parts {
-			refs = append(refs, text(sec.Get(p)))
+			if isSecretRef(sec.Get(p)) {
+				refs = append(refs, text(sec.Get(p)))
+			}
 		}
-		if n := clientSecretName(append(append(append([]string{name}, parts...), vars...), refs...)...); n != "" {
+		named := slices.DeleteFunc(slices.Clone(vars), func(v string) bool { return !envNameRE.MatchString(v) })
+		if n := clientSecretName(append(append(append([]string{name}, parts...), named...), refs...)...); n != "" {
 			e.d.errAt(k, "V-KEY-FLOW", fmt.Sprintf("the key %s reads as an OAuth client secret (%s) and declares no flow: a token the vendor issues for it would reach the agent real, or broken where it holds the client ID", name, n),
 				keyFlowFix)
 		}
@@ -179,7 +183,14 @@ func (e *expander) apiFlowCheck(a *Node) {
 	if _, where, ok := strings.Cut(text(a.Get("auth")), ":"); ok && clientSecretName(where) != "" {
 		return // sent in a header or query named for it (X-Client-Secret): a static key by the vendor's own design
 	}
-	if n := clientSecretName(text(a.Get("key")), text(a.Get("secret"))); n != "" {
+	var names []string // names and references only: a pasted value is never quoted here
+	if k := a.Get("key"); k != nil && envNameRE.MatchString(text(k)) {
+		names = append(names, text(k))
+	}
+	if isSecretRef(a.Get("secret")) {
+		names = append(names, text(a.Get("secret")))
+	}
+	if n := clientSecretName(names...); n != "" {
 		e.d.errAt(a.Get("key"), "V-KEY-FLOW", fmt.Sprintf("api's key reads as an OAuth client secret (%s), and api's key is always sent as it is: a token the vendor issues for it would reach the agent real, or broken where it holds the client ID", n),
 			"move it to keys: as one key with the client ID and secret as two parts and flow: {client_credentials: {token_url: host/path}} (sax help config, \"OAuth client credentials\"), "+
 				"or with flow: static if the API takes it as it is on every request; then leave key, secret and class out of api")

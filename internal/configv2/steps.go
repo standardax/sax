@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/standardax/sax/internal/redact"
 )
 
 // stepCtx is what a case's steps have saved so far: their names, for templates and the stray check.
@@ -78,7 +80,9 @@ func (e *expander) step(s *Node, phase string, sc *stepCtx) any {
 	out := newObj()
 	name := text(s.Get("name"))
 	if name == "" {
-		name = M + " " + text(target)
+		// Without its query's text (it may hold a credential): the name is in step logs, plans and
+		// errors, unredacted. "?…" keeps two targets that differ only in their query apart.
+		name = M + " " + redact.ShownURL(text(target))
 	}
 	out.set("name", name)
 	cred, auth := e.stepCredential(s.Get("key"))
@@ -345,7 +349,7 @@ func (e *expander) stepURL(n *Node, s string, sc *stepCtx) (string, bool) {
 		return "", false
 	}
 	if strings.Contains(s, "#") {
-		e.d.errAt(n, "V-STEP", fmt.Sprintf("%q: a step's URL has no fragment (#): it's never sent", s), "")
+		e.d.errAt(n, "V-STEP", fmt.Sprintf("%q: a step's URL has no fragment (#): it's never sent", redact.ShownURL(s)), "")
 		return "", false
 	}
 	var u url.URL
@@ -360,13 +364,13 @@ func (e *expander) stepURL(n *Node, s string, sc *stepCtx) (string, bool) {
 	case strings.HasPrefix(s, "https://"):
 		pu, err := url.Parse(s)
 		if err != nil || pu.Host == "" || pu.User != nil || pu.Port() != "" || pu.Fragment != "" || hasTemplate(pu.Host) {
-			e.d.errAt(n, "V-STEP", fmt.Sprintf("%q isn't an https URL a step can send to (no template in its host, no user, port or fragment)", s), "")
+			e.d.errAt(n, "V-STEP", fmt.Sprintf("%q isn't an https URL a step can send to (no template in its host, no user, port or fragment)", redact.ShownURL(s)), "")
 			return "", false
 		}
 		u.Scheme, u.Host = "https", pu.Host
 		path = strings.TrimPrefix(s, "https://"+pu.Host)
 	default:
-		e.d.errAt(n, "V-STEP", fmt.Sprintf("%q isn't a path (/emails) or an https URL", s), "")
+		e.d.errAt(n, "V-STEP", fmt.Sprintf("%q isn't a path (/emails) or an https URL", redact.ShownURL(s)), "")
 		return "", false
 	}
 	pathOnly, query, hasQ := strings.Cut(path, "?")

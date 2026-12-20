@@ -124,7 +124,7 @@ Everything else serves one of these.
 Two directions are fixed: the internal packages never import `sax` (`go list -deps ./internal/...` shows it), and
 the leaves import nothing of ours: `verdict`, `pattern`, `redact`, `query`, `conffmt`, `gcp`, `price`,
 `netguard`, `proxyenv`, `saxmod`, `optin`, `checkcatalog`, `mcptool`, `textfmt`, `saxrev`, `sse`, `gradetrust` and `harness/lineio`; `rec` imports only `proctrace`, itself a leaf, for the run's process trace. Above them (the [generated list](#sizes-and-imports) has the whole list,
-checked by `TestPackagesDoc`): `fakeoauth` imports only `netguard`, and `mcpauth` `netguard` and `pattern` (for `CanonHost`), as `endpoint` does `pattern`; `probe` those two, `checkcatalog`, `mcptool`, `query` (for the JSON-RPC 2.0 envelope its answers are read by) and `sse`; `crawl` `probe`, `mcptool`, `redact`, `detect`, `netguard` and `secrets`, and only `crawl/firecrawl`, `cmd/internal/saxcmd` and `checkconfig` (the crawl block's scope, never a crawl) import it; `scan` imports `detect`, `redact`, `rec` (the member names a path shows) and `standin` (for its substitute marker); `mcp` only `query`,
+checked by `TestPackagesDoc`): `fakeoauth` imports only `netguard`, and `mcpauth` `netguard`, `pattern` (for `CanonHost`) and `redact` (`ShownURL`, for its errors), as `endpoint` does `pattern`; `probe` those two, `checkcatalog`, `mcptool`, `query` (for the JSON-RPC 2.0 envelope its answers are read by) and `sse`; `crawl` `probe`, `mcptool`, `redact`, `detect`, `netguard` and `secrets`, and only `crawl/firecrawl`, `cmd/internal/saxcmd` and `checkconfig` (the crawl block's scope, never a crawl) import it; `scan` imports `detect`, `redact`, `rec` (the member names a path shows) and `standin` (for its substitute marker); `mcp` only `query`,
 `rec` (its owner redacts a tool call's arguments, `Tracker.JSON`) and `sse`; `store` and `lock` only `optin`, and `secrets` `optin` and `redact`; `llm` imports `optin`, `redact`, `secrets` and
 `verdict`; `sandbox` only `proxyenv`, and `inbox` only `optin` and `sandbox` (for `Sidecar`). An integration's internal
 packages (`secrets/onepassword`, `secrets/gcpsm`, `store/gcs`, `lock/gcslease`, `llm/jev`, `inbox/mailtrap`) import the
@@ -366,7 +366,7 @@ needs its row in the table, by hand.
 
 - `sax` (root): ~21k lines; imports appfile, bundle, cli, conffmt, detect, endpoint, gradetrust, harness, inbox, llm, manifest, mcp, measure, mention, netguard, pattern, proctrace, proxy, query, rec, redact, runfiles, runner, sandbox, saxhook, saxlock, secrets, srcscan, standin, suite, verdict.
 
-- `checkconfig`: 2.3k lines; imports checkcatalog, checks, crawl, detect, harness, harness/builtin, llm, mcptool, measure, pattern, price, proxy, results, secrets, srcscan, standin, textfmt.
+- `checkconfig`: 2.3k lines; imports checkcatalog, checks, crawl, detect, harness, harness/builtin, llm, mcptool, measure, pattern, price, proxy, redact, results, secrets, srcscan, standin, textfmt.
 
 - `checks`: 2.7k lines; imports sax.
 
@@ -406,7 +406,7 @@ needs its row in the table, by hand.
 
 - `internal/conffmt`: 1.2k lines; imports nothing from the module.
 
-- `internal/configv2`: 7.9k lines; imports appfile, mention, optin, pattern, refpatch, saxasset, saxrev, secrets.
+- `internal/configv2`: 7.9k lines; imports appfile, mention, optin, pattern, redact, refpatch, saxasset, saxrev, secrets.
 
 - `internal/crawl`: 1.9k lines; imports detect, mcptool, netguard, probe, redact, secrets.
 
@@ -468,7 +468,7 @@ needs its row in the table, by hand.
 
 - `internal/mcp/mcptest`: 280 lines; imports mcp, sandbox.
 
-- `internal/mcpauth`: 1k lines; imports netguard, pattern.
+- `internal/mcpauth`: 1k lines; imports netguard, pattern, redact.
 
 - `internal/mcptool`: 730 lines; imports nothing from the module.
 

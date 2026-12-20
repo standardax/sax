@@ -8,6 +8,7 @@ import (
 
 	"github.com/standardax/sax/internal/crawl"
 	"github.com/standardax/sax/internal/mcptool"
+	"github.com/standardax/sax/internal/redact"
 )
 
 // Seeds are the pages a crawl starts from: those vendor.json names, the home page first, then the
@@ -61,7 +62,7 @@ func (c *Config) validateCrawl(bad badFunc) {
 	}
 	for i, s := range cc.Seeds {
 		if _, ok := sc.URL(s); !ok {
-			bad(fmt.Sprintf("crawl.seeds[%d]", i), "crawl.seeds[%d]: %q isn't in the crawl's scope (https on 443, a host on domains, no query, not a sign-in, account or user-content path)", i, mcptool.CleanMax(s, 200))
+			bad(fmt.Sprintf("crawl.seeds[%d]", i), "crawl.seeds[%d]: %q isn't in the crawl's scope (https on 443, a host on domains, no query, not a sign-in, account or user-content path)", i, mcptool.CleanMax(redact.ShownURL(s), 200))
 		}
 	}
 }

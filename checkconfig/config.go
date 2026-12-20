@@ -42,6 +42,7 @@ import (
 	"github.com/standardax/sax/internal/measure"
 	patterns "github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/proxy"
+	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/secrets"
 	"github.com/standardax/sax/internal/standin"
 )
@@ -899,7 +900,7 @@ func (c *Config) validate(bad badFunc) {
 		if c.API == nil {
 			bad("credential", "credential: needs api (the hosts the key is for)")
 		}
-		for _, m := range keyPrefixProblems(cr) {
+		for _, m := range append(keyPrefixProblems(cr), secretRefProblems(cr.Secret)...) {
 			bad(m[0], "%s", m[1])
 		}
 		if cr.Example != "" && len(cr.Example) < 16 {
@@ -1213,22 +1214,17 @@ func keep[T any](list []T, name string, gone map[string]bool) []T {
 }
 
 // shownURL is how a problem names a URL: as written, but with "…" for a user and password or a
-// query, which may hold a credential.
-func shownURL(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil || u.User == nil && u.RawQuery == "" {
-		return raw
+// query, which may hold a credential, whether or not it parses (redact.ShownURL).
+func shownURL(raw string) string { return redact.ShownURL(raw) }
+
+// secretRefProblems are credential.secret's problems (field, message), none for a reference: an
+// upper-case variable's name not shaped like a key, or a reference by its syntax (secrets.Known).
+// The message never quotes a pasted key (shownRef).
+func secretRefProblems(ref string) [][2]string {
+	if ref == "" || strings.Contains(ref, "://") && secrets.Known(ref) || !strings.Contains(ref, "://") && secrets.Known(ref) && secrets.Shown(ref) == ref {
+		return nil
 	}
-	shown := *u
-	shown.User, shown.RawQuery, shown.ForceQuery = nil, "", u.RawQuery != ""
-	out := shown.String()
-	if u.User != nil {
-		out = strings.Replace(out, "://", "://…@", 1)
-	}
-	if u.RawQuery != "" {
-		out = strings.Replace(out, "?", "?…", 1)
-	}
-	return out
+	return [][2]string{{"credential.secret", fmt.Sprintf("credential.secret: %s isn't a variable's name or a secret reference (op://..., gcpsm://..., file:///...): never the key itself", shownRef(ref))}}
 }
 
 // shownRef is how a problem names a variable's name that may be a pasted key: quoted when it reads

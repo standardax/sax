@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/standardax/sax/internal/redact"
 )
 
 // checkObject checks a map against an object's table: every key known (V-UNKNOWN, with the
@@ -94,7 +96,7 @@ func (e *expander) checkType(n *Node, t string) {
 		if !ok {
 			bad("an https URL")
 		} else if u, err := url.Parse(s); err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
-			e.d.errAt(n, "V-TYPE", fmt.Sprintf("%q isn't an https URL", s), "write https://host/path")
+			e.d.errAt(n, "V-TYPE", fmt.Sprintf("%q isn't an https URL", redact.ShownURL(s)), "write https://host/path")
 		}
 	case t == "int":
 		if _, ok := n.Int(); !ok {

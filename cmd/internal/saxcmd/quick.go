@@ -157,6 +157,10 @@ func quickHarness(cfgDir, keyEnv string, getenv func(string) string) (string, er
 			}
 			h := harness.Default
 			if n, _, ok := strings.Cut(e, "="); ok && strings.TrimSpace(n) != "" {
+				// harness=VAR only for a harness sax runs: before any other "=" may be a pasted key.
+				if !knownHarness(n) {
+					return "", fmt.Errorf("-harness-key-env: %s isn't harness=VARIABLE for a harness sax runs", shownSecrets(e))
+				}
 				h = strings.TrimSpace(n)
 			}
 			if !slices.Contains(named, h) {

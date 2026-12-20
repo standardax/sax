@@ -109,3 +109,25 @@ func TestProblemsNeverEchoCredentials(t *testing.T) {
 		}
 	}
 }
+
+// credential.secret is a variable's name or a secret reference, never the key: a pasted key is
+// refused by its length alone; a reference an opt-in package reads passes offline.
+func TestCredentialSecretIsAReference(t *testing.T) {
+	key := "sk_live_" + strings.Repeat("7f3a9c", 5)
+	for secret, ok := range map[string]bool{key: false, "QUILL_KEY": true, "op://Vault/Item/key": true, "gcpsm://proj/quill-key": true} {
+		c, err := Decode([]byte(`{"product":"Quillmark","domains":["quillmark.example"],"home":"https://quillmark.example/","docs":["https://docs.quillmark.example/"],
+			"api":{"base":"https://api.quillmark.example"},
+			"credential":{"env":"QUILL_KEY","secret":"` + secret + `","placement":["header:Authorization"]}}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = c.Validate()
+		refused := err != nil && strings.Contains(err.Error(), "credential.secret")
+		if refused == ok {
+			t.Errorf("%s: %v", secret[:6], err)
+		}
+		if err != nil && strings.Contains(err.Error(), key) {
+			t.Errorf("the key in a message: %v", err)
+		}
+	}
+}
