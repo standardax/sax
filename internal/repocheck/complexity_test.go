@@ -44,6 +44,8 @@ var longFuncs = map[string]struct {
 	lines  int
 	reason string
 }{
+	"internal/cli/judgerun.go:JudgeRun":                {151, "sax judge end to end: fetch, keys, the judges (evidence, readiness, reused), judging, notes, the verdict written and stored back"},
+	"internal/cli/run.go:runCase":                      {151, "one run end to end: locks, the judges and their spend checks, the runner's spec and hooks, the preflight"},
 	"internal/sandbox/sandboxtest/sandboxtest.go:Run":  {435, "the conformance suite: one subtest per guarantee, in order on one sandbox"},
 	"internal/measure/pick_run.go:RunPicks":            {297, "the pick study's loop over cases, harnesses and rounds, and its plan and estimate recorded in pick.json"},
 	"internal/sandbox/sandbox.go:Start":                {250, "the Docker sandbox's start, each step ordered against the agent seeing anything"},

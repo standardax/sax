@@ -174,6 +174,8 @@ Usage of judge:
     	the judge's model (default: sax.lock's, else the provider's: claude-opus-5-5 for anthropic)
   -judge-provider string
     	the judge's model provider: anthropic, gemini, gemini-decisions, openai, openai-decisions; jev with integrations/jev (default: sax.lock's, else the suite's, else anthropic)
+  -no-ready-judge
+    	don't call the readiness judge on keyless use attempts: their readiness up to auth comes from the facts alone, so none is ready (for a caller that judges readiness itself)
   -reuse-judged
     	grade judged assertions with the answers the run folder's earlier verdict.json recorded for the same rubric (no model call for those; a rubric with no recorded answer is undecided); a case's criteria are judged again, a model call with the judge's key, and a case with criteria is refused without it or a provider that judges evidence
   -run-dir string
@@ -239,6 +241,8 @@ Usage of test:
     	the harness's model (default: sax.lock's, else claude-sonnet-5-5 for claude-code, gpt-6.2-sol for codex, gemini-4-neon-medium for agy, anthropic/claude-sonnet-5-5 for opencode and pi, Cursor's own choice for cursor and claude-sonnet-5-5 for chat; opencode's and pi's is provider/model, e.g. openrouter/qwen/qwen3-coder-next; chat's provider follows the name: claude-, gpt-, gemini-, or provider:model)
   -n int
     	run each case this many times per harness, rotating wordings, in <run-dir>/<case>/<harness>/<i> (given at all, even -n 1) (default 1)
+  -no-ready-judge
+    	don't call the readiness judge on keyless use attempts: their readiness up to auth comes from the facts alone, so none is ready (for a caller that judges readiness itself)
   -package value
     	a candidate's package version, npm:<name>@<version or tarball> or pip:<name>@<version or wheel/sdist>, installed after Prepare in this run (one case; the run is recorded as a candidate's) (repeatable)
   -page value

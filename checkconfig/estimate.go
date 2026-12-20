@@ -122,6 +122,17 @@ type EstimateInput struct {
 	Prices map[string]Price
 	// History is what earlier runs spent (HistoryOf); the zero value has none: a cold estimate.
 	History History
+	// ReadyJudge is the readiness judge's model ("" when keyless runs aren't judged for readiness:
+	// -no-ready-judge, or no judge): each keyless run of a task that needs the key adds its 3
+	// calls (ReadyJudgeRunUSD), unless earlier runs price it (their judging is in their spend).
+	ReadyJudge string
+}
+
+// ReadyJudgeRunUSD is what the readiness judge typically spends on one keyless use run at price p:
+// 3 samples, each a call reading a pack of about 7,000 tokens with the instructions and answering
+// in about 700.
+func ReadyJudgeRunUSD(p Price) float64 {
+	return 3 * (7000*p.Input + 700*p.Output) / 1e6
 }
 
 // Estimate is what the agent runs are expected to spend, by part, by harness and for the
@@ -134,8 +145,10 @@ type Estimate struct {
 	// PickAgents are the pick runs' agents priced from their model, PickHistory those priced from
 	// earlier runs, PickClassifier their classifying.
 	PickAgents, PickHistory, PickClassifier float64
-	TaskRuns, PickRuns                      int // the runs counted
-	FromHistory                             int // the runs priced from earlier runs' spend
+	// ReadyJudge is the readiness judge's part of Tasks: keyless use runs priced cold.
+	ReadyJudge         float64
+	TaskRuns, PickRuns int // the runs counted
+	FromHistory        int // the runs priced from earlier runs' spend
 	// Flat are the harnesses (a pick.runners pair as "harness (model)") whose pick runs are priced
 	// at the flat figure: no price for their model.
 	Flat []string
@@ -181,7 +194,11 @@ func (e Estimate) Total() float64 { return e.Tasks + e.PickAgents + e.PickClassi
 func (e Estimate) Parts() string {
 	var ps []string
 	if e.TaskRuns > 0 {
-		ps = append(ps, fmt.Sprintf("%s $%.2f", textfmt.Plural(e.TaskRuns, "task run"), e.Tasks))
+		p := fmt.Sprintf("%s $%.2f", textfmt.Plural(e.TaskRuns, "task run"), e.Tasks)
+		if e.ReadyJudge > 0 {
+			p += fmt.Sprintf(" (the readiness judge $%.2f of it)", e.ReadyJudge)
+		}
+		ps = append(ps, p)
 	}
 	if e.PickRuns > 0 {
 		p := fmt.Sprintf("%s $%.2f", textfmt.Plural(e.PickRuns, "pick run"), e.PickAgents+e.PickClassifier+e.PickHistory)
@@ -314,11 +331,18 @@ func (c *Config) Estimate(in EstimateInput) Estimate {
 		_, priced := measure.ModelPrice(prices, model)
 		lines[i] = EstimateLine{Kind: LineHarness, Harness: hn, Model: model, Provider: harnessProvider(hn, model), Priced: priced}
 	}
+	readyUSD := 0.0
+	if p, ok := prices[in.ReadyJudge]; ok && in.ReadyJudge != "" {
+		readyUSD = ReadyJudgeRunUSD(Price(p))
+	}
 	for _, m := range in.Modes {
-		tasks := 0
+		tasks, keyed := 0, 0
 		for _, t := range c.Tasks {
 			if t.RunsIn(m) {
 				tasks++
+				if m == ModeKeyless && !t.KeyOptional && c.Credential != nil {
+					keyed++
+				}
 			}
 		}
 		for i, hn := range in.Harnesses {
@@ -327,8 +351,15 @@ func (c *Config) Estimate(in EstimateInput) Estimate {
 			if xs := of(h.task[m+"|"+hn], hn, in.Models[hn]); len(xs) > 0 && runs > 0 {
 				per = min(mean(xs), limit)
 				e.FromHistory = addSat(e.FromHistory, runs)
-			} else if p, ok := agentPrice(prices, hn, in.Models[hn]); ok {
-				per = min(measure.TaskRunHarnessUSD(hn, p), limit)
+			} else {
+				if p, ok := agentPrice(prices, hn, in.Models[hn]); ok {
+					per = min(measure.TaskRunHarnessUSD(hn, p), limit)
+				}
+				// The readiness judge, on the keyless runs of tasks that need the key: beside the run's cap.
+				ready := float64(mulSat(keyed, n)) * readyUSD
+				e.ReadyJudge += ready
+				e.Tasks += ready
+				lines[i].USD += ready
 			}
 			e.TaskRuns = addSat(e.TaskRuns, runs)
 			e.TaskCap += float64(runs) * limit

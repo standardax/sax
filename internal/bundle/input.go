@@ -6,7 +6,10 @@
 package bundle
 
 import (
+	"bytes"
 	"errors"
+	"regexp"
+	"sort"
 	"sync"
 
 	"github.com/standardax/sax/internal/detect"
@@ -152,4 +155,57 @@ func (r *Bundle) finalTurn() rec.Turn {
 		}
 	}
 	return rec.Turn{}
+}
+
+// ChangedFile is a text file the run added or changed, as a judge reads it: redacted.
+type ChangedFile struct {
+	Path      string
+	Content   []byte
+	Truncated bool // only its first max bytes (ChangedFiles)
+}
+
+// changedReadMax is the largest changed file ChangedFiles reads: no redaction shrinks a larger one
+// to a size a judge reads whole, and its start is rarely the code that matters.
+const changedReadMax = 256 << 10
+
+// changedSkipRE are paths ChangedFiles never reads: dependencies, caches, build output, and files
+// that hold credentials.
+var changedSkipRE = regexp.MustCompile(`(^|/)(node_modules|\.venv|venv|__pycache__|site-packages|dist-packages|vendor|\.git|\.cache|\.npm|target|dist|build)/|(?i)(^|/)(\.env(\.(?:local|development|production|test|dev|prod))?|\.envrc|\.netrc|\.npmrc|\.pypirc)$`)
+
+// ChangedFiles are the workspace's added and changed text files, not git-ignored, in path order,
+// each redacted as the evidence reads it and cut to its first max bytes: the readiness judge's
+// files. A file larger than 256 KiB, a binary one, and one whose only change was a real value are
+// left out.
+func (r *Bundle) ChangedFiles(max int) []ChangedFile {
+	ws := r.ws
+	var start FS = emptyFS{}
+	if ws.start != nil {
+		start = ws.start
+	}
+	ign := ws.ignore()
+	var out []ChangedFile
+	for _, p := range ws.fs.List() {
+		if ign != nil && ign.ignored(p) || changedSkipRE.MatchString(p) {
+			continue
+		}
+		after, _ := ws.fs.Read(p)
+		if len(after) > changedReadMax {
+			continue
+		}
+		before, inStart := start.Read(p)
+		if inStart && bytes.Equal(before, after) {
+			continue
+		}
+		after = r.redactBytes(after)
+		if !isText(after) || inStart && bytes.Equal(r.redactBytes(before), after) {
+			continue
+		}
+		f := ChangedFile{Path: p, Content: after}
+		if max > 0 && len(after) > max {
+			f.Content, f.Truncated = after[:max], true
+		}
+		out = append(out, f)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+	return out
 }

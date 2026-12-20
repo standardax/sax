@@ -125,6 +125,10 @@ type (
 	ReadyCheck  = verdict.ReadyCheck
 	ReadyPart   = verdict.ReadyPart
 	ReadyWall   = verdict.ReadyWall
+	// ReadyJudgeRun is one readiness judgment (Verdict.ReadyJudgeRuns), and PartVote a sample's
+	// answer to one of its parts (Sample.Parts).
+	ReadyJudgeRun = verdict.ReadyJudgeRun
+	PartVote      = verdict.PartVote
 )
 
 // A run's states (Run.State, Verdict.State).

@@ -63,6 +63,21 @@ type ReadyPart struct {
 	Why      string   `json:"why,omitempty"`      // why, in words, never quoting a header or a key
 }
 
+// ReadyJudgeRun is one readiness judgment: the open parts of a readiness the judge was asked, the
+// pack it read and its samples, each vote's cites checked (an invalid vote counts as an abstention).
+type ReadyJudgeRun struct {
+	Protocol     string   `json:"protocol"`        // the readiness judge's protocol (ReadyRules)
+	PackSHA256   string   `json:"pack_sha256"`     // the SHA-256 of the readiness pack, as sent
+	RubricSHA256 string   `json:"rubric_sha256"`   // the SHA-256 of the judge's instructions and rubric, as sent
+	Model        string   `json:"model,omitempty"` // the judge's model
+	Parts        []string `json:"parts"`           // the parts asked ("docs.covers_task", ...), in order
+	Samples      []Sample `json:"samples"`         // its samples, each answering every part (Sample.Parts)
+	// Skipped says why the judge wasn't called though one was configured (the pack couldn't be sent
+	// safely, a judge that can't answer parts): the parts it would have been asked stay unknown. A
+	// run with no judge, or -no-ready-judge, records no judgment at all.
+	Skipped string `json:"skipped,omitempty"`
+}
+
 // ReadyWall is the answer that turned the key down.
 type ReadyWall struct {
 	Evidence string `json:"evidence"` // its request's ID (req:N)
@@ -95,10 +110,11 @@ func Combine(results ...string) string {
 // readiness is left as it is.
 func settleReady(v *Run, state string) {
 	if v.ReadyUpToAuth == nil {
+		v.ReadyJudgeRuns = nil
 		return
 	}
 	if state == StateVoid || v.Pick {
-		v.ReadyUpToAuth = nil
+		v.ReadyUpToAuth, v.ReadyJudgeRuns = nil, nil
 		return
 	}
 	r := *v.ReadyUpToAuth

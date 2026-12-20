@@ -18,7 +18,8 @@ Reference for common `sax test` and `sax fix` flags ([commands](commands.md), [s
 | `--format json`, `--non-interactive`, `-v` | machine-readable JSON envelope ([output](output.md)), refuse interactive prompts, verbose evidence |
 | `-model`, `-classifier-provider`, `-classifier-model` | override agents' model or pick classifier (`anthropic`, `gemini`, `openai`) |
 | `-harness-key-env`, `-classifier-key-env` | custom env var names for harness or classifier keys |
-| `-outcome-judge-provider`, `-outcome-judge-model`, `-outcome-judge-key-env` | [outcome judge](config.md#a-judged-outcome) overrides |
+| `-outcome-judge-provider`, `-outcome-judge-model`, `-outcome-judge-key-env` | [outcome judge](config.md#a-judged-outcome) overrides; on keyless runs too (their judged checks and the readiness judge) |
+| `-no-ready-judge` | keyless runs' readiness up to auth from the facts alone ([the readiness judge](../author/keyless.md#the-readiness-judge)) |
 | `-with-peers`, `-allow-barred-peers`, `-probe-timeout` | probe peers; [probe deadline](spend.md#exit-codes) |
 | `-standards` | which [standards](standards.md#selecting-standards) to check |
 | `-locks` | exclusive [lock hook](../extend/storage.md#a-lock-hook) |

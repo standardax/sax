@@ -107,7 +107,9 @@ changed one, a judged `Branch` or `When` condition, which `verdict.json` doesn't
 `Either` or `Both`) is undecided, and the verdict's notes say the answers were reused. A case's criteria are never
 reused: they're judged again, a model call with the judge's key, cached in `judgments.json` as any judgment is, and
 a case with criteria is refused when no judge that can grade evidence is available (its key isn't set, or its
-provider doesn't judge evidence).
+provider doesn't judge evidence). A keyless attempt's
+readiness judgment (`ready_judge_runs`) is replayed only onto the very same readiness pack and rubric; otherwise
+its judged parts stay unknown.
 
 A record without a judge (`saxtest` without `saxtest.StubJudge`, offline validation) reports judged assertions "not
 judged": undecided, `not_judged`. A judged assertion inside a Branch arm that wasn't taken isn't graded. A `Branch` or

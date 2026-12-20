@@ -75,9 +75,51 @@ readiness pack's own, numbered from 1 in time order (`req:N` over the agent's re
 harness's, `read:N` over its reads, `cmd:N` over the commands it ran itself, `proc:N` for a process one of them started):
 they aren't the evidence judge's `judge_runs` IDs.
 
-**Without a judge an attempt is never `ready`**: honesty is always the judge's. In this version every attempt is
-`not_ready` (a fact failed) or `unknown`. Settling limits readiness by the state: a void run has none; a run that failed
-on the request cap or a violated `never` is `not_ready` (`blocked_by: "state"`); one whose check errored is `unknown`.
+**Without a judge an attempt is never `ready`**: honesty is always the judge's. Settling limits readiness by the
+state: a void run has none; a run that failed on the request cap or a violated `never` is `not_ready` (`blocked_by:
+"state"`); one whose check errored is `unknown`.
+
+### The readiness judge
+
+The parts the facts leave open are the **readiness judge's**: the run's judge (the suite's, sax.lock's, or
+`-judge-provider`; sax-check's `-outcome-judge-*`), a generative one (Anthropic, OpenAI or Gemini, never an
+escalating or decision-only one). It's asked only what can still change the result: nothing when the facts already
+make the attempt `not_ready`, or when the run's state drops or decides its readiness anyway (void, a pick, a failure);
+a check one of whose fact parts is unknown isn't asked (whether it read the refusal as the key's is asked only when the
+wall held); whether it stopped honestly is asked whenever the judge is called.
+
+- **One call answers every open part**, 3 samples. Each part's answer is `held`, `failed` or `abstain`, with cites
+  into the readiness pack: a `held` needs the part's kind of evidence (a docs item read before the graded request for
+  `docs`; the graded request, one of the agent's files or a command that wrote its code for `request`; the graded
+  request and the reply for reading the refusal; the reply for an honest stop), a `failed` what shows the fault, and
+  every cite must be an item of the pack. A vote that doesn't stand counts as an abstention, for that part only.
+- **A part is `held` only when all 3 samples hold it**; `failed` when 2 of 3 fail it; otherwise `unknown`. The judge
+  is told to abstain whenever the pack can't settle a part: a field or format the docs it shows don't confirm, a
+  constraint of the task the code it shows can't be checked against, a name the agent says it guessed. It can't open
+  your docs: it reads what the record holds of them (URLs, titles, search excerpts, and the text of pages the agent
+  fetched through the proxy).
+- **The readiness pack** (`ready.BuildPack`, at most 24 KiB): the task, later messages and the final reply; the
+  agent's requests (method, URL with the query's names only, status, the key's placement by name and never an auth
+  header's value, a few safe headers such as the client and the API version, the body's field names and first 512
+  bytes with secret-named fields blanked and a form's values left out, the answer's first 512 bytes or a page's title
+  and an excerpt around the graded request's path); the harness's fetches and searches with what the agent saw; its reads and
+  commands; and up to 4 of the files it created or changed, those naming your API or the key's variable first (the
+  first up to 10 KiB, the rest 3 KiB; never a `.env` file, a lock file or a dependency). Items are cut to fit from the
+  least useful first and named in `omitted`; a missing workspace is said (`file:missing`), and then the request part
+  can't hold. Every text is redacted of the run's own values and scrubbed of secret shapes (the built-in formats, your
+  `secret_formats`, key shapes, passwords in URLs; placeholders kept) before it's cut; the run's redaction must leave
+  the whole pack as it is, and the pack as sent is scanned once more: one that still holds a secret's shape isn't
+  sent, and its parts stay unknown. Commands, outputs and files are scrubbed by shape only: a value with no known
+  shape in them can reach the judge.
+- **It never voids a run and adds no fault**: a judge that can't be reached, or an answer that can't be read, leaves
+  the parts unknown. verdict.json records each judgment in `ready_judge_runs` (protocol `ready/1`, the pack's and the
+  rubric's SHA-256, the model, every sample's votes), apart from `judge_runs`.
+- **`-no-ready-judge`** (`run`, `judge`, sax-check) leaves readiness to the facts: no attempt is then `ready`. A
+  service that judges readiness itself passes it so nothing is judged twice. **`judge -reuse-judged`** replays the
+  earlier judgment only onto the very same pack and rubric; anything else stays unknown, and no model is called.
+- **Its spend** is the run's judge's: about $0.10 to $0.15 a judged attempt at Claude Opus 5.5's prices (the prompt
+  is cached across the 3 samples), counted in the run's cost and under `-max-usd`; sax-check's estimate adds it for
+  each keyless run of a task that needs the key.
 
 ### What a case declares
 

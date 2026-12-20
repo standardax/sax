@@ -152,6 +152,7 @@ func (f *judgeCmdFlags) register(fs *flag.FlagSet) {
 	fs.StringVar(&f.o.SuiteDir, "suite-dir", ".", "the suite's package directory (for Grading and ReferenceLib)")
 	fs.StringVar(&f.o.Image, "image", "", "the image Record.Exec runs in (default: the one the run used)")
 	fs.BoolVar(&f.o.ReuseJudged, "reuse-judged", false, "grade judged assertions with the answers the run folder's earlier verdict.json recorded for the same rubric (no model call for those; a rubric with no recorded answer is undecided); a case's criteria are judged again, a model call with the judge's key, and a case with criteria is refused without it or a provider that judges evidence")
+	fs.BoolVar(&f.o.NoReadyJudge, "no-ready-judge", false, noReadyJudgeUsage)
 	storeFlag(fs, &f.o.Store, "where the run is kept: it's fetched into -run-dir, and the new verdict.json and judgments.json written back")
 }
 
@@ -188,6 +189,7 @@ func (f *runCmdFlags) register(fs *flag.FlagSet) {
 	f.confirmPrices = pricesFlags(fs, &f.o.PricesFile, "a JSON price table laid over the built-in one, for harnesses that report tokens ("+strings.Join(tokenPricedTitles(), ", ")+") and the judge's model: model -> input, cached_input, output in USD per million tokens, web_search per 1,000 searches")
 	runFlags(fs, &f.o)
 	storeFlag(fs, &f.o.Store, "where finished runs are kept, uploaded once redacted (-run-dir is then the run's relative name)")
+	fs.BoolVar(&f.o.NoReadyJudge, "no-ready-judge", false, noReadyJudgeUsage)
 	fs.BoolVar(&f.o.Keyless, "keyless", false, "give the agent every credential as a placeholder the proxy never swaps, so the vendor answers unauthenticated with its own 401 or 403; 5 requests to each credential's scope per run, later ones refused and recorded (docs/author/keyless.md)")
 	fs.IntVar(&f.plan.N, "n", 1, "run each case this many times per harness, rotating wordings, in <run-dir>/<case>/<harness>/<i> (given at all, even -n 1)")
 	fs.IntVar(&f.plan.Parallel, "parallel", 1, "runs at once (each is a sandbox: two containers)")
@@ -296,3 +298,6 @@ func (f *acceptFlags) register(fs *flag.FlagSet) {
 	fs.StringVar(&f.o.KeyEnv, "judge-key-env", "", "the judge's key: a variable or a secret reference (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)")
 	f.jsel = judgeFlags(fs)
 }
+
+// noReadyJudgeUsage is -no-ready-judge's help.
+const noReadyJudgeUsage = "don't call the readiness judge on keyless use attempts: their readiness up to auth comes from the facts alone, so none is ready (for a caller that judges readiness itself)"

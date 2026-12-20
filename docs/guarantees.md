@@ -1802,6 +1802,15 @@ The proxy adds no `Via`, `Forwarded` or `X-Forwarded-*` header to a request or a
   unknown readiness (`TestReadinessSymptomRows`). `--fail-on use.keyless_ready_rate` counts only ready and not ready,
   and is not judged (exit 5) unless every planned task and harness has a decided attempt and enough are decided
   (`TestFailOnKeylessReady`, `TestFailOnKeylessReadyFits`).
+- The readiness judge changes only the parts the facts left open, never a fact part, a check a fact failed or a
+  readiness the facts made not ready; a part is held only when every sample holds it with cites of the part's kind,
+  each an item of the pack (`TestCheckSamplesTallyApply`, `TestApplyLeavesFactsAlone`, `TestValidateCites`,
+  `TestJudgeAdversarial`). It isn't called on a run its state voids or fails, when the facts decide, without a judge
+  or with `-no-ready-judge`, and it never adds a fault (`TestReadinessJudge`). Its pack shows the agent's requests with no auth
+  header's value, no query value and no secret-named body field, is redacted of the run's values and scrubbed of
+  secret shapes before anything is cut, and is scanned as sent; it isn't sent when a shape remains
+  (`TestPackQueryValuesAndHeaders`, `TestPackScrubsSecrets`, `TestPackReviewCases`, `TestPackAuthSchemeNeverAToken`); `-reuse-judged` replays a judgment only onto the same
+  pack and rubric (`TestReusedReadyJudge`).
 - The agent can't hide a file change from file checks or the judge by git-ignoring it: which files are git-ignored
   is read from the starting snapshot's `.gitignore` files and `.git/info/exclude`; the end state's can only
   un-ignore a file (one the agent drops from `.gitignore` counts), never hide one, for

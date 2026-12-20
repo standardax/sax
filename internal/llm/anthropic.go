@@ -58,6 +58,14 @@ func judgePrompt(rubric, bundle string) string {
 		"Does the run meet the rubric? Answer with the JSON object only."
 }
 
+// partsPrompt is GradeSystemParse's prompt: the rubric and the evidence, asking for the answer its
+// caller's system prompt describes. It isn't part of judgeFraming (that would turn every cache
+// cold): a caller of GradeSystemParse keys its cache by its own system prompt, which changes with it.
+func partsPrompt(rubric, bundle string) string {
+	return "<rubric>\n" + rubric + "\n</rubric>\n\n" + Enclose("evidence", bundle) + "\n\n" +
+		"Answer as the instructions say, with the JSON object only."
+}
+
 // Enclose is body between <tag> and </tag>, each on its own line, with every closing tag of that
 // name inside body escaped (EscapeClose), so data from a run (the agent's text, a page it fetched)
 // can't end the section early and pass for instructions.
@@ -128,16 +136,28 @@ func (a *anthropicJudge) Grade(ctx context.Context, rubric, bundle string) verdi
 
 // GradeSystem is Grade under another system prompt (SystemGrader).
 func (a *anthropicJudge) GradeSystem(ctx context.Context, system, rubric, bundle string) verdict.Sample {
+	return a.grade(ctx, system, judgePrompt(rubric, bundle), parseJudgeReply, false)
+}
+
+// GradeSystemParse is GradeSystem with the answer its system prompt describes, read by parse (ParseGrader).
+func (a *anthropicJudge) GradeSystemParse(ctx context.Context, system, rubric, bundle string, parse func(string) (verdict.Sample, error)) verdict.Sample {
+	return a.grade(ctx, system, partsPrompt(rubric, bundle), parse, true)
+}
+
+// grade asks once (and once more when the answer can't be read). cache asks the API to cache the
+// prompt: a caller's samples of one prompt, asked one after another, then read it from the cache at
+// a tenth of the price after the first writes it.
+func (a *anthropicJudge) grade(ctx context.Context, system, prompt string, parse func(string) (verdict.Sample, error), cache bool) verdict.Sample {
 	if a.key.Check() != nil {
 		return verdict.Sample{Undecided: true, Reason: a.key.NotSet("judge")}
 	}
 	return GradeWithRetry(ctx, a.key, "judge", func() (verdict.Sample, error, error) {
-		text, tok, stop, err := messages(ctx, a.client, a.endpoint, a.key.value, a.model, system, judgePrompt(rubric, bundle), judgeMaxTokens)
+		text, tok, stop, err := messagesCached(ctx, a.client, a.endpoint, a.key.value, a.model, system, prompt, judgeMaxTokens, cache)
 		if err != nil {
 			return verdict.Sample{}, ScrubErr(err, a.key.value), nil
 		}
 		ReportUsage(ctx, Anthropic, a.model, tok)
-		s, perr := parseJudgeReply(text)
+		s, perr := parse(text)
 		if perr != nil && stop == "max_tokens" {
 			perr = fmt.Errorf("the model reached its output limit (%d tokens) before a complete answer", judgeMaxTokens)
 		}
@@ -166,10 +186,20 @@ func (a *anthropicText) Complete(ctx context.Context, system, user string, maxTo
 // output tokens, and why it stopped (stop_reason: "max_tokens" when the answer was cut short). The key goes only in the x-api-key header; errors never carry it (a
 // *url.Error repeats the URL, never headers). endpoint "" is the real API; client nil a default.
 func messages(ctx context.Context, client *http.Client, endpoint, key, model, system, user string, maxTokens int) (string, Tokens, string, error) {
+	return messagesCached(ctx, client, endpoint, key, model, system, user, maxTokens, false)
+}
+
+// messagesCached is messages, the user's message marked for the API's prompt cache when cache is
+// set (cache_control, ephemeral: five minutes).
+func messagesCached(ctx context.Context, client *http.Client, endpoint, key, model, system, user string, maxTokens int, cache bool) (string, Tokens, string, error) {
+	var content any = user
+	if cache {
+		content = []map[string]any{{"type": "text", "text": user, "cache_control": map[string]string{"type": "ephemeral"}}}
+	}
 	req := map[string]any{
 		"model":      model,
 		"max_tokens": maxTokens,
-		"messages":   []map[string]any{{"role": "user", "content": user}},
+		"messages":   []map[string]any{{"role": "user", "content": content}},
 	}
 	if system != "" {
 		req["system"] = system
@@ -205,8 +235,8 @@ func messages(ctx context.Context, client *http.Client, endpoint, key, model, sy
 	}
 	u := mr.Usage
 	// Anthropic's input_tokens leaves out cache reads and writes; Tokens.Input includes them.
-	// These calls (the judge's, a TextModel's) ask for no caching (cache_control), so there are
-	// normally none; any are counted in CacheWrite. The chat harness's tool calls do cache
+	// Only the readiness judge's calls ask for caching (cache_control); any are counted in Cached
+	// and CacheWrite. The chat harness's tool calls do cache
 	// (anthropicTools.request).
 	return sb.String(), Tokens{Input: u.InputTokens + u.CacheReadInputTokens + u.CacheCreationInputTokens,
 		Cached: u.CacheReadInputTokens, CacheWrite: u.CacheCreationInputTokens, Output: u.OutputTokens}, mr.StopReason, nil

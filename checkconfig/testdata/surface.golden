@@ -31,6 +31,7 @@ func FlatPickRunUSD(string, bool) float64
 func GuardCovers(string, string) bool
 func HistoryOf([]results.Run) History
 func IsEnvName(string) bool
+func ReadyJudgeRunUSD(Price) float64
 func SplitEndpoint(string) (string, string, error)
 func StandInShapeWarning(string, string, string, bool) []string
 
@@ -120,6 +121,7 @@ type Estimate (not comparable) struct
 	PickAgents float64
 	PickHistory float64
 	PickClassifier float64
+	ReadyJudge float64
 	TaskRuns int
 	PickRuns int
 	FromHistory int
@@ -137,6 +139,7 @@ type EstimateInput (not comparable) struct
 	Classifier Classifier
 	Prices map[string]Price
 	History History
+	ReadyJudge string
 type EstimateLine (comparable) struct
 	Kind string `json:"kind"`
 	Harness string `json:"harness,omitempty"`

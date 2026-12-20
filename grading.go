@@ -57,6 +57,8 @@ func gradeFacts(r *Record, c Case, s *Suite, st *judgeState, v *verdict.Run) {
 	readinessFacts(r, c, s, v)
 	// Last, once every failure is known: whether a 429 of our own load caused the run's.
 	settleRateLimit(r, productHosts(c, s), v)
+	// Then the readiness judge, on what the state leaves of the readiness.
+	judgeReadiness(r, v)
 }
 
 // keyFacts sets v's NoKeyedCall and AskedForKey: a keyed run's, with the credentials the agent was given.

@@ -42,7 +42,8 @@ func TestPublicPackagesImportNoInternals(t *testing.T) {
 	// ready reads records the way results does (its Request), so hosted and the grader share one
 	// reading: it links what results links, the request parser that tells a GraphQL operation
 	// (query, with sse for event streams), host patterns (pattern) and the public answer classifiers
-	// (apianswer), nothing else of sax.
+	// (apianswer), and what the readiness pack scrubs with: the secret formats and redaction
+	// (detect, redact, standin, the public scan), nothing else of sax.
 	got = nil
 	for _, p := range list("-deps", "-f", "{{.ImportPath}}", "./ready") {
 		if p == module || strings.HasPrefix(p, module+"/") {
@@ -50,8 +51,8 @@ func TestPublicPackagesImportNoInternals(t *testing.T) {
 		}
 	}
 	slices.Sort(got)
-	if want := []string{"apianswer", "internal/pattern", "internal/proctrace", "internal/query", "internal/rec", "internal/runfiles",
-		"internal/sse", "internal/verdict", "ready", "results"}; !slices.Equal(got, want) {
+	if want := []string{"apianswer", "internal/detect", "internal/pattern", "internal/proctrace", "internal/query", "internal/rec", "internal/redact",
+		"internal/runfiles", "internal/sse", "internal/standin", "internal/verdict", "ready", "results", "scan"}; !slices.Equal(got, want) {
 		t.Errorf("ready links %v, want %v", got, want)
 	}
 	for _, p := range list("-f", "{{.Imports}}", "./apianswer") {

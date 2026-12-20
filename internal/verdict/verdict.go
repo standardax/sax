@@ -95,6 +95,10 @@ type Run struct {
 	// as a reference not graded (ReferencePass). Set by the judge; a verdict from before it lacks
 	// it, and isn't a reference unless it passed.
 	NoProvingCheck bool `json:"no_proving_check,omitempty"`
+	// ReadyJudgeRuns are the readiness judge's judgments of ReadyUpToAuth's open parts (one per
+	// pack it read), apart from JudgeRuns; nil when it wasn't judged, and dropped with the
+	// readiness.
+	ReadyJudgeRuns []ReadyJudgeRun `json:"ready_judge_runs,omitempty"`
 
 	// ProcessBasis is where the deciding assertions that read the agent's processes (the
 	// deliverable's runs, a processes selector) read them from: BasisObserved when every one read a
@@ -342,6 +346,19 @@ type Sample struct {
 	// canceled, or the provider refused it (a malformed or oversized request, a revoked or refused
 	// key, now or earlier, a retired model). Never set on an answer the model gave, readable or not.
 	Outage bool `json:"outage,omitempty"`
+	// Parts are a readiness judge's answers, one per open part it was asked ("docs.covers_task"):
+	// a readiness sample answers them all at once, and Pass, Evidence and Sections are then unused.
+	Parts map[string]PartVote `json:"parts,omitempty"`
+}
+
+// PartVote is a readiness judge's answer to one part in one sample.
+type PartVote struct {
+	Answer string   `json:"answer"`          // "held", "failed" or "abstain"
+	Cites  []string `json:"cites,omitempty"` // the readiness pack's IDs it rests on
+	Why    string   `json:"why,omitempty"`   // why, in at most 300 characters
+	// Invalid says why sax didn't count the vote (a cite the pack doesn't hold, none of the part's
+	// kinds): the vote then counts as an abstention.
+	Invalid string `json:"invalid,omitempty"`
 }
 
 // Event points at one event of the record.

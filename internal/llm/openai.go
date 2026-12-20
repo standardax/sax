@@ -131,15 +131,24 @@ func (o *openaiJudge) Grade(ctx context.Context, rubric, bundle string) verdict.
 
 // GradeSystem is Grade under another system prompt (SystemGrader).
 func (o *openaiJudge) GradeSystem(ctx context.Context, system, rubric, bundle string) verdict.Sample {
+	return o.grade(ctx, system, judgePrompt(rubric, bundle), parseJudgeReply)
+}
+
+// GradeSystemParse is GradeSystem with the answer its system prompt describes, read by parse (ParseGrader).
+func (o *openaiJudge) GradeSystemParse(ctx context.Context, system, rubric, bundle string, parse func(string) (verdict.Sample, error)) verdict.Sample {
+	return o.grade(ctx, system, partsPrompt(rubric, bundle), parse)
+}
+
+func (o *openaiJudge) grade(ctx context.Context, system, prompt string, parse func(string) (verdict.Sample, error)) verdict.Sample {
 	if o.text.key.Check() != nil {
 		return verdict.Sample{Undecided: true, Reason: o.text.key.NotSet("judge")}
 	}
 	return GradeWithRetry(ctx, o.text.key, "judge", func() (verdict.Sample, error, error) {
-		text, tok, why, err := o.text.complete(ctx, system, judgePrompt(rubric, bundle), judgeMaxTokens)
+		text, tok, why, err := o.text.complete(ctx, system, prompt, judgeMaxTokens)
 		if err != nil {
 			return verdict.Sample{}, err, nil
 		}
-		s, perr := parseJudgeReply(text)
+		s, perr := parse(text)
 		if perr != nil && why != "" {
 			perr = fmt.Errorf("the model stopped before a complete answer (%s; %d of its output tokens were reasoning)", why, tok.Reasoning)
 		}
