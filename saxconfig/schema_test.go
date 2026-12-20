@@ -273,9 +273,15 @@ func kindAlternatives(group string, kinds map[string][]string, mods ...string) [
 			}
 			props[p] = ty(t)
 		}
-		alts = append(alts, object(props, []string{k}))
+		alts = append(alts, object(props, append([]string{k}, kindRequired[group][k]...)))
 	}
 	return alts
+}
+
+// kindRequired are the params a kind must have beside its own key: a check it'd otherwise drop.
+var kindRequired = map[string]map[string][]string{
+	"statement": {"group": {"checks"}, "when": {"checks"}},
+	"assertion": {"that": {"value", "is"}, "value": {"is"}},
 }
 
 func genSchema() map[string]any {
