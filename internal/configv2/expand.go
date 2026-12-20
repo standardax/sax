@@ -13,6 +13,7 @@ import (
 
 	"github.com/standardax/sax/internal/optin"
 	"github.com/standardax/sax/internal/pattern"
+	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/saxrev"
 	"github.com/standardax/sax/internal/secrets"
 )
@@ -594,17 +595,17 @@ func (e *expander) api(a *Node) (*obj, *obj) {
 		switch {
 		case err != nil || gu.Scheme != "https" || gu.Host == "" || gu.User != nil || gu.Port() != "" || gu.RawQuery != "" ||
 			gu.ForceQuery || gu.Fragment != "" || gu.Opaque != "" || strings.ContainsAny(s, "*{}?#"):
-			e.d.errAt(g, "V-API", fmt.Sprintf("%q isn't one literal https URL", s), "write https://api.acme.example/graphql: no port, query, fragment, * or {name}")
+			e.d.errAt(g, "V-API", fmt.Sprintf("%q isn't one literal https URL", redact.ShownURL(s)), "write https://api.acme.example/graphql: no port, query, fragment, * or {name}")
 		case !slices.ContainsFunc(hosts, func(h string) bool { return hostWithin(host, h) }):
 			e.d.errAt(g, "V-API", fmt.Sprintf("%s isn't one of the API's hosts", host), "add it to api.hosts")
 		case strings.Trim(gu.EscapedPath(), "/") == "":
-			e.d.errAt(g, "V-API", fmt.Sprintf("%q names no path: read-only would let every POST to the host through", s), "write the endpoint's path: https://api.acme.example/graphql")
+			e.d.errAt(g, "V-API", fmt.Sprintf("%q names no path: read-only would let every POST to the host through", redact.ShownURL(s)), "write the endpoint's path: https://api.acme.example/graphql")
 		default:
 			ep, ok := e.parsePath(g, host+gu.EscapedPath())
 			switch {
 			case !ok:
 			case ep.rest || slices.ContainsFunc(ep.segs, func(s seg) bool { return s.lit == "" }):
-				e.d.errAt(g, "V-API", fmt.Sprintf("%q isn't one literal endpoint", s), "write https://api.acme.example/graphql")
+				e.d.errAt(g, "V-API", fmt.Sprintf("%q isn't one literal endpoint", redact.ShownURL(s)), "write https://api.acme.example/graphql")
 			default:
 				e.gql = host + ep.pattern()
 			}
@@ -717,25 +718,40 @@ var envNameRE = regexp.MustCompile(`^[A-Z_][A-Z0-9_]*$`)
 // file://...) whose scheme sax knows. Anything else is most often the secret itself, pasted where
 // its reference belongs: it's refused before an expansion is returned, and never shown.
 func (e *expander) secretRef(n *Node, what string) bool {
-	s, ok := n.Text()
-	if ok && n.Kind == String && envNameRE.MatchString(s) {
+	if isSecretRef(n) {
 		return true
 	}
-	if ok && n.Kind == String && strings.Contains(s, "://") {
-		// A scheme sax knows: one this build reads, one an opt-in package reads, or one sax names
-		// and refuses (the load says so in its own words).
-		var optIn *optin.Error
-		var refused *secrets.RefusedError
-		if err := secrets.Check(s); err == nil || errors.As(err, &optIn) || errors.As(err, &refused) {
-			return true
-		}
-	}
+	s, ok := n.Text()
 	shown := "this value"
 	if ok {
 		shown = secrets.Shown(s)
 	}
 	e.d.errAt(n, "V-SECRET", fmt.Sprintf("%s is %s: name a variable (UPPER_CASE) or a secret reference, never the value", what, shown),
 		"write the variable that holds it (ACME_TEST_KEY), or op://..., gcpsm://...")
+	return false
+}
+
+// isSecretRef reports whether n is a variable's name or a secret reference (of a scheme sax knows:
+// one this build reads, one an opt-in package reads, or one sax names and refuses, which the load
+// says so in its own words), never a value.
+func isSecretRef(n *Node) bool {
+	if n == nil {
+		return false
+	}
+	s, ok := n.Text()
+	if !ok || n.Kind != String {
+		return false
+	}
+	if envNameRE.MatchString(s) {
+		return true
+	}
+	if strings.Contains(s, "://") {
+		var optIn *optin.Error
+		var refused *secrets.RefusedError
+		if err := secrets.Check(s); err == nil || errors.As(err, &optIn) || errors.As(err, &refused) {
+			return true
+		}
+	}
 	return false
 }
 

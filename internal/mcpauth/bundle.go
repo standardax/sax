@@ -2,7 +2,7 @@
 // which sax mcp-auth runs once in the operator's browser), the token bundle it stores through a
 // secret source (Bundle), and the token endpoint's requests the proxy repeats to refresh it
 // (Exchange). It imports nothing of sax's but internal/netguard (which addresses discovery may
-// reach).
+// reach), internal/pattern and internal/redact (ShownURL, for its errors).
 //
 // The bundle is one secret holding everything a run needs: the MCP server's URL (the only place
 // the proxy swaps the token in), the token endpoint, pinned when the operator authorized, the
@@ -17,6 +17,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/standardax/sax/internal/redact"
 )
 
 // Kind marks a bundle and its format's version.
@@ -140,26 +142,11 @@ func CheckURL(raw string, local func(host string) bool) error {
 		if local != nil && local(strings.ToLower(u.Host)) {
 			return nil
 		}
-		return fmt.Errorf("%q isn't HTTPS: tokens travel only over HTTPS", raw)
+		return fmt.Errorf("%q isn't HTTPS: tokens travel only over HTTPS", shownURL(raw))
 	}
-	return fmt.Errorf("%q isn't an https URL", raw)
+	return fmt.Errorf("%q isn't an https URL", shownURL(raw))
 }
 
-// shownURL is raw with any userinfo (which may hold a credential) left out, for an error.
-func shownURL(raw string) string {
-	if u, err := url.Parse(raw); err == nil {
-		u.User = nil
-		return u.String()
-	}
-	if i := strings.Index(raw, "://"); i >= 0 {
-		rest := raw[i+3:]
-		end := strings.IndexAny(rest, "/?#")
-		if end < 0 {
-			end = len(rest)
-		}
-		if at := strings.LastIndex(rest[:end], "@"); at >= 0 {
-			return raw[:i+3] + rest[at+1:]
-		}
-	}
-	return raw
-}
+// shownURL is raw with any userinfo, query or fragment (which may hold a credential) left out,
+// for an error (redact.ShownURL).
+func shownURL(raw string) string { return redact.ShownURL(raw) }

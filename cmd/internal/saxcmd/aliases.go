@@ -11,8 +11,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,6 +22,7 @@ import (
 
 	"github.com/standardax/sax/internal/configv2"
 	"github.com/standardax/sax/internal/harness"
+	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/secrets"
 	"github.com/standardax/sax/saxconfig"
 )
@@ -682,8 +685,46 @@ func modernizeSuite(args []string, kindOf func(string) (string, error)) ([]strin
 // -crawler-secret...), the bool -keyed and -keyless aside.
 func sensitiveFlag(name string) bool {
 	n := strings.ToLower(name)
-	return n != "keyed" && n != "keyless" && (strings.Contains(n, "key") || strings.Contains(n, "secret"))
+	return n == "env" || n != "keyed" && n != "keyless" && (strings.Contains(n, "key") || strings.Contains(n, "secret"))
 }
+
+// maskedFlag reports whether a flag's value is never shown: a credential that is never a variable's
+// name or a reference (a token, a password). -approve's and -live-notice's codes are sax's own,
+// printed to the person, and the next lines carry them.
+func maskedFlag(name string) bool {
+	n := strings.ToLower(name)
+	return strings.Contains(n, "token") || strings.Contains(n, "password")
+}
+
+// shownFlagValue is a flag's value as a command line shows it: masked (maskedFlag), as a secret
+// reference (sensitiveFlag), --url's as its scheme and host (a one-time link's path is its
+// credential), any other through shownWord.
+func shownFlagValue(name, v string) string {
+	switch {
+	case maskedFlag(name):
+		return fmt.Sprintf("(a value of %d characters, not shown)", len(v))
+	case sensitiveFlag(name):
+		return shownSecrets(v)
+	case strings.EqualFold(name, "url"):
+		if u, err := url.Parse(v); err == nil && u.Scheme != "" && u.Host != "" && u.User == nil {
+			return u.Scheme + "://" + redact.ShownText(u.Host) + "/…"
+		}
+		return fmt.Sprintf("(a value of %d characters, not shown)", len(v))
+	}
+	return shownWord(v)
+}
+
+// shownWord is any other word of a command line as shown: a URL without its user, password, query
+// or fragment, and a value of a built-in secret format as "…" (a key pasted in the wrong place).
+func shownWord(w string) string {
+	if strings.Contains(w, "://") || strings.HasPrefix(w, "//") || urlishRE.MatchString(w) {
+		return redact.ShownURL(w)
+	}
+	return redact.ShownText(w)
+}
+
+// urlishRE is a word with a user and password before a host, and no scheme (admin:pw@host/x).
+var urlishRE = regexp.MustCompile(`^[^\s/@]*:[^\s@]*@`)
 
 // shownSecrets is a sensitive flag's value as a note shows it: each comma-separated entry, and in
 // a harness=value entry the value, through secrets.Shown (a reference as it is, anything else by
@@ -728,14 +769,16 @@ func shownLineAs(name string, args []string) string {
 		switch n, v, hasV, ok := flagName(a); {
 		case i > 0 && (args[i-1] == "-config" || args[i-1] == "--config"):
 			a = filepath.Base(a)
-		case prevOK && !prevHasV && sensitiveFlag(prev):
+		case prevOK && !prevHasV && (sensitiveFlag(prev) || maskedFlag(prev) || strings.EqualFold(prev, "url")):
 			// A sensitive flag's value, whatever it looks like: a pasted key may start with "-",
 			// and the flag takes it as its value all the same.
-			a = shownSecrets(a)
+			a = shownFlagValue(prev, a)
 		case ok && n == "config" && hasV:
 			a = strings.SplitN(a, "=", 2)[0] + "=" + filepath.Base(v)
-		case ok && hasV && sensitiveFlag(n):
-			a = strings.SplitN(a, "=", 2)[0] + "=" + shownSecrets(v)
+		case ok && hasV:
+			a = strings.SplitN(a, "=", 2)[0] + "=" + shownFlagValue(n, v)
+		default: // a positional, or a flag with no value of its own (a pasted key may look like one)
+			a = shownWord(a)
 		}
 		if strings.ContainsAny(a, " \t\"'") {
 			a = strconv.Quote(a)

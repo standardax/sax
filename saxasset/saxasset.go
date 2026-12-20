@@ -184,12 +184,20 @@ func newChecker(k Kind, spared []string) (*checker, error) {
 	return &checker{kind: k, lim: lim, scanner: s, folded: map[string]string{}, seen: map[string]bool{}}, nil
 }
 
+// scanPath is a path's secret scan, with no path in its error: a key in a name is never echoed. It
+// runs before anything else is said about a path (Pack, Extract, add).
+func (c *checker) scanPath(p string) error {
+	if fs := c.scanner.Scan("path", []byte(p)); len(fs) > 0 {
+		return bad("", "a path holds a value shaped like a secret (%s)", fs[0].Kind)
+	}
+	return nil
+}
+
 // add checks one entry: its path, that it's new (and not another's in another case), the caps, nested archives and
 // secrets.
 func (c *checker) add(e entry) error {
-	// The path's secret scan first, for a folder too, and with no path in its error: a key in a name is never echoed.
-	if fs := c.scanner.Scan("path", []byte(e.path)); len(fs) > 0 {
-		return bad("", "a path holds a value shaped like a secret (%s)", fs[0].Kind)
+	if err := c.scanPath(e.path); err != nil {
+		return err
 	}
 	if why := CheckPath(e.path); why != "" {
 		return bad(e.path, "%s", why)
@@ -252,6 +260,9 @@ func Pack(root *os.Root, k Kind, spared []string) (*Archive, error) {
 		slices.SortFunc(list, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
 		for _, d := range list {
 			p := path.Join(dir, d.Name())
+			if err := c.scanPath(p); err != nil {
+				return err
+			}
 			switch t := d.Type(); {
 			case t.IsDir():
 				if why := CheckPath(p); why != "" {
@@ -417,6 +428,9 @@ func Extract(r io.Reader, k Kind, wantSHA256 string, dst *os.Root, spared []stri
 			return nil, bad("", "over a %s asset's %d MiB compressed", k, c.lim.Compressed>>20)
 		}
 		p := strings.TrimSuffix(hd.Name, "/")
+		if err := c.scanPath(p); err != nil {
+			return nil, err
+		}
 		e := entry{path: p}
 		switch hd.Typeflag {
 		case tar.TypeDir:

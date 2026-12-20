@@ -17,6 +17,7 @@ import (
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/checkconfig"
 	"github.com/standardax/sax/internal/preflight"
+	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/saxhook"
 )
 
@@ -130,7 +131,7 @@ func (l *loader) preflightCheck(at string, pc preflightConf, c sax.Credential) (
 	carries := false
 	u, err := url.Parse(pc.URL)
 	if err != nil || u.Scheme != "https" || u.Host == "" {
-		bad("/url", "url: an absolute https URL, not %q", pc.URL)
+		bad("/url", "url: an absolute https URL, not %q", redact.ShownURL(pc.URL))
 		return preflight.Check{}, false
 	}
 	if u.User != nil || u.Fragment != "" || strings.Contains(pc.URL, "#") {
