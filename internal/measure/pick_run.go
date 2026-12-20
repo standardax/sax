@@ -940,10 +940,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 					skip = true // interrupted before it started: nothing to save
 					return 0, ""
 				}
-				unpriced = res.Unpriced
-				if unpriced == "" && r != nil && r.AgentSpendUnknown() {
-					unpriced = cmp.Or(r.Harness.Model, "(unknown)") // a model call the proxy couldn't meter
-				}
+				unpriced = agentUnpriced(res)
 				if err != nil {
 					pr.Incomplete = err.Error()
 					failed = true
@@ -1489,4 +1486,14 @@ func (o PickConfig) refused() error {
 		return fmt.Errorf("a run folder is required")
 	}
 	return nil
+}
+
+// agentUnpriced is the model whose spend a run left unknown (Result.Unpriced), or, for a record
+// whose agent's spend is unknown with none named (a model call the proxy couldn't meter), its
+// model; "" when the agent's spend is known.
+func agentUnpriced(res Result) string {
+	if res.Unpriced == "" && res.Record != nil && res.Record.AgentSpendUnknown() {
+		return cmp.Or(res.Record.Harness.Model, "(unknown)")
+	}
+	return res.Unpriced
 }
