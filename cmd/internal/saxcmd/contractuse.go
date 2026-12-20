@@ -63,8 +63,10 @@ type useRun struct {
 	harnesses []string
 	sel       *runfiles.SelectionFile
 	su        runfiles.SummarySucceeded
-	quick     bool
-	spent     float64
+	// plan is what the run planned (nil: not known); readiness reads it by its own cells.
+	planned []runfiles.PlannedAttempts
+	quick   bool
+	spent   float64
 	// spendUnknown: a run's spend isn't known (a model with no price).
 	spendUnknown bool
 }
@@ -179,7 +181,26 @@ func readUseRun(dir string, o *op) (*useRun, error) {
 		as = append(as, a.sum)
 	}
 	u.su = runfiles.SummarizeSucceeded(as, plan, nil)
+	u.planned = plan
 	return u, nil
+}
+
+// ready are the keyless attempts' readiness up to auth over the cases keep keeps, by its own
+// cells (runfiles.SummarizeReady), nil when none of them needed the key.
+func (u *useRun) ready(keep func(string) bool) *runfiles.SummaryReadyUpToAuth {
+	var as []runfiles.SummaryAttempt
+	for _, a := range u.attempts {
+		if keep(a.sum.Task) {
+			as = append(as, a.sum)
+		}
+	}
+	var plan []runfiles.PlannedAttempts
+	for _, p := range u.planned {
+		if keep(p.Task) {
+			plan = append(plan, p)
+		}
+	}
+	return runfiles.SummarizeReady(as, plan)
 }
 
 // plan is what the run planned: a suite run's (casesPlan: the selection's cases on each harness
@@ -267,6 +288,15 @@ func attemptLabel(rel, caseDir string) string {
 	return rel
 }
 
+// sums are the attempts as the summary counts them.
+func (u *useRun) sums() []runfiles.SummaryAttempt {
+	out := make([]runfiles.SummaryAttempt, 0, len(u.attempts))
+	for _, a := range u.attempts {
+		out = append(out, a.sum)
+	}
+	return out
+}
+
 // cell is one case on one harness, as SummarizeSucceeded counted it.
 func (u *useRun) cell(c, h string) (runfiles.SucceededCell, bool) {
 	for _, x := range u.su.ByTask {
@@ -351,9 +381,13 @@ func (u *useRun) stage(keep func(string) bool) clicontract.StageRow {
 	default:
 		signUp.Tested, signUp.Counts = "not tested: a test key was given", clicontract.Counts{NotTested: clicontract.N(made(tot))}
 	}
+	ready := u.ready(keep)
 	if u.mode == modeKeyless {
 		row.Sub = []clicontract.StageRow{signUp,
 			{Stage: "the work", Tested: "not graded: a keyless run reaches a first call at most", Counts: clicontract.Counts{NotGraded: clicontract.N(made(tot))}, Facts: []clicontract.Fact{}}}
+		if ready != nil {
+			row.Sub = append(row.Sub, readyStage(ready))
+		}
 		return row
 	}
 	unreached := 0
@@ -375,6 +409,10 @@ func (u *useRun) stage(keep func(string) bool) clicontract.StageRow {
 		row.Rates = rates
 		row.Sub = append(row.Sub, clicontract.StageRow{Stage: "rates", Tested: fmt.Sprintf("fail %d/%d (%s)", tot.Failed, graded, percent(tot.Failed, graded)),
 			Rates: rates, Facts: []clicontract.Fact{}})
+	}
+	if ready != nil {
+		// Keyless attempts beside keyed ones (a folder read as it is): their readiness apart.
+		row.Sub = append(row.Sub, readyStage(ready))
 	}
 	return row
 }
@@ -400,6 +438,7 @@ func plural(n int, one, many string) string {
 // with its folder as evidence.
 func (u *useRun) caseRows(keep func(string) bool) []clicontract.CaseRow {
 	var out []clicontract.CaseRow
+	sums := u.sums()
 	for _, c := range u.cases {
 		if !keep(c) {
 			continue
@@ -407,6 +446,8 @@ func (u *useRun) caseRows(keep func(string) bool) []clicontract.CaseRow {
 		tot := u.sumCells(func(x runfiles.SucceededCell) bool { return x.Task == c })
 		row := clicontract.CaseRow{Case: c, Stage: "use", Counts: cellCounts(tot),
 			Basis: u.basisOf(func(a useAttempt) bool { return a.sum.Task == c }), Facts: []clicontract.Fact{}, Evidence: []string{}}
+		ready := u.ready(func(x string) bool { return x == c })
+		row.ReadyUpToAuth = readyCellCounts(ready, sums, func(t, _ string) bool { return t == c })
 		if d := u.caseFolder(c); d != "" {
 			row.Evidence = append(row.Evidence, d+"/")
 		}
@@ -416,7 +457,8 @@ func (u *useRun) caseRows(keep func(string) bool) []clicontract.CaseRow {
 				continue
 			}
 			hr := clicontract.CaseRow{Harness: h, Counts: cellCounts(x),
-				Basis: u.basisOf(func(a useAttempt) bool { return a.sum.Task == c && a.sum.Harness == h }), Facts: []clicontract.Fact{}, Evidence: []string{}}
+				Basis: u.basisOf(func(a useAttempt) bool { return a.sum.Task == c && a.sum.Harness == h }), Facts: []clicontract.Fact{}, Evidence: []string{},
+				ReadyUpToAuth: readyCellCounts(ready, sums, func(t, hh string) bool { return t == c && hh == h })}
 			for _, a := range u.attempts {
 				if a.sum.Task != c || a.sum.Harness != h || a.sum.Mode == modeKeyless && u.mode != modeKeyless {
 					continue // a keyless attempt beside keyed ones isn't counted (SummarizeSucceeded)
@@ -450,6 +492,12 @@ func (u *useRun) attemptRows(c string) []clicontract.AttemptRow {
 		}
 		if a.why != "" {
 			row.Facts = append(row.Facts, clicontract.Fact{ID: "state", Text: a.why, Evidence: []string{}})
+		}
+		if a.sum.Mode == modeKeyless {
+			if row.ReadyUpToAuth = attemptReady(a.sum); row.ReadyUpToAuth != nil {
+				row.Facts = append(row.Facts, clicontract.Fact{ID: "ready_up_to_auth",
+					Text: clicontract.ReadyAttemptWords(*row.ReadyUpToAuth) + " (never a pass): " + row.ReadyUpToAuth.Why, Evidence: []string{}})
+			}
 		}
 		out = append(out, row)
 	}

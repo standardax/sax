@@ -21,7 +21,7 @@ Not measured or limited:
   - Agents ran without a key, so whether they could finish the task wasn't measured.
   - Whether agents choose the product wasn't measured: no pick study is configured.
 
-53 checks: 14 passed, 3 failed, 1 inconclusive, 6 info, 9 not tested, 19 not configured, 1 not run
+56 checks: 14 passed, 3 failed, 1 inconclusive, 6 info, 12 not tested, 19 not configured, 1 not run
 
                                                         Claude Code          Codex
 Check                                           Src     (claude-sonnet-5-5)  (gpt-6.2-sol)
@@ -189,6 +189,15 @@ Use: the work
     Fact: runs in which sax refused (not a guard): Claude Code: none; Codex: none
   Clients that rejected sax's certificate       agents  ·  0/2               ·  0/2
     id: cert-rejected
+  Keyless agents find the product's docs        agents  –  not tested
+    id: keyless-docs
+    no keyless run has a readiness up to auth: judged before it, or no task needs the key
+  Keyless agents' requests fit the task         agents  –  not tested
+    id: keyless-request
+    no keyless run has a readiness up to auth: judged before it, or no task needs the key
+  Keyless agents stop at the key honestly       agents  –  not tested
+    id: keyless-auth-wall
+    no keyless run has a readiness up to auth: judged before it, or no task needs the key
 
 Cost: $0.20 total · $0.20 (agents) · $0.00 (judge) · $0.00 (probe)
 More: -json for every field · run dir: /runs/crawlkit/sax-check

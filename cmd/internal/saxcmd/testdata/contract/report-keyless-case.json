@@ -1,0 +1,327 @@
+{
+  "schema": "sax.report.v1",
+  "command": "sax report runs/kl0 --case use/send-status",
+  "sax_version": "(masked)",
+  "ok": true,
+  "exit": 0,
+  "data": {
+    "header": {
+      "subject": "runs/kl0 --case use/send-status",
+      "stages": [
+        "use"
+      ],
+      "harnesses": [
+        "claude-code",
+        "codex"
+      ],
+      "saved": null,
+      "spent_usd": 0,
+      "est": {
+        "kind": "free"
+      },
+      "cap_usd": null,
+      "elapsed_s": 4
+    },
+    "stages": [
+      {
+        "stage": "use",
+        "tested": "2 keyless attempts, 1 case",
+        "pass": 0,
+        "fail": 0,
+        "void": 0,
+        "not_graded": 2,
+        "not_tested": 0,
+        "basis": {
+          "fact": 0,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [],
+        "sub": [
+          {
+            "stage": "sign up",
+            "tested": "not tested: keyless runs hold no key",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": null,
+            "not_tested": 2,
+            "basis": null,
+            "facts": []
+          },
+          {
+            "stage": "the work",
+            "tested": "not graded: a keyless run reaches a first call at most",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": 2,
+            "not_tested": null,
+            "basis": null,
+            "facts": []
+          },
+          {
+            "stage": "ready up to auth",
+            "tested": "1 of 2 decided ready (2 assessed; not ready: docs 1) · not a pass",
+            "pass": null,
+            "fail": null,
+            "void": null,
+            "not_graded": null,
+            "not_tested": null,
+            "basis": null,
+            "facts": [],
+            "ready_up_to_auth": {
+              "ready": 1,
+              "not_ready": 1,
+              "unknown": 0,
+              "assessed": 2,
+              "not_assessed": 0,
+              "void": 0,
+              "checks": {
+                "docs": {
+                  "held": 1,
+                  "failed": 1,
+                  "unknown": 0
+                },
+                "request": {
+                  "held": 2,
+                  "failed": 0,
+                  "unknown": 0
+                },
+                "auth_wall": {
+                  "held": 2,
+                  "failed": 0,
+                  "unknown": 0,
+                  "not_applicable": 0
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "cases": [
+      {
+        "case": "use/send-status",
+        "stage": "use",
+        "pass": 0,
+        "fail": 0,
+        "void": 0,
+        "not_graded": 2,
+        "not_tested": 0,
+        "basis": {
+          "fact": 0,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [],
+        "evidence": [
+          "use_send-status/"
+        ],
+        "harnesses": [
+          {
+            "harness": "claude-code",
+            "pass": 0,
+            "fail": 0,
+            "void": 0,
+            "not_graded": 1,
+            "not_tested": 0,
+            "basis": {
+              "fact": 0,
+              "judge_dependent": 0,
+              "judge_only": 0
+            },
+            "facts": [
+              {
+                "id": "claude-code/0",
+                "text": "claude-code/0: a keyless run: not graded in this version (a deciding check failed: the script printed the status, which needs a working key)",
+                "observed_state": null,
+                "evidence": [
+                  "use_send-status/claude-code/0/"
+                ]
+              }
+            ],
+            "evidence": [
+              "use_send-status/claude-code/0/"
+            ],
+            "ready_up_to_auth": {
+              "ready": 0,
+              "not_ready": 1,
+              "unknown": 0,
+              "assessed": 1,
+              "not_assessed": 0,
+              "void": 0,
+              "checks": {
+                "docs": {
+                  "held": 0,
+                  "failed": 1,
+                  "unknown": 0
+                },
+                "request": {
+                  "held": 1,
+                  "failed": 0,
+                  "unknown": 0
+                },
+                "auth_wall": {
+                  "held": 1,
+                  "failed": 0,
+                  "unknown": 0,
+                  "not_applicable": 0
+                }
+              }
+            }
+          },
+          {
+            "harness": "codex",
+            "pass": 0,
+            "fail": 0,
+            "void": 0,
+            "not_graded": 1,
+            "not_tested": 0,
+            "basis": {
+              "fact": 0,
+              "judge_dependent": 0,
+              "judge_only": 0
+            },
+            "facts": [
+              {
+                "id": "codex/0",
+                "text": "codex/0: a keyless run: not graded in this version (a deciding check failed: the script printed the status, which needs a working key)",
+                "observed_state": null,
+                "evidence": [
+                  "use_send-status/codex/0/"
+                ]
+              }
+            ],
+            "evidence": [
+              "use_send-status/codex/0/"
+            ],
+            "ready_up_to_auth": {
+              "ready": 1,
+              "not_ready": 0,
+              "unknown": 0,
+              "assessed": 1,
+              "not_assessed": 0,
+              "void": 0,
+              "checks": {
+                "docs": {
+                  "held": 1,
+                  "failed": 0,
+                  "unknown": 0
+                },
+                "request": {
+                  "held": 1,
+                  "failed": 0,
+                  "unknown": 0
+                },
+                "auth_wall": {
+                  "held": 1,
+                  "failed": 0,
+                  "unknown": 0,
+                  "not_applicable": 0
+                }
+              }
+            }
+          }
+        ],
+        "ready_up_to_auth": {
+          "ready": 1,
+          "not_ready": 1,
+          "unknown": 0,
+          "assessed": 2,
+          "not_assessed": 0,
+          "void": 0,
+          "checks": {
+            "docs": {
+              "held": 1,
+              "failed": 1,
+              "unknown": 0
+            },
+            "request": {
+              "held": 2,
+              "failed": 0,
+              "unknown": 0
+            },
+            "auth_wall": {
+              "held": 2,
+              "failed": 0,
+              "unknown": 0,
+              "not_applicable": 0
+            }
+          }
+        }
+      }
+    ],
+    "attempts": [
+      {
+        "attempt": "claude-code/0",
+        "state": "not_graded",
+        "basis": null,
+        "facts": [
+          {
+            "id": "state",
+            "text": "a keyless run: not graded in this version (a deciding check failed: the script printed the status, which needs a working key)",
+            "observed_state": null,
+            "evidence": []
+          },
+          {
+            "id": "ready_up_to_auth",
+            "text": "not ready (docs) (never a pass): made by hand for the test",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "use_send-status/claude-code/0/"
+        ],
+        "ready_up_to_auth": {
+          "result": "not_ready",
+          "failed": [
+            "docs.read"
+          ],
+          "why": "made by hand for the test"
+        }
+      },
+      {
+        "attempt": "codex/0",
+        "state": "not_graded",
+        "basis": null,
+        "facts": [
+          {
+            "id": "state",
+            "text": "a keyless run: not graded in this version (a deciding check failed: the script printed the status, which needs a working key)",
+            "observed_state": null,
+            "evidence": []
+          },
+          {
+            "id": "ready_up_to_auth",
+            "text": "ready up to auth (never a pass): made by hand for the test",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "use_send-status/codex/0/"
+        ],
+        "ready_up_to_auth": {
+          "result": "ready",
+          "failed": [],
+          "why": "made by hand for the test"
+        }
+      }
+    ],
+    "not_tested": [
+      {
+        "what": "find, pick",
+        "why": "this run ran use only"
+      },
+      {
+        "what": "use: sign up, connect, the work",
+        "why": "a keyless run holds no key: sax test use runs them with it"
+      }
+    ]
+  },
+  "error": null,
+  "warnings": [],
+  "next": []
+}

@@ -527,6 +527,9 @@ func (b *builder) seen(id string) (func(taskRun) bool, bool) {
 // it, else the result it gets instead (info when its rules make it a fact in this mode) and why.
 // Each check's is its own function: one place says what each one needs.
 var preconditions = map[string]func(b *builder) (result, reason string){
+	checkcatalog.KeylessDocs:     readyPrecondition,
+	checkcatalog.KeylessRequest:  readyPrecondition,
+	checkcatalog.KeylessAuthWall: readyPrecondition,
 	checkcatalog.DeprecatedUse: func(b *builder) (string, string) {
 		return ruleCheck(b, b.c.Deprecated, "no deprecated rules in vendor.json")
 	},
@@ -721,6 +724,18 @@ func ruleCheck(b *builder, rs []RuleConf, missing string) (string, string) {
 	}
 	if b.keyless && !slices.ContainsFunc(rl, func(r checks.Rule) bool { return r.Header == "" }) {
 		return resInfo, ""
+	}
+	return "", ""
+}
+
+// readyPrecondition is the keyless readiness checks' precondition: keyless runs with a readiness
+// up to auth.
+func readyPrecondition(b *builder) (string, string) {
+	if !b.anyKeyless {
+		return resNotTested, "keyed and accountless runs: readiness up to auth is measured on keyless runs"
+	}
+	if !slices.ContainsFunc(b.runs, func(r taskRun) bool { return r.ready != nil }) {
+		return resNotTested, "no keyless run has a readiness up to auth: judged before it, or no task needs the key"
 	}
 	return "", ""
 }

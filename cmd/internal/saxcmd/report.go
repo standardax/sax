@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"net/url"
 	"os"
@@ -25,6 +26,7 @@ import (
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/saxrev"
 	"github.com/standardax/sax/internal/textfmt"
+	"github.com/standardax/sax/internal/verdict"
 	"github.com/standardax/sax/results"
 )
 
@@ -92,6 +94,8 @@ type taskRun struct {
 	// group is what runs are counted by: the harness, or with several modes in the report,
 	// the harness and the mode ("" until addRuns sets it: the harness).
 	group string
+	// ready is a keyless use attempt's settled readiness up to auth, nil without one.
+	ready *results.Readiness
 }
 
 // key is what r is counted by.
@@ -513,6 +517,7 @@ func (b *builder) addTaskRuns(dir string, rs []results.Run) {
 		tr.pack = *pk
 		b.addAttempt(task, h, filepath.Base(dir), r, &tr)
 		tr.pack.CertRejected = certRejections(r.Record, b.c.certScopes())
+		tr.ready = r.ReadyUpToAuth()
 		tr.outcome = runOutcomeOf(tr, r)
 		b.runs = append(b.runs, tr)
 		b.taskOpened = append(b.taskOpened, pagesOpened(r.Record, ""))
@@ -612,6 +617,89 @@ func (b *builder) promote(t *tally, notSettled bool, why string) {
 			}
 		}
 	}
+}
+
+// readyChecks are readiness's checks, each by its catalog check.
+var readyChecks = []struct{ name, check string }{
+	{"docs", checkcatalog.KeylessDocs}, {"request", checkcatalog.KeylessRequest}, {"auth_wall", checkcatalog.KeylessAuthWall},
+}
+
+// addReadiness reports each readiness part that failed in the keyless runs as a Fact of its check
+// (keyless-docs, keyless-request, keyless-auth-wall), one row per part with the runs that showed it
+// and the first one's why: a symptom, never the product's issue by default (the docs may lack the
+// step, or the agent skipped them). A run its state kept from ready (the request cap, a violated
+// never) is keyless-auth-wall's "state" row.
+func (b *builder) addReadiness() {
+	type row struct {
+		check, text string
+		byKey       map[string]int
+		dirs        []string
+	}
+	var order []string
+	rows := map[string]*row{}
+	assessed := map[string]int{} // keyless runs with a readiness, by column
+	for _, r := range b.runs {
+		if r.ready == nil || r.pack.Mode != modeKeyless {
+			continue
+		}
+		assessed[r.key()]++
+		if r.ready.Result != verdict.ReadyNotReady {
+			continue // an unknown readiness (a check that errored, say) is no evidence against the agent
+		}
+		parts := runfiles.ReadyFailedParts(r.ready)
+		if r.ready.BlockedBy != "" {
+			parts = append(parts, "auth_wall.state")
+		}
+		for _, p := range parts {
+			name, part, _ := strings.Cut(p, ".")
+			i := slices.IndexFunc(readyChecks, func(c struct{ name, check string }) bool { return c.name == name })
+			if i < 0 {
+				continue
+			}
+			x := rows[p]
+			if x == nil {
+				x = &row{check: readyChecks[i].check, byKey: map[string]int{},
+					text: fmt.Sprintf("not ready up to auth, %s (%s): %s", strings.ReplaceAll(name, "_", " "), part, readyPartWhy(r.ready, name, part))}
+				rows[p] = x
+				order = append(order, p)
+			}
+			x.byKey[r.key()]++
+			x.dirs = append(x.dirs, r.dir)
+		}
+	}
+	keys := slices.Sorted(maps.Keys(assessed))
+	for _, p := range order {
+		x := rows[p]
+		var counts []Count
+		for _, k := range keys {
+			h, m := countLabel(k)
+			counts = append(counts, Count{Harness: h, Mode: m, K: x.byKey[k], N: assessed[k]})
+		}
+		b.add(Finding{Stage: "Run", Check: x.check, Status: stFact, Text: x.text, Counts: counts, Evidence: firstN(x.dirs, 3), Source: b.source})
+	}
+}
+
+// readyPartWhy is why part of check name failed in r, one line and clipped: the state's why for
+// "state".
+func readyPartWhy(r *results.Readiness, name, part string) string {
+	why := ""
+	if part == "state" {
+		why = "its state kept it from ready: " + r.Why
+	}
+	for _, c := range []struct {
+		name string
+		c    results.ReadyCheck
+	}{{"docs", r.Checks.Docs}, {"request", r.Checks.Request}, {"auth_wall", r.Checks.AuthWall}} {
+		if c.name != name {
+			continue
+		}
+		for _, p := range c.c.Parts {
+			if p.Part == part && p.Result == verdict.ReadyFailed && why == "" {
+				why = p.Why
+			}
+		}
+	}
+	return textfmt.Clip(runfiles.OneLine(cmpOr(why, "failed")), 200, "…")
 }
 
 // addEdgeBlocks reports, as auth-error-clarity's Facts, the requests to the API a CDN's or WAF's
@@ -827,6 +915,7 @@ func (b *builder) addRuns(spec *probe.Spec, specConfigured bool) {
 	b.addConnectRuns()
 	b.addTunnelOnly()
 	b.addCertRejected()
+	b.addReadiness()
 	b.addCallFacts(spec, specConfigured)
 	b.promote(&repeats, false, "")
 	b.promote(&resent, false, "")

@@ -268,6 +268,9 @@ func PrintRun(w io.Writer, r *rec.Record, v verdict.Run) {
 		}
 	}
 	verdictWord := StateWord(sv.State)
+	if w := runfiles.ReadyWords(sv.ReadyUpToAuth); w != "" {
+		verdictWord += " · " + w // never a pass: beside the state, never part of it
+	}
 	if inc != "" {
 		verdictWord = "INCOMPLETE"
 	} else if sv.State != verdict.StatePass && sv.StateWhy != "" && !strings.HasPrefix(sv.StateWhy, "a deciding check failed") {

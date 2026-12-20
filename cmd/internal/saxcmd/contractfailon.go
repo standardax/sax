@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/standardax/sax/internal/clicontract"
+	"github.com/standardax/sax/internal/verdict"
 )
 
 // applyJudgment puts --fail-on's judgment on o: each threshold in data.result.thresholds, use's
@@ -110,6 +111,20 @@ func applyJudgment(o *clicontract.Output, r contractInput, u *useRun) {
 		}
 		lines = append(lines, cov)
 	}
+	if hasMetric(r.line.fail.f, metricKeylessReady) {
+		if covered, planned, every, ok := readyCoverage(j.src.ready); ok {
+			minG, _ := r.line.fail.f.minGraded.Float64()
+			_, _, _, enough, _ := r.line.fail.f.readyCovered(j.src.ready)
+			res.ReadyCoverage = &clicontract.ReadyCoverage{Decided: covered, Planned: planned, MinGraded: minG, EveryCellDecided: every, Enough: enough}
+			cov := fmt.Sprintf("ready coverage: decided %d of %d planned keyless attempts (%s, min %s%%)", covered, planned, percent(covered, planned), r.line.fail.f.minText)
+			if every {
+				cov += " · every task and harness decided"
+			} else {
+				cov += " · a planned task and harness has no decided attempt"
+			}
+			lines = append(lines, cov)
+		}
+	}
 	o.Data.Result = res
 	o.Text.Result = lines
 	if !thresholdExit(r) {
@@ -119,6 +134,12 @@ func applyJudgment(o *clicontract.Output, r contractInput, u *useRun) {
 	if u != nil {
 		if f := u.failing(func(string) bool { return true }); len(f) > 0 {
 			hints = append(hints, "sax report "+shellWord(r.dir)+" --case "+shellWord(f[0][0]))
+		}
+		for _, a := range u.attempts {
+			if len(hints) == 0 && (a.sum.Ready == verdict.ReadyNotReady || a.sum.Ready == verdict.ReadyUnknown) {
+				// A keyless run fails no attempt: the first one not ready (or undecided) says why.
+				hints = append(hints, "sax report "+shellWord(r.dir)+" --case "+shellWord(a.sum.Task))
+			}
 		}
 	}
 	switch {
@@ -135,6 +156,16 @@ func applyJudgment(o *clicontract.Output, r contractInput, u *useRun) {
 		o.Error = clicontract.NewError("T-FAIL-ON", fmt.Sprintf("%s = %s, %s %s", first.t.metric, thresholdShown(first), over, bound), "--fail-on "+first.t.raw, hints...)
 	}
 	o.Exit = o.Error.Exit
+}
+
+// hasMetric reports whether f has a threshold on metric.
+func hasMetric(f failOn, metric string) bool {
+	for _, t := range f.thresholds {
+		if t.metric == metric {
+			return true
+		}
+	}
+	return false
 }
 
 // thresholdExit reports whether the exit is --fail-on's own (4 or 5): the run ran clean, and a

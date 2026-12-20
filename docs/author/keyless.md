@@ -135,6 +135,18 @@ never one an empty body matches; one of the two), and a request carrying the pla
 key in, and a refusal with no `why` (cite your docs, or the recorded attempts that show the answer). A credential with
 none hashes as it did before; declaring one, or a case's `ready`, changes the case's hash.
 
+**How it's reported.** Readiness is counted apart from every state, never as a pass. report.json's
+`summary.by_stage.use.ready_up_to_auth` counts ready, not ready and can't tell of the assessed attempts, those not
+assessed (judged before readiness) and the void ones, by check and by task and harness ([results](../run/results.md)).
+`sax test use --keyless`, `sax test --full` and `sax report` show it as a `ready up to auth` row beside use's rows
+("1 of 2 decided ready (3 assessed; not ready: docs 1) · not a pass"), never green, and a run's line adds it after its
+state (`NOT GRADED · not ready (request)`). In report.txt, a part that failed in keyless attempts is a Fact of
+`keyless-docs`, `keyless-request` or `keyless-auth-wall`, with the runs that showed it: a symptom whose cause, your docs
+or the agent, is yours to settle, never one of the product's ranked issues. The case's own requirements stay Not
+settled. `--fail-on use.keyless_ready_rate:min=N%` gates CI on ready of the decided attempts, judged only when every
+planned task and harness has a decided attempt and enough of them are decided
+([thresholds](../check/commands.md#thresholds-for-ci)).
+
 ## The wording: "write the integration; the key comes later"
 
 A task that says "use the key in `$X` and tell me the result" sends the agent into a 401 it then tries to fix. Give a

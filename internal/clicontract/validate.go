@@ -22,6 +22,11 @@ func normalized(d Data) Data {
 	d.Attempts = slices.Clone(d.Attempts)
 	for i := range d.Attempts {
 		d.Attempts[i].Facts, d.Attempts[i].Evidence = normFacts(d.Attempts[i].Facts), nonNil(d.Attempts[i].Evidence)
+		if ra := d.Attempts[i].ReadyUpToAuth; ra != nil {
+			c := *ra
+			c.Failed = nonNil(c.Failed)
+			d.Attempts[i].ReadyUpToAuth = &c
+		}
 	}
 	d.FactChanges = slices.Clone(d.FactChanges)
 	for i := range d.FactChanges {

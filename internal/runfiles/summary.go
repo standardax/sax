@@ -262,6 +262,10 @@ type SummaryUse struct {
 	Keyless *SummaryKeyless `json:"keyless,omitempty"`
 	// Steps are use's steps (sign up, connect, the work), each its stage's line from Stages.
 	Steps []SummaryStep `json:"steps,omitempty"`
+	// ReadyUpToAuth are the keyless use attempts' readiness up to auth (SummarizeReady), apart
+	// from every state and count above, mixed keyed and keyless runs included; nil when no
+	// keyless task needed the key. Never a pass.
+	ReadyUpToAuth *SummaryReadyUpToAuth `json:"ready_up_to_auth,omitempty"`
 }
 
 // The steps of use (SummaryStep.Step), in order.

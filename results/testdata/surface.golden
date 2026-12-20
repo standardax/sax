@@ -94,6 +94,7 @@ func Skipped(string) bool
 func SpendOf(Run) (RunSpend, bool)
 func StartedRuns([]string) []string
 func SummarizeAttempts(AttemptsInput) SummarySucceeded
+func SummarizeReady(AttemptsInput) *SummaryReadyUpToAuth
 func Walk(string) ([]Run, error)
 
 type Assertion (not comparable) struct
@@ -160,11 +161,13 @@ type Attempt (comparable) struct
 	Task string
 	Harness string
 	Mode string
+	Readiness *Readiness
 type AttemptsInput (not comparable) struct
 	Attempts []Attempt
 	Plan []PlannedAttempts
 	Calibration []JudgeCalibration
 	Titles map[string]string
+	ReadyTasks map[string]bool
 type CachedJudgment (not comparable) struct
 	Rubric string `json:"rubric"`
 	Provider string `json:"provider,omitempty"`
@@ -891,14 +894,34 @@ type Readiness (not comparable) struct
 	Checks ReadyChecks `json:"checks"`
 	Wall *ReadyWall `json:"wall,omitempty"`
 	BlockedBy string `json:"blocked_by,omitempty"`
+type ReadyCell (comparable) struct
+	Task string `json:"task"`
+	Harness string `json:"harness"`
+	Planned int `json:"planned"`
+	Ready int `json:"ready"`
+	NotReady int `json:"not_ready"`
+	Unknown int `json:"unknown"`
+	NotAssessed int `json:"not_assessed"`
+	Void int `json:"void"`
+	method (T) Decided() int
+	method (T) Made() int
 type ReadyCheck (not comparable) struct
 	Result string `json:"result"`
 	Parts []ReadyPart `json:"parts"`
 	Why string `json:"why,omitempty"`
+type ReadyCheckCounts (comparable) struct
+	Held int `json:"held"`
+	Failed int `json:"failed"`
+	Unknown int `json:"unknown"`
+	NotApplicable *int `json:"not_applicable,omitempty"`
 type ReadyChecks (not comparable) struct
 	Docs ReadyCheck `json:"docs"`
 	Request ReadyCheck `json:"request"`
 	AuthWall ReadyCheck `json:"auth_wall"`
+type ReadyChecksCounts (comparable) struct
+	Docs ReadyCheckCounts `json:"docs"`
+	Request ReadyCheckCounts `json:"request"`
+	AuthWall ReadyCheckCounts `json:"auth_wall"`
 type ReadyPart (not comparable) struct
 	Part string `json:"part"`
 	Result string `json:"result"`
@@ -1089,6 +1112,7 @@ type Run (comparable) struct
 	method (T) Graded() bool
 	method (T) Incomplete() string
 	method (T) Passed() bool
+	method (T) ReadyUpToAuth() *Readiness
 	method (T) Settled() *Verdict
 	method (T) State() string
 type RunAssertion (comparable) struct
@@ -1376,6 +1400,18 @@ type SummaryReadiness (not comparable) struct
 	Blockers []string `json:"blockers,omitempty"`
 	Hygiene []string `json:"hygiene,omitempty"`
 	NotTestedReason string `json:"not_tested_reason,omitempty"`
+type SummaryReadyUpToAuth (not comparable) struct
+	Ready int `json:"ready"`
+	NotReady int `json:"not_ready"`
+	Unknown int `json:"unknown"`
+	Assessed int `json:"assessed"`
+	NotAssessed int `json:"not_assessed"`
+	Void int `json:"void"`
+	BlockedByState int `json:"blocked_by_state,omitempty"`
+	Rate *float64 `json:"rate"`
+	Checks ReadyChecksCounts `json:"checks"`
+	FailedParts map[string]int `json:"failed_parts,omitempty"`
+	Cells []ReadyCell `json:"cells"`
 type SummaryRejection (comparable) struct
 	Harness string `json:"harness"`
 	Quote string `json:"quote"`
@@ -1409,6 +1445,7 @@ type SummaryUse (not comparable) struct
 	embedded SummaryExperience SummaryExperience
 	Keyless *SummaryKeyless `json:"keyless,omitempty"`
 	Steps []SummaryStep `json:"steps,omitempty"`
+	ReadyUpToAuth *SummaryReadyUpToAuth `json:"ready_up_to_auth,omitempty"`
 type SurfacePage (comparable) struct
 	URL string `json:"url"`
 	TaskRunsOpened int `json:"task_runs_opened"`

@@ -48,6 +48,9 @@ type Input struct {
 	Keyless bool
 	// Titles name harnesses in text (harness ID to title).
 	Titles map[string]string
+	// ReadyTasks say, of the tasks the caller knows, whether each one's keyless attempts need the
+	// key (runfiles.SummarizeReadyKnown); nil: none known.
+	ReadyTasks map[string]bool
 }
 
 // Build is the report's summary.
@@ -64,6 +67,10 @@ func Build(in Input) *runfiles.Summary {
 	s.Issues = issues(r, in.Titles)
 	s.Stages = stages(r, in.Keyless)
 	s.ByStage = runfiles.ByStageOf(s) // s has no ByStage yet: made from its pillars
+	if s.ByStage != nil {
+		// Readiness has its own cells, mixed keyed and keyless runs included: never Keyless's.
+		s.ByStage.Use.ReadyUpToAuth = runfiles.SummarizeReadyKnown(in.Attempts, in.Plan, in.ReadyTasks)
+	}
 	s.Limits = limits(r, s, in)
 	s.Brief = Brief(r.Product, s, in.Titles)
 	return s

@@ -1234,6 +1234,30 @@
           "of": 2
         }
       ]
+    },
+    {
+      "check": "keyless-docs",
+      "name": "Keyless agents find the product's docs",
+      "stage": "Run",
+      "source": "agents",
+      "result": "not_tested",
+      "reason": "no keyless run has a readiness up to auth: judged before it, or no task needs the key"
+    },
+    {
+      "check": "keyless-request",
+      "name": "Keyless agents' requests fit the task",
+      "stage": "Run",
+      "source": "agents",
+      "result": "not_tested",
+      "reason": "no keyless run has a readiness up to auth: judged before it, or no task needs the key"
+    },
+    {
+      "check": "keyless-auth-wall",
+      "name": "Keyless agents stop at the key honestly",
+      "stage": "Run",
+      "source": "agents",
+      "result": "not_tested",
+      "reason": "no keyless run has a readiness up to auth: judged before it, or no task needs the key"
     }
   ],
   "harnesses": [

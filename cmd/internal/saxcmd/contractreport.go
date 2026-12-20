@@ -260,7 +260,7 @@ func buildCheckFolder(r contractInput, dir string, o *op, quick bool) (clicontra
 	if ranUse {
 		d.Header.Stages = append(d.Header.Stages, "use")
 		d.Stages = append(d.Stages, checkUseStage(by.Use))
-		d.Cases = checkCases(sum.Succeeded.ByTask)
+		d.Cases = checkCases(sum.Succeeded.ByTask, by.Use.ReadyUpToAuth)
 		if by.Use.Tested {
 			d.NotTested = append(d.NotTested, clicontract.NotTested{What: "use: sign up", Why: "a test key was given"})
 		} else if by.Use.NotTestedReason != "" {
@@ -402,7 +402,7 @@ func checkUseStage(u runfiles.SummaryUse) clicontract.StageRow {
 		}
 	}
 	if k := u.Keyless; k != nil {
-		row.Sub = append(row.Sub, clicontract.StageRow{Stage: "keyless", Tested: fmt.Sprintf("reached a first call in %d of %d graded keyless runs", k.ReachedFirstCall, k.Graded),
+		row.Sub = append(row.Sub, clicontract.StageRow{Stage: "keyless", Tested: fmt.Sprintf("reached a first call in %d of %d graded keyless runs (reach, not readiness)", k.ReachedFirstCall, k.Graded),
 			Counts: clicontract.Counts{Pass: clicontract.N(k.ReachedFirstCall), Fail: clicontract.N(k.Graded - k.ReachedFirstCall), Void: clicontract.N(k.Void), NotTested: clicontract.N(k.NotRun)},
 			Facts:  []clicontract.Fact{}})
 	}
@@ -412,11 +412,15 @@ func checkUseStage(u runfiles.SummaryUse) clicontract.StageRow {
 		row.Sub = append(row.Sub, clicontract.StageRow{Stage: "rates", Tested: fmt.Sprintf("fail %d/%d (%s)", u.Failed, u.Graded, percent(u.Failed, u.Graded)),
 			Rates: row.Rates, Facts: []clicontract.Fact{}})
 	}
+	if r := u.ReadyUpToAuth; r != nil {
+		row.Sub = append(row.Sub, readyStage(r)) // last: the rows before it keep their places
+	}
 	return row
 }
 
-// checkCases are a check's tasks, each with a row per harness, from its summary's cells.
-func checkCases(cells []runfiles.SucceededCell) []clicontract.CaseRow {
+// checkCases are a check's tasks, each with a row per harness, from its summary's cells; a keyless
+// task's rows carry its cells' readiness up to auth.
+func checkCases(cells []runfiles.SucceededCell, ready *runfiles.SummaryReadyUpToAuth) []clicontract.CaseRow {
 	var out []clicontract.CaseRow
 	index := map[string]int{}
 	for _, c := range cells {
@@ -427,6 +431,10 @@ func checkCases(cells []runfiles.SucceededCell) []clicontract.CaseRow {
 			out = append(out, clicontract.CaseRow{Case: c.Task, Stage: "use", Facts: []clicontract.Fact{}, Evidence: []string{}})
 		}
 		hr := clicontract.CaseRow{Harness: c.Harness, Counts: cellCounts(c), Facts: []clicontract.Fact{}, Evidence: []string{}}
+		if c.Mode == modeKeyless {
+			hr.ReadyUpToAuth = readyCellRow(ready, func(t, h string) bool { return t == c.Task && h == c.Harness })
+			out[i].ReadyUpToAuth = readyCellRow(ready, func(t, _ string) bool { return t == c.Task })
+		}
 		out[i].Harnesses = append(out[i].Harnesses, hr)
 	}
 	for i := range out {
