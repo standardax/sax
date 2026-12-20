@@ -493,6 +493,22 @@ func contractLineKey(typed []string) string {
 	return ""
 }
 
+// lineOn reports whether bool flag name is on in args, as the flag package reads it: its last
+// spelling, bare for true, =v as strconv.ParseBool reads v (a value it can't read is off: the
+// parse refuses it anyway). A presence check would take --estimate-only=false for on. It reads raw
+// words, so a flag's value spelled like the flag counts too: where a spend gate decides, read the
+// command's own parse (parseCommand) instead.
+func lineOn(args []string, name string) bool {
+	on := false
+	for _, a := range args {
+		if n, v, hasV, ok := flagName(a); ok && n == name {
+			b, err := strconv.ParseBool(v)
+			on = !hasV || err == nil && b
+		}
+	}
+	return on
+}
+
 // lineHas reports whether args hold any of the flags names.
 func lineHas(args []string, names ...string) bool {
 	return slices.ContainsFunc(args, func(a string) bool {

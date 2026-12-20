@@ -62,3 +62,44 @@ func hardRules(text string) (string, bool) {
 	}
 	return "", false
 }
+
+// TestSkillsFreeListPaysNothing: the commands the skills call free never call a paid judge.
+// -rejudge (sax report --regrade) and validate --accept judge again where a judged outcome's
+// evidence or criteria changed, so they're asked first, never on the Free list.
+func TestSkillsFreeListPaysNothing(t *testing.T) {
+	chdirRoot(t)
+	b, err := os.ReadFile("skills/README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var free string
+	for _, l := range strings.Split(string(b), "\n") {
+		if strings.HasPrefix(l, "- **Free:**") {
+			free = l
+		}
+	}
+	if free == "" {
+		t.Fatal("skills/README.md has no Free bullet")
+	}
+	c7, err := os.ReadFile("context7.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c7free string
+	for _, s := range strings.Split(string(c7), `"`) {
+		if strings.HasPrefix(s, "Free commands:") {
+			c7free, _, _ = strings.Cut(s, " spends money")
+		}
+	}
+	if c7free == "" {
+		t.Fatal("context7.json has no Free commands rule")
+	}
+	for name, text := range map[string]string{"skills/README.md": free, "context7.json": c7free} {
+		if strings.Contains(text, "with or without `-rejudge`") || strings.Contains(text, "with or without -rejudge") {
+			t.Errorf("%s lists -rejudge as free", name)
+		}
+	}
+	if !strings.Contains(free, "`sax validate` (without `--live`, `--judges` or `--accept`)") {
+		t.Error("skills/README.md's Free bullet doesn't keep validate --accept out of it")
+	}
+}
