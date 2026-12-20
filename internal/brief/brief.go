@@ -157,20 +157,24 @@ func (c *capture) keep(q probe.Request, r *probe.Response) {
 	}
 	switch q.Method {
 	case "", "GET":
-		if !readable(r.Header["content-type"]) {
-			return
-		}
 		u := r.URL
 		if r.FinalURL != "" {
 			u = r.FinalURL
 		}
-		if old := c.gets[u]; old == nil || len(r.Body) > len(old.Body) {
+		// An llms.txt is kept as the probe reads it (a 200 that isn't a page), whatever its Content-Type says.
+		llms := r.Status == 200 && (llmsPath(r.URL) || llmsPath(u)) && !probe.LooksHTML(r.Body, r.Header["content-type"])
+		if !llms && !readable(r.Header["content-type"]) {
+			return
+		}
+		// The larger answer wins, but never over a 200 (a later check's error page doesn't hide what was read).
+		better := func(old *probe.Response) bool {
+			return old == nil || (r.Status == 200) == (old.Status == 200) && len(r.Body) > len(old.Body) || r.Status == 200 && old.Status != 200
+		}
+		if better(c.gets[u]) {
 			c.gets[u] = r
 		}
-		if r.URL != u {
-			if old := c.gets[r.URL]; old == nil || len(r.Body) > len(old.Body) {
-				c.gets[r.URL] = r
-			}
+		if r.URL != u && better(c.gets[r.URL]) {
+			c.gets[r.URL] = r
 		}
 	case "POST":
 		if strings.Contains(string(q.Body), `"tools/list"`) {
@@ -244,7 +248,11 @@ func Run(ctx context.Context, c *Client, t Target) (*Brief, *probe.Report) {
 	found := d.hosts(t)
 	d.walls(t.Docs)
 	_, hinted := d.robotsHints(origins(append(append([]string{t.URL}, t.Docs...), found...), c.local))
-	b.LLMS, b.Pages = readDocs(ctx, c, t, domains, &b.Notes, d, found, hinted)
+	var read []string
+	if rep.LLMSTxt != nil {
+		read = rep.LLMSTxt.URLs
+	}
+	b.LLMS, b.Pages = readDocs(ctx, c, t, domains, &b.Notes, d, found, hinted, read, landedHost(c, t.URL))
 	b.Pages = d.twins(b.Pages)
 	docsOrigins := origins(append(append(append([]string{t.URL}, t.Docs...), found...), pageURLs(b.Pages)...), c.local)
 	if len(b.Pages) < MaxPages {
@@ -285,6 +293,27 @@ func Run(ctx context.Context, c *Client, t Target) (*Brief, *probe.Report) {
 	derive(b)
 	b.Found.Requests = len(c.Exchanges())
 	return b, rep
+}
+
+// llmsPath reports a URL whose path is an llms.txt (asked for, or where it landed).
+func llmsPath(u string) bool {
+	p, err := url.Parse(u)
+	return err == nil && strings.HasSuffix(p.Path, "/llms.txt")
+}
+
+// landedHost is the host the home page landed on when it moved to another (example.com/ to www.example.com/): the
+// probe's answer, unless it was a sign-in page. "" when it didn't move or wasn't read.
+func landedHost(c *Client, home string) string {
+	r := c.cap.get(home)
+	if r == nil || r.Status != 200 || r.FinalURL == "" || probe.BehindSignIn(r) {
+		return ""
+	}
+	f, err := url.Parse(r.FinalURL)
+	h, err2 := url.Parse(home)
+	if err != nil || err2 != nil || strings.EqualFold(f.Host, h.Host) {
+		return ""
+	}
+	return f.Host
 }
 
 // SetCLI adds a CLI's help tree read in the sandbox (cli.go) and derives again.
