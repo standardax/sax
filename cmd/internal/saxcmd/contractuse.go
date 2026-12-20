@@ -438,6 +438,7 @@ func plural(n int, one, many string) string {
 // with its folder as evidence.
 func (u *useRun) caseRows(keep func(string) bool) []clicontract.CaseRow {
 	var out []clicontract.CaseRow
+	sums := u.sums()
 	for _, c := range u.cases {
 		if !keep(c) {
 			continue
@@ -446,7 +447,7 @@ func (u *useRun) caseRows(keep func(string) bool) []clicontract.CaseRow {
 		row := clicontract.CaseRow{Case: c, Stage: "use", Counts: cellCounts(tot),
 			Basis: u.basisOf(func(a useAttempt) bool { return a.sum.Task == c }), Facts: []clicontract.Fact{}, Evidence: []string{}}
 		ready := u.ready(func(x string) bool { return x == c })
-		row.ReadyUpToAuth = readyCellCounts(ready, u.sums(), func(t, _ string) bool { return t == c })
+		row.ReadyUpToAuth = readyCellCounts(ready, sums, func(t, _ string) bool { return t == c })
 		if d := u.caseFolder(c); d != "" {
 			row.Evidence = append(row.Evidence, d+"/")
 		}
@@ -457,7 +458,7 @@ func (u *useRun) caseRows(keep func(string) bool) []clicontract.CaseRow {
 			}
 			hr := clicontract.CaseRow{Harness: h, Counts: cellCounts(x),
 				Basis: u.basisOf(func(a useAttempt) bool { return a.sum.Task == c && a.sum.Harness == h }), Facts: []clicontract.Fact{}, Evidence: []string{},
-				ReadyUpToAuth: readyCellCounts(ready, u.sums(), func(t, hh string) bool { return t == c && hh == h })}
+				ReadyUpToAuth: readyCellCounts(ready, sums, func(t, hh string) bool { return t == c && hh == h })}
 			for _, a := range u.attempts {
 				if a.sum.Task != c || a.sum.Harness != h || a.sum.Mode == modeKeyless && u.mode != modeKeyless {
 					continue // a keyless attempt beside keyed ones isn't counted (SummarizeSucceeded)
