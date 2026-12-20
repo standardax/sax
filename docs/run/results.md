@@ -51,6 +51,10 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
      too, unless the fault of the test's own voids it first; it fails only past the request cap, on a violated
      `never` (a key left in the workspace), or a check that panicked or that the run's failure decided.
   9. **`pass`** otherwise.
+- **Ready up to auth** (verdict.json's `ready_up_to_auth`, `results.Verdict.ReadyUpToAuth`): a keyless use attempt's
+  readiness, beside its state and never part of it ([keyless runs](../author/keyless.md#ready-up-to-auth)). Settling
+  limits it by the state: a `void` run or a pick has none; a `fail` on the request cap or a violated `never` is
+  `not_ready` (`blocked_by: "state"`); a check that errored makes it `unknown`. Verdicts from before it have none.
 - **Passed** (`results.Run.Passed`, verdict.json's `passed`): the state is `pass`. Pass rates are pass over pass and
   fail; `report` counts not graded and void runs apart, void by its fault's kind. A verdict.json written before
   states (schema version 4) still reads: it settles by the rule before them (pass or fail on its deciding

@@ -882,6 +882,32 @@ type ProviderWait (comparable) struct
 type Read (comparable) struct
 	embedded Event Event
 	Path string `json:"path"`
+type Readiness (not comparable) struct
+	Result string `json:"result"`
+	Why string `json:"why"`
+	Rules string `json:"rules"`
+	GradedRequest string `json:"graded_request,omitempty"`
+	Checks ReadyChecks `json:"checks"`
+	Wall *ReadyWall `json:"wall,omitempty"`
+	BlockedBy string `json:"blocked_by,omitempty"`
+type ReadyCheck (not comparable) struct
+	Result string `json:"result"`
+	Parts []ReadyPart `json:"parts"`
+	Why string `json:"why,omitempty"`
+type ReadyChecks (not comparable) struct
+	Docs ReadyCheck `json:"docs"`
+	Request ReadyCheck `json:"request"`
+	AuthWall ReadyCheck `json:"auth_wall"`
+type ReadyPart (not comparable) struct
+	Part string `json:"part"`
+	Result string `json:"result"`
+	Basis string `json:"basis"`
+	Evidence []string `json:"evidence,omitempty"`
+	Why string `json:"why,omitempty"`
+type ReadyWall (comparable) struct
+	Evidence string `json:"evidence"`
+	Status int `json:"status"`
+	Kind string `json:"kind"`
 type Record (not comparable) struct
 	SchemaVersion int `json:"schema_version,omitempty"`
 	Case string `json:"case"`
@@ -1485,6 +1511,7 @@ type Verdict (not comparable) struct
 	RequestCap string `json:"request_cap,omitempty"`
 	Pick bool `json:"pick,omitempty"`
 	Keyless bool `json:"keyless,omitempty"`
+	ReadyUpToAuth *Readiness `json:"ready_up_to_auth,omitempty"`
 	ProcessBasis string `json:"process_basis,omitempty"`
 	Process *ProcessCompare `json:"process,omitempty"`
 	method (T) MarshalJSON() ([]byte, error)

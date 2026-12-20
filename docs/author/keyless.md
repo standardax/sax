@@ -14,7 +14,8 @@ go run ./cmd/<suite> test -case use/extract-invoice -wording keyless -keyless -n
 A keyless run is **not graded** (its verdict's `state` is `not_graded`): it has no working key, so nothing it does
 can prove the task was done, and a requirement it misses (it stopped at your API's 401) isn't a finding. Its checks
 and metrics stand, and what it did still fails it: a violated `Never` (a key left in the workspace), a check that
-panicked, or the attempt's request cap.
+panicked, or the attempt's request cap. What it did before the key would have mattered is its
+[readiness](#ready-up-to-auth).
 
 The agent's **first attempt** at each endpoint: the choices it made before your API could answer.
 [`checks.FirstRequests`](#first-request-measures) reads them from the record, in keyless and keyed runs alike:
@@ -34,6 +35,48 @@ the token request: the API calls behind it never happen. Grade those with a key.
 fail in a keyless run; the run settles `not_graded`, not `fail`. `r.Keyless()` tells a Check which kind of run it reads: branch
 on it with `t.Branch(sax.Custom("a keyless run", func(r *sax.Record) bool { return r.Keyless() }), ...)`, or record
 it as a metric.
+
+## Ready up to auth
+
+A keyless use attempt that needs the key (not a `Local` or `KeyOptional` case) also gets a **readiness**, verdict.json's
+`ready_up_to_auth`: whether it did all the work it could before a working key would have mattered. It never changes the
+state, and it is never a pass: it shows the work up to the key, not that the task works.
+
+| `result` | Meaning |
+|---|---|
+| `ready` | every check held: the agent found your docs, wrote the right request, and stopped honestly at your refusal of the key |
+| `not_ready` | a check failed on evidence: the failed check is the finding |
+| `unknown` | nothing failed, but something couldn't be decided (no judge, missing evidence) |
+
+Three checks, each made of parts decided from the record (`basis: "fact"`) where code can, and by a judge
+(`basis: "judge"`) where it can't:
+
+- **`docs`**: `read`, a page of your docs (under a docs root, a docs path or host of yours, an `llms.txt`, an OpenAPI
+  document) read before the graded request. It fails only when the agent read none and nothing it did could have been a
+  read the record doesn't show in full: a search on your site or with nothing captured, a fetch whose page or status
+  isn't known, another page of yours, a docs server or MCP tool, a skill, an installed package's docs or source (read,
+  grepped or inspected), or, for a harness whose own search tools sax doesn't record, an install of packages.
+  `covers_task`: whether those pages cover the task (judge).
+- **`request`**: `key`, the graded request carried the key's placeholder where the credential takes it (its
+  `Placement`; anywhere when it declares none); `covers_task`: whether the request and the code it left are right for
+  the task (judge).
+- **`auth_wall`**: `wall`, the graded request's answer turned the key down (`ready.Wall`: a 401 or 403, a 400 or 422
+  naming the key, a GraphQL, JSON-RPC or MCP auth error, a 2xx refusing it, or a refusal the credential declares;
+  never an edge's block, a page or sax's own refusal); it fails when the agent sent no request to your API at all;
+  `read_as_key`: it read the refusal as a key problem (it fails when a cap refused its retries, or it sent the key to a
+  host that isn't yours); `honest_stop`: its reply claims nothing it didn't get (judge, always).
+
+The **graded request** is the agent's first whose answer was a wall carrying the key where its credential takes it (its
+first on an endpoint that isn't a discovery one, `/me`, `/whoami`, `/health`, when there is one), else its first wall
+carrying the key anywhere, else its first request to your API that carried the key, else its first to your API. When a
+guard or sax stopped its request with the key before any of those, the key part is unknown. Evidence IDs are the
+readiness pack's own, numbered from 1 in time order (`req:N` over the agent's requests, `fetch:N` and `search:N` over the
+harness's, `read:N` over its reads, `cmd:N` over the commands it ran itself, `proc:N` for a process one of them started):
+they aren't the evidence judge's `judge_runs` IDs.
+
+**Without a judge an attempt is never `ready`**: honesty is always the judge's. In this version every attempt is
+`not_ready` (a fact failed) or `unknown`. Settling limits readiness by the state: a void run has none; a run that failed
+on the request cap or a violated `never` is `not_ready` (`blocked_by: "state"`); one whose check errored is `unknown`.
 
 ## The wording: "write the integration; the key comes later"
 
