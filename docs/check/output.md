@@ -228,9 +228,12 @@ A list a command has is present, empty rather than null; a table a command doesn
 
 `--json-file <path>` writes that same object to a file as well, whatever `--format` says: the command's envelope, or
 the `sax.error.v1` of a failure before it had data. So a script or service can keep the text (a run's progress on
-stderr as it runs) and still read the typed result. The file is written whole, owner-only, once the command ends;
-no folder is made, and a write that fails is a warning on stderr that changes no exit code. Only the commands that
-print this output take it (`sax version` and `sax help` don't); the file's `command` leaves the flag out.
+stderr as it runs) and still read the typed result. The file is written whole, owner-only, once the command ends,
+replacing a file already at the path (a symbolic link there is replaced, never followed); no folder is made, and a
+write that fails is a warning on stderr that changes no exit code. If sax can't build the command's result (a bug in
+sax: the text says so and prints the command's earlier output), the file holds a `sax.error.v1` saying that. Only
+the commands that print this output take it (`sax version` and `sax help` don't); the file's `command` leaves the
+flag out.
 
 ### data
 

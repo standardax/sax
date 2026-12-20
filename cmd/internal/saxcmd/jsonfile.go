@@ -74,7 +74,8 @@ func saveErrorEnvelope(shown []string, e *clicontract.Error) {
 	saveEnvelope(contractPreflight(shown, e, clicontract.Header{}, nil, nil))
 }
 
-// writeWhole writes b to path, owner-only, whole: a temporary file beside it, renamed over it. No
+// writeWhole writes b to path, owner-only, whole: a temporary file beside it, renamed over it, so a
+// file already there is replaced (a symbolic link there is replaced, never written through). No
 // folder is made.
 func writeWhole(path string, b []byte) error {
 	dir := filepath.Dir(path)
