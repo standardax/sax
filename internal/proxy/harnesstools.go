@@ -155,6 +155,9 @@ func providerTools(meter string, f map[string]json.RawMessage) []string {
 		}
 	case MeterGemini:
 		for _, t := range tools {
+			if len(t) == 0 {
+				add("unreadable:tools") // a tool that says nothing of what it is
+			}
 			for k, v := range t {
 				if string(bytes.TrimSpace(v)) == "null" {
 					continue

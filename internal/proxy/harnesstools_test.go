@@ -45,6 +45,7 @@ func TestProviderToolsClassified(t *testing.T) {
 		{MeterGemini, `{"tools":[{"urlContext":{}},{"codeExecution":{}},{"somethingNew":{}}]}`, []string{"gemini:url_context", "gemini:code_execution", "gemini:unknown"}},
 		{MeterGemini, `{"cachedContent":"cachedContents/1"}`, []string{"gemini:cached_content"}},
 		{MeterGemini, `{"tools":null}`, nil},
+		{MeterGemini, `{"tools":[{}]}`, []string{"unreadable:tools"}},
 	} {
 		f, ok := callFields([]byte(c.body))
 		if !ok {
