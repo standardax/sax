@@ -698,7 +698,7 @@ func useOutput(r contractInput, u *useRun, keep func(string) bool) clicontract.O
 // that ran first, then use's, in one output; a vendor.json of tasks' check, from its folder.
 func buildTestAll(r contractInput) (clicontract.Output, error) {
 	if r.op.Handler == opCheck {
-		return buildCheckFolder(r, r.dir, &r.op, !lineHas(r.line.shown, "full"))
+		return buildCheckFolder(r, r.dir, &r.op, !lineOn(r.line.shown, "full"))
 	}
 	o, err := buildUse(r)
 	if err != nil {
@@ -731,7 +731,7 @@ func stoppedTestBase(r contractInput, rec *refusal.Record, why string) *clicontr
 		return nil
 	}
 	shown := r.line.shown
-	h := clicontract.Header{Subject: configSubject(configOfRun(r.op), !lineHas(shown, "full")), Stages: []string{},
+	h := clicontract.Header{Subject: configSubject(configOfRun(r.op), !lineOn(shown, "full")), Stages: []string{},
 		Harnesses: lineHarnesses(shown), Est: clicontract.Unknown(), ElapsedS: r.elapsed}
 	if hs := opHarnesses(suiteLineOf(r.op).cmd); len(hs) > 0 && suiteCommand(r.op) == "run" {
 		h.Harnesses = hs
