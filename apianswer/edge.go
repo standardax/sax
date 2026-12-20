@@ -71,8 +71,12 @@ func EdgeBlockOf(status int, h http.Header, respBody []byte) string {
 	return ""
 }
 
-// Excerpt is b as valid UTF-8, whitespace collapsed, up to n bytes (cut at a character).
+// Excerpt is b as valid UTF-8, whitespace collapsed, up to n bytes (cut at a character); "" for n
+// below 1.
 func Excerpt(b []byte, n int) string {
+	if n < 1 {
+		return ""
+	}
 	if len(b) > 4*n {
 		b = b[:4*n]
 	}

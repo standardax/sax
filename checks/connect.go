@@ -157,12 +157,8 @@ func AuthErrorBodies(r *sax.Record, c sax.Credential) []AuthErrorBody {
 // object, data and result among them, is the API's data ({"data":{"status":"failed"}}), not its answer.
 var envelopes = map[string]bool{"status": true, "response": true, "meta": true, "error": true, "body": true, "payload": true}
 
-// Moved to internal/apianswer (shared with package ready); these names keep checks' callers as they were.
-var (
-	authMessageRE      = apianswer.AuthMessageRE
-	rejectionMessageRE = apianswer.RejectionMessageRE
-	messageKeys        = apianswer.MessageKeys
-)
+// The answer readers moved to package apianswer (shared with package ready); these names keep
+// checks' callers as they were.
 
 func anyObject(body []byte, envelope map[string]bool, test func(map[string]json.RawMessage) bool) bool {
 	return apianswer.AnyObject(body, envelope, test)
@@ -181,7 +177,7 @@ func rpcAuthError(b []byte) bool           { return apianswer.RPCAuthError(b) }
 //   - status: "fail", "failed" or "error";
 //   - success or ok: false;
 //   - status, code or statuscode: 401 or 403 (a number or a string);
-//   - a message (messageKeys) in an auth failure's words (authMessageRE).
+//   - a message (apianswer.MessageKey) in an auth failure's words (apianswer.AuthMessage).
 //
 // A JSON-RPC answer (a "jsonrpc" key) never does: its errors come in a 200 by design. A body cut by
 // the record's cap doesn't parse, so it never does either.
@@ -226,7 +222,7 @@ func errorKeys(obj map[string]json.RawMessage) bool {
 	}
 	for k, v := range obj {
 		var s string
-		if messageKeys[k] && json.Unmarshal(v, &s) == nil && authMessageRE.MatchString(s) {
+		if apianswer.MessageKey(k) && json.Unmarshal(v, &s) == nil && apianswer.AuthMessage(s) {
 			return true
 		}
 	}

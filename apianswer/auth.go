@@ -8,13 +8,13 @@ import (
 	"strings"
 )
 
-// AuthMessageRE is an auth failure's wording in a message.
-var AuthMessageRE = regexp.MustCompile(`(?i)\b(unauthori[sz]ed|unauthenticated|(authentication|authorization) failed|` +
+// authMessageRE is an auth failure's wording in a message.
+var authMessageRE = regexp.MustCompile(`(?i)\b(unauthori[sz]ed|unauthenticated|(authentication|authorization) failed|` +
 	`invalid (api[ _-]?)?(key|token|credentials)|missing (api[ _-]?)?(key|token)|` +
 	`(api[ _-]?)?(key|token) (is )?(invalid|missing|required|expired))\b`)
 
-// MessageKeys are the keys whose string authErrorShaped reads for AuthMessageRE.
-var MessageKeys = map[string]bool{"message": true, "msg": true, "error": true, "error_message": true, "errormessage": true,
+// messageKeys are the keys whose string authErrorShaped reads for authMessageRE.
+var messageKeys = map[string]bool{"message": true, "msg": true, "error": true, "error_message": true, "errormessage": true,
 	"error_description": true, "errordescription": true, "detail": true, "reason": true}
 
 // AnyObject reports whether body is a JSON object (not a JSON-RPC answer) that test holds for, or
@@ -64,29 +64,29 @@ var rejectionEnvelopes = map[string]bool{"status": true, "response": true, "meta
 // AuthRejectionShaped reports whether body is a JSON object that turns the key down, in the object
 // or in a rejectionEnvelopes key's object one level down, none of which says it succeeded or carries data
 // (success or ok true, error false or "no"/"ok", status "ok", "success" or "succeeded"):
-//   - a message (MessageKeys) of at most 200 bytes in an auth failure's words (AuthMessageRE);
+//   - a message (messageKeys) of at most 200 bytes in an auth failure's words (authMessageRE);
 //   - status, code, statuscode or status_code 401 or 403 (a number or a string), beside a message.
 //
 // It's authErrorShaped's auth-only part, read in keyed runs too (KeylessOutcome): a JSON-RPC answer
 // never is, and a body cut by the record's cap doesn't parse.
 func AuthRejectionShaped(body []byte) bool {
 	// Success or data anywhere it reads (the object or an envelope) makes the answer a served one.
-	if AnyObject(body, rejectionEnvelopes, Succeeded) {
+	if AnyObject(body, rejectionEnvelopes, succeeded) {
 		return false
 	}
 	return AnyObject(body, rejectionEnvelopes, rejectionKeys)
 }
 
-// RejectionMessageRE is AuthRejectionShaped's wording: AuthMessageRE's and two more phrases.
-var RejectionMessageRE = regexp.MustCompile(`(?i)\bnot authenticated\b|\bauthentication required\b|` + AuthMessageRE.String())
+// rejectionMessageRE is AuthRejectionShaped's wording: authMessageRE's and two more phrases.
+var rejectionMessageRE = regexp.MustCompile(`(?i)\bnot authenticated\b|\bauthentication required\b|` + authMessageRE.String())
 
 // payloadKeys are keys that carry an answer's data: an object holding one beside its message is
 // a record (a delivery's 403, a note's text), not a rejection.
 var payloadKeys = []string{"id", "data", "result", "results", "items"}
 
-// Succeeded reports whether an object, its keys lower-cased, says it succeeded, or carries data
+// succeeded reports whether an object, its keys lower-cased, says it succeeded, or carries data
 // (payloadKeys, not null).
-func Succeeded(obj map[string]json.RawMessage) bool {
+func succeeded(obj map[string]json.RawMessage) bool {
 	for _, k := range payloadKeys {
 		if v, ok := obj[k]; ok && strings.TrimSpace(string(v)) != "null" {
 			return true
@@ -120,11 +120,11 @@ func rejectionKeys(obj map[string]json.RawMessage) bool {
 	message := false
 	for k, v := range obj {
 		var s string
-		if !MessageKeys[k] || strings.TrimSpace(string(v)) == "null" || json.Unmarshal(v, &s) != nil || strings.TrimSpace(s) == "" {
+		if !messageKeys[k] || strings.TrimSpace(string(v)) == "null" || json.Unmarshal(v, &s) != nil || strings.TrimSpace(s) == "" {
 			continue
 		}
 		message = true
-		if len(s) <= 200 && RejectionMessageRE.MatchString(s) {
+		if len(s) <= 200 && rejectionMessageRE.MatchString(s) {
 			return true
 		}
 	}
@@ -152,7 +152,7 @@ func rejectionKeys(obj map[string]json.RawMessage) bool {
 
 // RPCAuthError reports whether b, the answer to a JSON-RPC request, is a JSON-RPC 2.0 error in an auth failure's
 // words: every message (one, a batch, or an event stream's events, each event's data lines joined) is a response
-// with an id, an error object whose message reads as one (RejectionMessageRE) and no result.
+// with an id, an error object whose message reads as one (rejectionMessageRE) and no result.
 func RPCAuthError(b []byte) bool {
 	var payloads [][]byte
 	if json.Valid(b) {
@@ -199,7 +199,14 @@ func RPCAuthError(b []byte) bool {
 			return false
 		}
 		msg, _ := e["message"].(string)
-		return len(msg) <= 200 && RejectionMessageRE.MatchString(msg)
+		return len(msg) <= 200 && rejectionMessageRE.MatchString(msg)
 	}
 	return len(msgs) > 0 && !slices.ContainsFunc(msgs, func(v any) bool { return !authFailed(v) })
 }
+
+// AuthMessage reports whether s, a message, is in an auth failure's words.
+func AuthMessage(s string) bool { return authMessageRE.MatchString(s) }
+
+// MessageKey reports whether k, a JSON key in lower case, is one whose string is an answer's message
+// ("message", "error", "detail"…).
+func MessageKey(k string) bool { return messageKeys[k] }

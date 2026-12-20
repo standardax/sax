@@ -30,6 +30,7 @@ type wallFixture struct {
 			Blocked    string              `json:"blocked"`
 			Lookup     string              `json:"lookup"`
 			Harness    bool                `json:"harness_traffic"`
+			Replay     string              `json:"replay"`
 		} `json:"request"`
 	} `json:"cases"`
 }
@@ -49,7 +50,7 @@ func TestWallFixtures(t *testing.T) {
 	for _, c := range f.Cases {
 		r := c.Request
 		q := &results.Request{Event: rec.Event{Source: r.Source, Turn: r.Turn}, Method: r.Method, URL: r.URL, Header: r.Header,
-			Body: []byte(r.Body), Status: r.Status, RespHeader: r.RespHeader, RespBody: []byte(r.RespBody), Refused: r.Refused, Blocked: r.Blocked, Lookup: r.Lookup, Harness: r.Harness}
+			Body: []byte(r.Body), Status: r.Status, RespHeader: r.RespHeader, RespBody: []byte(r.RespBody), Refused: r.Refused, Blocked: r.Blocked, Lookup: r.Lookup, Harness: r.Harness, Replay: r.Replay}
 		kind, ok := Wall(q, f.Scope)
 		if string(kind) != c.Want || ok != (c.Want != "") {
 			t.Errorf("%s: Wall = %q, %v; want %q", c.Name, kind, ok, c.Want)

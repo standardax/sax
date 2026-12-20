@@ -10,12 +10,15 @@ import (
 const ph = "ph_test_0123456789abcdef0123"
 
 func req(method, url string, status int, header map[string][]string, body string) *results.Request {
-	return &results.Request{Method: method, URL: url, Status: status, Header: header, RespBody: []byte(body)}
+	if header == nil {
+		header = map[string][]string{"Authorization": {"Bearer " + ph}}
+	}
+	return &results.Request{Event: results.Event{Source: "shell"}, Method: method, URL: url, Status: status, Header: header, RespBody: []byte(body)}
 }
 
 // A wildcard scope and a token URL on its own host, a default port and a trailing slash written out.
 func TestWallScope(t *testing.T) {
-	s := Scope{Hosts: []string{"*.example.com", "api.other.test:8443"}, TokenURL: "https://auth.vendor.test:443/oauth/token/"}
+	s := Scope{Hosts: []string{"*.example.com", "api.other.test:8443"}, TokenURL: "https://auth.vendor.test:443/oauth/token/", Placeholders: []string{ph}}
 	for _, c := range []struct {
 		url  string
 		want bool

@@ -22,3 +22,14 @@ func TestAuthRejectionShaped(t *testing.T) {
 		}
 	}
 }
+
+func TestExcerptLengths(t *testing.T) {
+	for _, n := range []int{-1, 0} {
+		if got := Excerpt([]byte("abc"), n); got != "" {
+			t.Errorf("Excerpt(n=%d) = %q", n, got)
+		}
+	}
+	if got := Excerpt([]byte("a  b\nc"), 3); got != "a b" {
+		t.Errorf("Excerpt = %q", got)
+	}
+}

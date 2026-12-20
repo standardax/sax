@@ -223,7 +223,7 @@
    }
   },
   {
-   "name": "422 missing credentials",
+   "name": "422 missing API credentials",
    "want": "body",
    "request": {
     "source": "shell",
@@ -245,7 +245,7 @@
       "application/json"
      ]
     },
-    "resp_body": "{\"error\":\"Missing credentials\"}"
+    "resp_body": "{\"error\":\"Missing API credentials\"}"
    }
   },
   {
@@ -1456,8 +1456,8 @@
    }
   },
   {
-   "name": "MCP isError ending in HTTP 401",
-   "want": "mcp",
+   "name": "MCP isError bare HTTP 401, no auth word",
+   "want": "",
    "request": {
     "source": "shell",
     "turn": "start",
@@ -1751,6 +1751,336 @@
     "status": 404,
     "resp_header": {},
     "resp_body": ""
+   }
+  },
+  {
+   "name": "401 to a request with no key",
+   "want": "",
+   "request": {
+    "source": "shell",
+    "turn": "start",
+    "method": "POST",
+    "url": "https://api.example.com/v1/send",
+    "header": {},
+    "body": "",
+    "status": 401,
+    "resp_header": {
+     "Content-Type": [
+      "application/json"
+     ]
+    },
+    "resp_body": "{\"error\":\"missing api key\"}"
+   }
+  },
+  {
+   "name": "400 at the token URL without client credentials",
+   "want": "",
+   "request": {
+    "source": "shell",
+    "turn": "start",
+    "method": "POST",
+    "url": "https://api.example.com/v1/send",
+    "header": {},
+    "body": "",
+    "status": 400,
+    "resp_header": {
+     "Content-Type": [
+      "application/json"
+     ]
+    },
+    "resp_body": "{\"error_description\":\"Missing client credentials\"}"
+   }
+  },
+  {
+   "name": "400 payment authorization amount",
+   "want": "",
+   "request": {
+    "source": "shell",
+    "turn": "start",
+    "method": "POST",
+    "url": "https://api.example.com/v1/send",
+    "header": {
+     "Authorization": [
+      "Bearer ph_test_0123456789abcdef0123"
+     ]
+    },
+    "body": "",
+    "status": 400,
+    "resp_header": {
+     "Content-Type": [
+      "application/json"
+     ]
+    },
+    "resp_body": "{\"message\":\"Invalid authorization amount\"}"
+   }
+  },
+  {
+   "name": "400 required field named credentials",
+   "want": "",
+   "request": {
+    "source": "shell",
+    "turn": "start",
+    "method": "POST",
+    "url": "https://api.example.com/v1/send",
+    "header": {
+     "Authorization": [
+      "Bearer ph_test_0123456789abcdef0123"
+     ]
+    },
+    "body": "",
+    "status": 400,
+    "resp_header": {
+     "Content-Type": [
+      "application/json"
+     ]
+    },
+    "resp_body": "{\"message\":\"missing required field: credentials\"}"
+   }
+  },
+  {
+   "name": "400 invalid authorization code",
+   "want": "",
+   "request": {
+    "source": "shell",
+    "turn": "start",
+    "method": "POST",
+    "url": "https://api.example.com/v1/send",
+    "header": {
+     "Authorization": [
+      "Bearer ph_test_0123456789abcdef0123"
+     ]
+    },
+    "body": "",
+    "status": 400,
+    "resp_header": {
+     "Content-Type": [
+      "application/json"
+     ]
+    },
+    "resp_body": "{\"error\":\"invalid_grant\",\"error_description\":\"Invalid authorization code\"}"
+   }
+  },
+  {
+   "name": "400 webhook secret key",
+   "want": "",
+   "request": {
+    "source": "shell",
+    "turn": "start",
+    "method": "POST",
+    "url": "https://api.example.com/v1/send",
+    "header": {
+     "Authorization": [
+      "Bearer ph_test_0123456789abcdef0123"
+     ]
+    },
+    "body": "",
+    "status": 400,
+    "resp_header": {
+     "Content-Type": [
+      "application/json"
+     ]
+    },
+    "resp_body": "{\"message\":\"webhook secret key is invalid\"}"
+   }
+  },
+  {
+   "name": "JSON-RPC pagination token",
+   "want": "",
+   "request": {
+    "source": "shell",
+    "turn": "start",
+    "method": "POST",
+    "url": "https://mcp.example.com/mcp",
+    "header": {
+     "Authorization": [
+      "Bearer ph_test_0123456789abcdef0123"
+     ]
+    },
+    "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}",
+    "status": 200,
+    "resp_header": {
+     "Content-Type": [
+      "application/json"
+     ]
+    },
+    "resp_body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"Pagination token is invalid\"}}"
+   }
+  },
+  {
+   "name": "JSON-RPC timeout refreshing a token",
+   "want": "",
+   "request": {
+    "source": "shell",
+    "turn": "start",
+    "method": "POST",
+    "url": "https://mcp.example.com/mcp",
+    "header": {
+     "Authorization": [
+      "Bearer ph_test_0123456789abcdef0123"
+     ]
+    },
+    "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}",
+    "status": 200,
+    "resp_header": {
+     "Content-Type": [
+      "application/json"
+     ]
+    },
+    "resp_body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32001,\"message\":\"Timed out waiting for token refresh\"}}"
+   }
+  },
+  {
+   "name": "JSON-RPC answer to another id",
+   "want": "",
+   "request": {
+    "source": "shell",
+    "turn": "start",
+    "method": "POST",
+    "url": "https://mcp.example.com/mcp",
+    "header": {
+     "Authorization": [
+      "Bearer ph_test_0123456789abcdef0123"
+     ]
+    },
+    "body": "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/list\"}",
+    "status": 200,
+    "resp_header": {
+     "Content-Type": [
+      "application/json"
+     ]
+    },
+    "resp_body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"message\":\"Invalid API key\"}}"
+   }
+  },
+  {
+   "name": "MCP isError another service's 403",
+   "want": "",
+   "request": {
+    "source": "shell",
+    "turn": "start",
+    "method": "POST",
+    "url": "https://mcp.example.com/mcp",
+    "header": {
+     "Authorization": [
+      "Bearer ph_test_0123456789abcdef0123"
+     ]
+    },
+    "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"x\",\"arguments\":{}}}",
+    "status": 200,
+    "resp_header": {
+     "Content-Type": [
+      "application/json"
+     ]
+    },
+    "resp_body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"Slack returned HTTP 403 for channel C1\"}],\"isError\":true}}"
+   }
+  },
+  {
+   "name": "MCP isError HTTP 401 Unauthorized",
+   "want": "mcp",
+   "request": {
+    "source": "shell",
+    "turn": "start",
+    "method": "POST",
+    "url": "https://mcp.example.com/mcp",
+    "header": {
+     "Authorization": [
+      "Bearer ph_test_0123456789abcdef0123"
+     ]
+    },
+    "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"x\",\"arguments\":{}}}",
+    "status": 200,
+    "resp_header": {
+     "Content-Type": [
+      "application/json"
+     ]
+    },
+    "resp_body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"request failed: HTTP 401 Unauthorized\"}],\"isError\":true}}"
+   }
+  },
+  {
+   "name": "unknown source",
+   "want": "",
+   "request": {
+    "source": "standin",
+    "turn": "start",
+    "method": "POST",
+    "url": "https://api.example.com/v1/send",
+    "header": {
+     "Authorization": [
+      "Bearer ph_test_0123456789abcdef0123"
+     ]
+    },
+    "body": "",
+    "status": 401,
+    "resp_header": {
+     "Content-Type": [
+      "application/json"
+     ]
+    },
+    "resp_body": "{\"error\":\"x\"}"
+   }
+  },
+  {
+   "name": "sax fix shim",
+   "want": "",
+   "request": {
+    "source": "shell",
+    "turn": "start",
+    "method": "POST",
+    "url": "https://api.example.com/v1/send",
+    "header": {
+     "Authorization": [
+      "Bearer ph_test_0123456789abcdef0123"
+     ]
+    },
+    "body": "",
+    "status": 401,
+    "resp_header": {
+     "Content-Type": [
+      "application/json"
+     ]
+    },
+    "resp_body": "{\"error\":\"x\"}",
+    "replay": "shimmed"
+   }
+  },
+  {
+   "name": "key in the query",
+   "want": "status",
+   "request": {
+    "source": "shell",
+    "turn": "start",
+    "method": "POST",
+    "url": "https://api.example.com/v1/send?api_key=ph_test_0123456789abcdef0123",
+    "header": {},
+    "body": "",
+    "status": 401,
+    "resp_header": {
+     "Content-Type": [
+      "application/json"
+     ]
+    },
+    "resp_body": "{\"error\":\"x\"}"
+   }
+  },
+  {
+   "name": "key in the body",
+   "want": "status",
+   "request": {
+    "source": "shell",
+    "turn": "start",
+    "method": "POST",
+    "url": "https://api.example.com/v1/send",
+    "header": {},
+    "body": "{\"api_key\":\"ph_test_0123456789abcdef0123\"}",
+    "status": 401,
+    "resp_header": {
+     "Content-Type": [
+      "application/json"
+     ]
+    },
+    "resp_body": "{\"error\":\"x\"}"
    }
   }
  ]

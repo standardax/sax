@@ -11,6 +11,9 @@ command's. The internal packages never import `sax`. Each harness is one package
 that registers its `Def` (defaults, key and hosts, traits, home and MCP configuration, sessions) in
 `internal/harness`'s registry; the runner names none of them. `internal/saxhook` holds two factories `sax` sets in
 its init, so `saxtest` (and the tests of `checks` and `cmd/internal/saxcmd`) reach its unexported evaluation without a public API.
+Two public packages read records without importing `sax`: `apianswer` (whether an answer is an edge's block or turns
+the key down, from its status, headers and body; `checks` reads answers through it) and `ready` (whether an answer was
+the product refusing a keyless attempt's key, `Wall`), so the grader and readers of run folders share one reading.
 Vendors a suite may not use are integrations it links by choice: 1Password (`op://`), Google Cloud (`gcpsm://`,
 `gs://` storage and leases), the jev judge and the Mailtrap inbox each register from an internal package when the
 suite blank-imports `integrations/<vendor>`; the core links none of them (`TestCoreLinksNoIntegration`), and a name an

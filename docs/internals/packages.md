@@ -560,7 +560,7 @@ needs its row in the table, by hand.
 
 - `internal/verdict`: 830 lines; imports nothing from the module.
 
-- `ready`: 530 lines; imports apianswer, pattern, query, results, sse.
+- `ready`: 710 lines; imports apianswer, pattern, query, results, sse.
 
 - `results`: 780 lines; imports proctrace, rec, runfiles, verdict.
 

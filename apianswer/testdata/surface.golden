@@ -1,14 +1,12 @@
 
-var AuthMessageRE *regexp.Regexp
-var MessageKeys map[string]bool
-var RejectionMessageRE *regexp.Regexp
 
 func AnyObject([]byte, map[string]bool, func(map[string]encoding/json/jsontext.Value) bool) bool
+func AuthMessage(string) bool
 func AuthRejectionShaped([]byte) bool
 func EdgeBlockOf(int, net/http.Header, []byte) string
 func Excerpt([]byte, int) string
 func LowerKeys(map[string]encoding/json/jsontext.Value) map[string]encoding/json/jsontext.Value
+func MessageKey(string) bool
 func RPCAuthError([]byte) bool
-func Succeeded(map[string]encoding/json/jsontext.Value) bool
 
 

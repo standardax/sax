@@ -1,7 +1,7 @@
-// Package ready reads what a keyless attempt did before a working key would have mattered: whether
-// the product turned its key down (Wall), and, built on it, whether the work up to that point was
-// ready (docs/author/keyless.md, "Ready up to auth"). It reads records and never imports package
-// sax, so sax's grader and a reader of sax's files (package results) can both use it.
+// Package ready reads what a keyless attempt did before a working key would have mattered, starting
+// with whether the product turned its key down (Wall). It reads records and never imports package
+// sax, so sax's grader and a reader of sax's run files (as package results reads them) can both use
+// it.
 package ready
 
 import (
@@ -128,7 +128,7 @@ func (r Refusal) Validate(scopeHosts []string) error {
 			bad("body_pattern: %q matches an empty body: write what the answer says (body_empty for an empty one)", r.BodyPattern)
 		}
 	}
-	if _, _, err := placement(r.Placement); err != nil {
+	if _, _, err := placementParts(r.Placement); err != nil {
 		bad("placement: %v", err)
 	}
 	switch {
@@ -140,10 +140,10 @@ func (r Refusal) Validate(scopeHosts []string) error {
 	return errors.Join(errs...)
 }
 
-// placement splits a Refusal's Placement into its kind (header, query, basic) and name (the header
+// placementParts splits a Refusal's Placement into its kind (header, query, basic) and name (the header
 // or query parameter's, or user or password). A header is an HTTP token, never Host or
 // Proxy-Authorization (the proxy never swaps a key there).
-func placement(p string) (kind, name string, err error) {
+func placementParts(p string) (kind, name string, err error) {
 	kind, name, ok := strings.Cut(p, ":")
 	switch {
 	case !ok || name == "":
