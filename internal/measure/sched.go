@@ -297,9 +297,9 @@ func (g *spendGate) settle(j *job, held, cost float64, unpriced string) {
 func unknownSpendNote(n int) string {
 	switch {
 	case n == 1:
-		return "1 run's spend is unknown (a model without a price, or a turn that didn't report its spend) and counts as $0: its notes say which"
+		return "1 run's spend is unknown (a model without a price, a turn that didn't report its spend, or a model call the proxy couldn't meter) and counts as $0: its notes say which"
 	case n > 1:
-		return fmt.Sprintf("%d runs' spend is unknown (a model without a price, or a turn that didn't report its spend) and counts as $0: their notes say which", n)
+		return fmt.Sprintf("%d runs' spend is unknown (a model without a price, a turn that didn't report its spend, or a model call the proxy couldn't meter) and counts as $0: their notes say which", n)
 	}
 	return ""
 }
@@ -392,12 +392,18 @@ func schedule(ctx context.Context, src jobSource, gate *spendGate, parallel int)
 }
 
 // unpricedWhy says why a run's spend is unknown, for the gate: its agent's spend wasn't all
-// counted (a model without a price, or a turn that didn't report its spend: Result.Unpriced), or
+// counted (a model without a price, a turn that didn't report its spend: Result.Unpriced, or a model
+// call the proxy couldn't meter: Record.HarnessUnmetered), or
 // its judge's model has no price ("" when both were counted). Either closes a cap.
 func unpricedWhy(caseID string, res Result) string {
 	var why []string
 	if res.Unpriced != "" {
-		why = append(why, fmt.Sprintf("case %s's agent spend is unknown (model %s: no price for it, or a turn that didn't report it)", caseID, res.Unpriced))
+		why = append(why, fmt.Sprintf("case %s's agent spend is unknown (model %s: no price for it, a turn that didn't report it, or a model call the proxy couldn't meter)", caseID, res.Unpriced))
+	}
+	if r := res.Record; res.Unpriced == "" && r != nil && r.HarnessUnmetered > 0 {
+		// A model call with the harness's key the proxy couldn't meter, in a record that doesn't
+		// name the agent's model for it (one written before the runner did).
+		why = append(why, fmt.Sprintf("case %s's agent spend is unknown (%d model call(s) the proxy couldn't meter)", caseID, r.HarnessUnmetered))
 	}
 	if res.Record != nil && res.Record.JudgeUnpriced != "" {
 		why = append(why, fmt.Sprintf("case %s's judge had no price for model %s", caseID, res.Record.JudgeUnpriced))

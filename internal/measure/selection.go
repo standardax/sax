@@ -572,7 +572,7 @@ func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, har
 			spent += r.AgentUSD + r.JudgeUSD // the agent's and the judge's spend, against the suite's budget
 		}
 		if why := unpricedWhy(c.ID, res); why != "" {
-			if model != "" {
+			if model != "" || r != nil && r.AgentSpendUnknown() {
 				unpriced++
 			}
 			if unknown == "" {
@@ -634,7 +634,7 @@ func chosenOutcome(row selRow, res Result, err error) (undecided, notMade, faile
 		undecided = true
 	case r == nil || !Made(r.Stopped, Incomplete(r, &res.Verdict), err):
 		notMade = true
-		failed = r == nil || err != nil || !StoppedByCap(r.Stopped, r.AgentUnpriced, r.JudgeUnpriced)
+		failed = r == nil || err != nil || !StoppedByCap(r)
 	}
 	return undecided, notMade, failed
 }

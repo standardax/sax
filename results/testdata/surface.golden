@@ -978,6 +978,7 @@ type Record (not comparable) struct
 	SandboxRuntime string `json:"sandbox_runtime,omitempty"`
 	ProcessTrace *TraceFacts `json:"process_trace,omitempty"`
 	Trace *ProcessTrace `json:"-"`
+	method (*T) AgentSpendUnknown() bool
 	method (T) MarshalJSON() ([]byte, error)
 	method (*T) RequestCapped() int
 	method (*T) RunDay() string

@@ -863,7 +863,7 @@ Classification is one pick run, saved as classification.json in its folder (the 
 | `agent_usd` | number | the agent's run, or the memory-baseline call |
 | `judge_usd` | number | the classifying |
 | `judge_unpriced`, omitempty | string | a classifier model the price table lacks |
-| `unpriced`, omitempty | boolean | the agent's cost is unknown (no price for the model, or a turn that didn't report it) |
+| `unpriced`, omitempty | boolean | the agent's cost is unknown (no price for the model, a turn that didn't report it, or a model call the proxy couldn't meter) |
 | `spend_estimated`, omitempty | boolean | Estimated says a turn's cost was counted from what it streamed or at the run's cap, not reported (rec.Record.SpendEstimated): cost estimates skip the run. |
 | `tokens`, omitempty | object (`results.Tokens`) or null | a memory-baseline call's tokens |
 | `classified` | boolean | the classifier answered |
@@ -1560,7 +1560,7 @@ RunLine is one line of report -runs: a case run's values, flat where they can be
 | `cost_usd` | number | the agent's and the judging's model spend |
 | `agent_usd` | number | the agent's |
 | `judge_usd` | number | the judging's |
-| `unpriced`, omitempty | boolean | the agent's cost is unknown (no price for its model, or a turn that didn't report it) |
+| `unpriced`, omitempty | boolean | the agent's cost is unknown (no price for its model, a turn that didn't report it, or a model call the proxy couldn't meter) |
 | `judge_unpriced`, omitempty | string | a judge model the price table lacks |
 | `assertions` | object: string keys to object (`results.RunAssertion`) | each assertion's outcome, by its name in the checklist |
 | `metrics` | object: string keys to any JSON value | t.Metric values, by name |

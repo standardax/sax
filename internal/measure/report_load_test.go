@@ -18,6 +18,9 @@ func TestReportRunReadsAgentUnpriced(t *testing.T) {
 	if r := newReportRun("", nil, v, &rec.Record{AgentUnpriced: "Auto"}, nil); !r.Unpriced {
 		t.Error("a record with AgentUnpriced reads as priced")
 	}
+	if r := newReportRun("", nil, v, &rec.Record{HarnessUnmetered: 1}, nil); !r.Unpriced {
+		t.Error("a record with a model call the proxy couldn't meter reads as priced")
+	}
 	if r := newReportRun("", nil, v, &rec.Record{}, nil); r.Unpriced {
 		t.Error("a record without AgentUnpriced reads as unpriced from a note that names no price")
 	}

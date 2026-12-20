@@ -1896,7 +1896,7 @@ func pickStepArgs(o options, harnesses []string, p *Pick) []string {
 // capStopped reports whether a run's record says a spend cap stopped it (the suite's budget, which
 // is -max-usd's remainder, or the vendor budget) with its spend known.
 func capStopped(r *results.Record) bool {
-	return (r.Stopped == "suite budget" || r.Stopped == "vendor budget") && r.AgentUnpriced == "" && r.JudgeUnpriced == ""
+	return (r.Stopped == "suite budget" || r.Stopped == "vendor budget") && !r.AgentSpendUnknown() && r.JudgeUnpriced == ""
 }
 
 // allIncomplete says, for a step's runs (those under runs not in seen), each harness whose every
@@ -2173,7 +2173,7 @@ func spentOf(rs []results.Run) (float64, error) {
 		case !s.Known() && r.Classification != nil:
 			return 0, fmt.Errorf("%s: a model it used has no price, so what it spent is unknown", r.Dir)
 		case !s.Known():
-			return 0, fmt.Errorf("%s: what it spent is unknown (a model without a price, or a turn that didn't report its spend)", r.Dir)
+			return 0, fmt.Errorf("%s: what it spent is unknown (a model without a price, a turn that didn't report its spend, or a model call the proxy couldn't meter)", r.Dir)
 		}
 		total += s.USD
 	}

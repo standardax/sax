@@ -171,6 +171,45 @@ func TestHarnessMeteredSpendStopsTheRun(t *testing.T) {
 	}
 }
 
+// S2-SA4-3, S2-SA6-6: a call the proxy couldn't meter with nothing refused (its last call's stream
+// cut) leaves the run's spend unknown under a cap or a suite's budget: the run stops after the
+// turn, and its record and result say so (AgentUnpriced), for the runs after it. Without either,
+// it's noted, and the record's HarnessUnmetered still says the spend is unknown.
+func TestHarnessUnmeteredSpendIsUnknown(t *testing.T) {
+	turn := func(n int, hs *proxy.HarnessSpend) (harnessapi.TurnResult, error) {
+		hs.USD += 0.1
+		hs.Unmetered = 1 // nothing refused: the cap never closed during the turn
+		return harnessapi.TurnResult{Reply: "done", CostUSD: 0.1}, nil
+	}
+	for _, c := range []struct {
+		name string
+		set  func(*Spec)
+	}{
+		{"cap", func(s *Spec) { s.USD = 5 }},
+		{"budget", func(s *Spec) { s.BudgetSet, s.BudgetLeft = true, 5 }},
+	} {
+		spec := testSpec(t, "x/unmetered-"+c.name)
+		c.set(&spec)
+		sess := &meterSess{turn: turn}
+		res := runMetered(t, spec, &meterInstance{}, sess, loopN(5))
+		r := res.Record
+		if r.AgentUnpriced == "" || res.Unpriced == "" || !r.AgentSpendUnknown() || sess.turns != 1 || r.HarnessUnmetered != 1 ||
+			!strings.Contains(r.Incomplete, "couldn't meter") {
+			t.Errorf("%s: unpriced %q/%q after %d turns: %q", c.name, r.AgentUnpriced, res.Unpriced, sess.turns, r.Incomplete)
+		}
+	}
+	spec := testSpec(t, "x/unmetered-nocap")
+	sess := &meterSess{turn: turn}
+	res := runMetered(t, spec, &meterInstance{}, sess, loopN(2))
+	r := res.Record
+	if r.AgentUnpriced != "" || sess.turns != 2 || !r.AgentSpendUnknown() || r.Stopped != "" {
+		t.Errorf("no cap: unpriced %q after %d turns, stopped %q", r.AgentUnpriced, sess.turns, r.Stopped)
+	}
+	if notes := strings.Join(res.Verdict.Notes, "\n"); !strings.Contains(notes, "couldn't be metered") {
+		t.Errorf("notes %q", notes)
+	}
+}
+
 type errorString string
 
 func (e errorString) Error() string { return string(e) }

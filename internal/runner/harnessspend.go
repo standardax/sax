@@ -107,13 +107,17 @@ func (r *run) readHarnessSpend() bool {
 }
 
 // reconcileSpend sets the run's spend to the more of what the harness reported and what the proxy
-// metered.
+// metered. Under a cap or a suite's budget, a call the proxy couldn't meter leaves the run's spend
+// unknown (AgentUnpriced): checkSpend stops the run, and the runs after it count it so.
 func (r *run) reconcileSpend() {
 	m := r.harnessSeen.USD
 	r.rec.HarnessMeteredUSD = m
 	r.rec.HarnessUnmetered = r.harnessSeen.Unmetered
 	r.rec.AgentUSD = max(r.reportedUSD, m)
 	r.rec.CostUSD = r.rec.AgentUSD
+	if cap, _ := r.usdCap(); r.harnessSeen.Unmetered > 0 && r.unpriced == "" && (cap > 0 || r.spec.BudgetSet) {
+		r.unpriced = cmpOr(r.rec.Harness.Model, r.spec.Model, "(unknown)")
+	}
 }
 
 // harnessCapStop stops the run once the proxy refused a model call at the cap during the turn:
