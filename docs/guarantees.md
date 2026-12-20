@@ -733,7 +733,7 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   exercise, Grade, which run no harness) its calls are refused, `refused: "harness key off"`; the runner turns it off
   before the agent's leftovers are stopped, and a run whose proxy couldn't be told is incomplete. A request of the
   harness's own refused so (a CLI version sending the key somewhere new) is noted with the run, method and path
-  (`TestHarnessKeyOnlyOnItsCalls`, `TestHarnessCallRefusalsNoted`, `TestHarnessKeyCalls`, `TestHarnessKeyOnlyDuringTheSession`,
+  (`TestHarnessKeyOnlyOnItsCalls`, `TestHarnessCallRefusalsNoted`, `TestHarnessKeyOnAndOff`, `TestHarnessKeyCalls`, `TestHarnessKeyOnlyDuringTheSession`,
   `TestHarnessResponsesBackgroundRefused`, `TestHarnessKeyConfigValidate`).
   A package registry's answer over 16 KiB (`proxy.RegistryBodyMax`, as sent or decoded) that isn't a page (HTML,
   Markdown) and isn't on a host the world names (a credential's scope or token URL, keyed or keyless, a guard's or a
