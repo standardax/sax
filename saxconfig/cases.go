@@ -647,6 +647,7 @@ func (l *loader) readGrade(n *node) func(*sax.Grader) {
 		fresh bool
 	}
 	var runs []run
+	names := map[string]bool{}
 	for _, gn := range n.arr {
 		if !l.object(gn, "grade") {
 			continue
@@ -658,6 +659,11 @@ func (l *loader) readGrade(n *node) func(*sax.Grader) {
 			l.bad(gn.path, `a grading command needs "name" and "command"`)
 			continue
 		}
+		if names[r.name] {
+			l.bad(gn.path, "two grading commands are named %q: each needs its own name", r.name)
+			continue
+		}
+		names[r.name] = true
 		if c := gn.get("credentials"); c != nil {
 			r.creds = l.credList(c)
 		}

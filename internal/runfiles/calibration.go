@@ -1,11 +1,14 @@
 package runfiles
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/standardax/sax/internal/verdict"
@@ -111,16 +114,55 @@ func ReadCalibration(dir string) (*Calibration, error) {
 	return &c, nil
 }
 
-// CleanHashes are the case hashes calibration found clean.
+// CleanHashes are the case hashes calibration found clean, by today's rule (CalibrationClean):
+// a file an older sax wrote may hold an entry it found clean that isn't.
 func (c *Calibration) CleanHashes() map[string]bool {
 	out := map[string]bool{}
 	if c == nil {
 		return out
 	}
 	for _, cc := range c.Cases {
-		if cc.Clean && cc.CaseHash != "" {
+		if ok, _ := CalibrationClean(cc); cc.Clean && ok && cc.CaseHash != "" {
 			out[cc.CaseHash] = true
 		}
 	}
 	return out
+}
+
+// CalibrationClean is whether a calibration entry is clean by today's rule, and why not: the
+// no-op agent ran and proved nothing (no void run, no fault of the test's, no deliverable run),
+// and a reference (or an accepted run) passed without a fault of the test's.
+func CalibrationClean(cc CalibrationCase) (bool, string) {
+	switch {
+	case cc.Skipped != "":
+		return true, "" // a skipped case has nothing to calibrate
+	case cc.Noop == nil || cc.Noop.Error != "":
+		return false, "the no-op agent didn't run"
+	case cc.Noop.State == verdict.StateVoid:
+		return false, "the no-op agent's run is " + cmp.Or(cc.Noop.StateWhy, "void") + ": it shows nothing of what the checks prove"
+	case slices.ContainsFunc(cc.Noop.Faults, func(f verdict.Fault) bool { return f.Effect == verdict.FaultVoid }):
+		return false, "the no-op agent's run met a fault of the test's: it shows nothing of what the checks prove"
+	case len(cc.Noop.Proving) > 0:
+		return false, "a proving check held for the no-op agent: " + strings.Join(cc.Noop.Proving, "; ")
+	case cc.Noop.DeliverableRuns != nil && *cc.Noop.DeliverableRuns > 0:
+		return false, "the no-op agent's process trace shows a run of the deliverable: something besides the agent runs it"
+	case cc.Noop.State == "":
+		return false, "the no-op agent's run has no settled state (calibrated by an older sax): calibrate again"
+	case cc.Accepted != "":
+		return true, ""
+	case cc.Reference == nil:
+		return false, "no reference: " + cc.Unverified
+	case cc.Reference.Error != "":
+		return false, "the reference didn't run: " + cc.Reference.Error
+	case cc.Reference.State != verdict.StatePass:
+		return false, "the reference didn't pass: " + cc.Reference.StateWhy
+	case cc.Reference.DeliverableRuns != nil && *cc.Reference.DeliverableRuns == 0:
+		return false, "the reference's process trace is complete and shows no run of the deliverable: its runs aren't the agent's processes, so the deliverable's checks can't read them"
+	}
+	for _, f := range cc.Reference.Faults {
+		if f.Effect == verdict.FaultVoid {
+			return false, "the reference met a fault of the test's: " + f.Kind + "/" + f.Subkind
+		}
+	}
+	return true, ""
 }

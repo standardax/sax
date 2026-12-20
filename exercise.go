@@ -272,13 +272,22 @@ func (x Requests) NotExpectedError() Requests {
 // fault: the transition fails and the run is void.
 func (r *Record) Transition(name string, before, after func(Requests) Requests) Assertion {
 	desc := "the vendor's state read by " + strconv.Quote(name) + " changed as the task asks"
-	inv := ""
+	inv, phased := "", false
 	if after == nil || name == "" {
 		inv = "Transition needs a verify step's name and the condition after"
+	} else if phased = sidesPhased(r, name, before, after); phased {
+		// A side reads one read of each phase already (the latest before, the latest after): a
+		// Phase filter in it would match the other phase's read and make a change from no change.
+		inv = "Transition's before and after conditions can't filter by Phase: each side already reads its own phase's latest read"
 	}
 	a := Assertion{desc: desc, invalid: inv, reads: runfiles.ReadsVendorState, proves: runfiles.ReadsTransition,
 		needs: appendNew([]string{"verify:" + name}, sideNeeds(r, name, before, after)...),
-		eval:  func(rr *Record) outcome { return rr.transition(name, before, after) }}
+		eval: func(rr *Record) outcome {
+			if phased {
+				return outcome{why: inv, setup: inv} // the case's own fault: the run is void, never a manufactured change
+			}
+			return rr.transition(name, before, after)
+		}}
 	// A nil before reads the token's object (tokenObject), tied to the exercise by its URL's path;
 	// else after conditions must match the token in the vendor's answer.
 	if inv == "" {
@@ -305,6 +314,35 @@ func sideNeeds(r *Record, name string, sides ...func(Requests) Requests) (out []
 		}
 	}
 	return out
+}
+
+// sidesPhased reports whether a transition's before or after conditions filter by Phase, read
+// from what they build on the step's reads; false when building them panics.
+func sidesPhased(r *Record, name string, sides ...func(Requests) Requests) (phased bool) {
+	defer func() {
+		if recover() != nil {
+			phased = false
+		}
+	}()
+	for _, side := range sides {
+		if side != nil && side(Requests{requestSet(nil, "verify_read", name, nil, r)}).spec.anyPhase() {
+			return true
+		}
+	}
+	return false
+}
+
+// anyPhase reports whether the spec has a Phase filter on any side of an Or.
+func (sp *setSpec) anyPhase() bool {
+	if sp == nil {
+		return false
+	}
+	for _, n := range sp.nodes {
+		if len(n.phases) > 0 || n.or != nil && (n.or.left.anyPhase() || n.or.right.anyPhase()) {
+			return true
+		}
+	}
+	return false
 }
 
 // afterHoldsToken reports whether a transition's after conditions match the run's token in the

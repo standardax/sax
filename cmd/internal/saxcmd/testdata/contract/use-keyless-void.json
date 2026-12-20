@@ -52,11 +52,11 @@
           },
           {
             "stage": "the work",
-            "tested": "not graded: a keyless run reaches a first call at most",
+            "tested": "not graded but for what failed or voided on its own: a keyless run reaches a first call at most",
             "pass": null,
             "fail": null,
-            "void": null,
-            "not_graded": 4,
+            "void": 4,
+            "not_graded": 0,
             "not_tested": null,
             "basis": null,
             "facts": []

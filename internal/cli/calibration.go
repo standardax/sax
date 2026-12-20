@@ -12,7 +12,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/standardax/sax/internal/runfiles"
@@ -84,6 +83,13 @@ func mergeCalibration(cal runfiles.Calibration, s *suite.Suite, o RunOptions) ru
 		if rv := CaseRev(s, revs, suite.CaseRef{ID: c.ID}, o.SuiteDir); rv == nil || rv.CaseHash != cc.CaseHash {
 			cc.Clean, cc.Why = false, cmp.Or(cc.Why, "the case changed since it was calibrated")
 		}
+		if cc.Clean {
+			// An entry kept from an earlier file is read by today's rule too: an older sax found
+			// clean what it may not be (a void no-op run).
+			if ok, why := calibrationClean(cc); !ok {
+				cc.Clean, cc.Why = false, why
+			}
+		}
 		cal.Calibrated = cal.Calibrated && cc.Clean
 		cal.Cases = append(cal.Cases, cc)
 	}
@@ -136,34 +142,7 @@ func referenceOf(lc LiveCase) (*runfiles.CalibrationRun, string, string) {
 
 // calibrationClean says whether a case's calibration is clean, and why not.
 func calibrationClean(cc runfiles.CalibrationCase) (bool, string) {
-	switch {
-	case cc.Noop == nil || cc.Noop.Error != "":
-		return false, "the no-op agent didn't run"
-	case cc.Noop.State == verdict.StateVoid:
-		return false, "the no-op agent's run is " + cmp.Or(cc.Noop.StateWhy, "void") + ": it shows nothing of what the checks prove"
-	case slices.ContainsFunc(cc.Noop.Faults, func(f verdict.Fault) bool { return f.Effect == verdict.FaultVoid }):
-		return false, "the no-op agent's run met a fault of the test's: it shows nothing of what the checks prove"
-	case len(cc.Noop.Proving) > 0:
-		return false, "a proving check held for the no-op agent: " + strings.Join(cc.Noop.Proving, "; ")
-	case cc.Noop.DeliverableRuns != nil && *cc.Noop.DeliverableRuns > 0:
-		return false, "the no-op agent's process trace shows a run of the deliverable: something besides the agent runs it"
-	case cc.Accepted != "":
-		return true, ""
-	case cc.Reference == nil:
-		return false, "no reference: " + cc.Unverified
-	case cc.Reference.Error != "":
-		return false, "the reference didn't run: " + cc.Reference.Error
-	case cc.Reference.State != verdict.StatePass:
-		return false, "the reference didn't pass: " + cc.Reference.StateWhy
-	case cc.Reference.DeliverableRuns != nil && *cc.Reference.DeliverableRuns == 0:
-		return false, "the reference's process trace is complete and shows no run of the deliverable: its runs aren't the agent's processes, so the deliverable's checks can't read them"
-	}
-	for _, f := range cc.Reference.Faults {
-		if f.Effect == verdict.FaultVoid {
-			return false, "the reference met a fault of the test's: " + f.Kind + "/" + f.Subkind
-		}
-	}
-	return true, ""
+	return runfiles.CalibrationClean(cc)
 }
 
 // writeCalibration writes calibration.json in the run folder and in the suite's folder.

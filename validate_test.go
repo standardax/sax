@@ -1150,3 +1150,20 @@ func TestValidatePlaceholderPrefix(t *testing.T) {
 		}
 	}
 }
+
+// A Grade that runs two commands under one name is a finding: the second's result would replace
+// the first's.
+func TestGradeNameFindings(t *testing.T) {
+	drive := func(d *Driver) { d.Start() }
+	s := NewSuite(Product{}, Cases(
+		Case{ID: "dup", Drive: drive, Check: func(*T, *Record) {}, Grade: func(g *Grader) {
+			g.Run("verify", []string{"true"})
+			g.Run("verify", []string{"false"})
+		}},
+		Case{ID: "ok", Drive: drive, Check: func(*T, *Record) {}, Grade: func(g *Grader) { g.Run("a", []string{"true"}); g.Run("b", []string{"true"}) }},
+	))
+	f := validateSuite(s)
+	if n := strings.Count(strings.Join(f, "\n"), `Grade runs two commands named`); n != 1 || !strings.Contains(strings.Join(f, "\n"), `dup: Grade runs two commands named "verify"`) {
+		t.Fatalf("findings %q", f)
+	}
+}

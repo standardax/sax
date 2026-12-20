@@ -131,6 +131,10 @@ func (r *run) readWellKnown(w wellKnown) Result {
 		case !resp.OK():
 			unread = append(unread, fmt.Sprintf("%s not read (%s)", u, cmp.Or(resp.Refused, resp.Error, "no answer")))
 			continue
+		case unanswered(resp):
+			// A server error, a rate limit or a timeout says nothing of whether the file is published.
+			unread = append(unread, fmt.Sprintf("%s not read (answered %d)", u, resp.Status))
+			continue
 		case resp.Status != 200:
 			missing = append(missing, fmt.Sprintf("%s answers %d", u, resp.Status))
 			continue

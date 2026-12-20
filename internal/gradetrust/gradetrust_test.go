@@ -45,6 +45,8 @@ func TestGradeTrust(t *testing.T) {
 			want: []string{"its environment sets NODE_OPTIONS"}},
 		{name: "a sourced file", cmd: []string{"sh", "-c", ". ~/.env && sax-grade x ok"}, want: []string{"it sources ~/.env, in a place the agent writes"}},
 		{name: "timeout's duration isn't a program", cmd: []string{"sh", "-c", "timeout 5 /bin/true"}},
+		{name: "-euo pipefail before -c", cmd: []string{"bash", "-euo", "pipefail", "-c", "cd /work && make check"}, want: []string{"make runs the project's own code"}},
+		{name: "-c in a cluster with -o", cmd: []string{"bash", "-ceo", "pipefail", "cd /work && make check"}, want: []string{"make runs the project's own code"}},
 		{name: "an empty argument", cmd: []string{"sh", "-c", `env "" true; "" x`}},
 		{name: "eval", cmd: []string{"sh", "-c", `eval "npm test"`}, want: []string{"npm runs the project's own code"}},
 		{name: "eval nested too deep", cmd: []string{"sh", "-c", strings.Repeat("eval ", 20) + "true"},
