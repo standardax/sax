@@ -10,8 +10,8 @@ at the end of every session that ran something.
 This folder holds Standard AX (sax) tests of <product> (<home URL>), set up by a coding agent on <date>.
 Goal: <the goal the person confirmed>.
 
-- Latest test: <the test's ID>, status `in progress` (until step 6.4) or `complete`, report at <its one-time `report_url`>; or "hosted unavailable, the local find test ran (runs/find)".
-- Never write the test's Bearer token or write token into this file or anywhere in the project.
+- Latest test: <the test's ID>, status `in progress` (until step 6.4) or `complete`, report link in `report-link.txt` (private: never copy it into this file); or "hosted unavailable, the local find test ran (runs/find)".
+- Never write the test's Bearer token or write token into this file or anywhere in the project, nor the report link anywhere but `report-link.txt`.
 - Latest findings: `findings.json`, and `report.md` to read and forward.
 - Running sax yourself: the config is `sax/sax.yaml` (once created through `sax-setup` and `sax-author`); run folders stay out of git.
 
