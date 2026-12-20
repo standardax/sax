@@ -749,6 +749,22 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   harness's own refused so (a CLI version sending the key somewhere new) is noted with the run, method and path
   (`TestHarnessKeyOnlyOnItsCalls`, `TestHarnessCallRefusalsNoted`, `TestHarnessKeyOnAndOff`, `TestHarnessKeyCalls`, `TestHarnessKeyOnlyDuringTheSession`,
   `TestHarnessResponsesBackgroundRefused`, `TestHarnessKeyConfigValidate`).
+- **Provider-side tools** (tools the model provider runs itself, reaching hosts the proxy never sees) are refused on
+  the harness's model calls, except the ones its CLI was recorded using: Claude Code's WebSearch (Anthropic's web
+  search, `web_search_20250305`) and agy's search (Grounding with Google Search); none for a run with web search off.
+  Codex's web search is its own call (`/v1/alpha/search`), which the proxy sees and meters. Every metered call's body
+  is read for them: the Messages API's typed `tools` and its `mcp_servers` and `container`, the Responses API's `tools`
+  (on Codex's WebSocket, each create's and any other message's) and a stored `prompt`, Chat Completions' tool types,
+  `web_search_options`, `plugins` and an `:online` model, and Gemini's `tools` and `cachedContent`. A call declaring
+  any other (web fetch, code execution, MCP connectors, file search, image generation, URL context, computer use, an
+  advisor, a type the proxy doesn't know, a tools list it can't read) is refused before it goes, `refused: "harness
+  provider tool"` with the tool's family (`harness_tool`, a fixed vocabulary); on the WebSocket, the socket closes. The
+  run notes each family refused. Every block of the harness's own traffic (these, a call that isn't its CLI's, the key
+  outside the session, background work, a premium tier, a body it can't read, the spend cap, an unmetered call) is
+  summed in the record's `harness_blocked`, and `sax` prints a `warning:` line for the run, which `--format json`
+  carries in its warnings (`TestProviderToolsClassified`, `TestHarnessProviderToolRefused`,
+  `TestHarnessSocketProviderToolRefused`, `TestHarnessProviderToolsValidated`, `TestHarnessBlockedSummed`,
+  `TestWarnHarnessBlocked`).
 - **The harness's spend** is metered by the proxy from the provider's own answers to the harness's model calls, from
   any process in the sandbox, as they pass (nothing held or delayed): the Messages API's usage (a stream's
   `message_start` and `message_delta`; cache reads and writes, 1-hour writes at twice the input rate, server-side
@@ -784,7 +800,7 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   object together, a setting on both or a `response` it can't read refused too), is closed before it goes. A metered call still going when the proxy stops is counted unmetered. The run then stops at
   its `usd limit` (or `suite budget`), the turn's own failure the cap's, or with its spend unknown when a call
   couldn't be metered. Not covered: the provider's surcharges a request doesn't ask for (a project's default priority
-  tier, a long-context premium where the table has no long tier, server-side tools other than web search) are priced at
+  tier, a long-context premium where the table has no long tier, the provider-side web search a harness is allowed) are priced at
   the model's table rates (`TestHarnessMeterReadsEachAPI`, `TestHarnessMeterUnmetered`, `TestHarnessMeterCap`,
   `TestHarnessMeterRefusesWhatItCantPrice`, `TestHarnessMeterDrain`,
   `TestHarnessMeterWebSocket`, `TestHarnessSpendIsTheMoreOfReportedAndMetered`, `TestHarnessMeteredSpendStopsTheRun`,

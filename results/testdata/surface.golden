@@ -511,6 +511,10 @@ type Harness (comparable) struct
 	Name string `json:"name"`
 	Version string `json:"version"`
 	Model string `json:"model"`
+type HarnessBlocked (not comparable) struct
+	Refused map[string]int `json:"refused,omitempty"`
+	ProviderTools map[string]int `json:"provider_tools,omitempty"`
+	Unmetered int `json:"unmetered,omitempty"`
 type HarnessInfo (comparable) struct
 	Harness string `json:"harness"`
 	Mode string `json:"mode,omitempty"`
@@ -1010,6 +1014,7 @@ type Record (not comparable) struct
 	AgentUnpriced string `json:"agent_unpriced,omitempty"`
 	HarnessMeteredUSD float64 `json:"harness_metered_usd,omitempty"`
 	HarnessUnmetered int `json:"harness_unmetered,omitempty"`
+	HarnessBlocked *HarnessBlocked `json:"harness_blocked,omitempty"`
 	CustomPrices []CustomPrice `json:"custom_prices,omitempty"`
 	Image string `json:"image,omitempty"`
 	SandboxRuntime string `json:"sandbox_runtime,omitempty"`
@@ -1097,6 +1102,8 @@ type Request (not comparable) struct
 	RespBody []byte `json:"resp_body,omitempty"`
 	Blocked string `json:"blocked,omitempty"`
 	Refused string `json:"refused,omitempty"`
+	HarnessRefusal string `json:"harness_refusal,omitempty"`
+	HarnessTool string `json:"harness_tool,omitempty"`
 	Harness bool `json:"harness_traffic,omitempty"`
 	Using []string `json:"using,omitempty"`
 	TokenURL bool `json:"token_url,omitempty"`

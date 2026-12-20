@@ -37,6 +37,13 @@ type Call struct {
 	WebSearch bool
 }
 
+// The provider-side tool families a harness may be allowed (Def.ProviderTools); the proxy reads
+// the same names (proxy.Tool*).
+const (
+	ToolAnthropicWebSearch = "anthropic:web_search" // Claude Code's WebSearch: Anthropic's web search tool
+	ToolGeminiGoogleSearch = "gemini:google_search" // agy's search_web: Grounding with Google Search
+)
+
 // The ways a call's response is metered: the provider's own usage figures, priced with sax's
 // table (price), or a fixed price per call. The proxy reads the same names
 // (proxy.HarnessCall.Meter).

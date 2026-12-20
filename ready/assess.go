@@ -41,6 +41,7 @@ type (
 	UnrecognizedSecret = results.UnrecognizedSecret
 	Harness            = results.Harness
 	CustomPrice        = results.CustomPrice
+	HarnessBlocked     = results.HarnessBlocked
 	Turn               = results.Turn
 	Usage              = results.Usage
 	Lookup             = results.Lookup

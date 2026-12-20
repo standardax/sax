@@ -3,6 +3,7 @@ package measure
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/standardax/sax/internal/rec"
@@ -76,5 +77,22 @@ func TestReportOverlappingFoldersCountOnce(t *testing.T) {
 	}
 	if got := uniqueFolders(store.Local{}, []string{root, root + "/", ".", "a"}); len(got) != 2 {
 		t.Errorf("unique folders %v", got)
+	}
+}
+
+// A run whose record says the proxy blocked the harness's traffic gets one warning line (stderr's
+// "sax: warning:", which --format json carries in its warnings); one with none gets nothing.
+func TestWarnHarnessBlocked(t *testing.T) {
+	var b strings.Builder
+	WarnHarnessBlocked(&b, "runs/x", &rec.Record{HarnessBlocked: &rec.HarnessBlocked{Refused: map[string]int{"provider tool": 1},
+		ProviderTools: map[string]int{"openai:web_search": 1}, Unmetered: 2}})
+	if got := b.String(); got != "sax: warning: the proxy blocked the harness's traffic in run runs/x: 1 refused (provider tool), 1 declaring provider tool openai:web_search, 2 unmetered (its notes say more)\n" {
+		t.Errorf("warning %q", got)
+	}
+	b.Reset()
+	WarnHarnessBlocked(&b, "runs/y", &rec.Record{})
+	WarnHarnessBlocked(&b, "runs/z", nil)
+	if b.Len() != 0 {
+		t.Errorf("warned %q", b.String())
 	}
 }

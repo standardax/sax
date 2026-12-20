@@ -13,6 +13,9 @@ func init() {
 		// Its key goes only to the Messages API and the CLI's own requests that carry it, as
 		// recorded from 2.1.x runs (telemetry, metrics, its bootstrap, settings, policy limits and
 		// feature flags): none of them bills. Nothing else on the host gets the real key.
+		// Its WebSearch tool is Anthropic's web search, run by the provider: the one provider-side
+		// tool its calls may declare.
+		ProviderTools: []string{harness.ToolAnthropicWebSearch},
 		KeyCalls: append(harness.AnthropicCalls(),
 			harness.Call{Method: "POST", Host: "api.anthropic.com", Path: "/api/event_logging/v2/batch"},
 			harness.Call{Method: "POST", Host: "api.anthropic.com", Path: "/api/claude_code/metrics"},

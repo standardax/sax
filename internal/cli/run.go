@@ -284,7 +284,7 @@ func runCase(ctx context.Context, s *suite.Suite, ref suite.CaseRef, o RunOption
 	res, err := runner.Run(ctx, spec, hooks)
 	if err == nil {
 		if res.Record != nil {
-			warnUnregistered(os.Stderr, o.RunDir, res.Record.UnrecognizedSecrets)
+			warnRecord(os.Stderr, o.RunDir, res.Record)
 		}
 		err = putRun(ctx, o.Store, o.RunDir, runDir, res.Unredacted)
 	}
@@ -372,4 +372,12 @@ func resourcesFlag(fs *flag.FlagSet, r *sandbox.Resources) {
 		*r = v
 		return err
 	})
+}
+
+// warnRecord says on w what a run's record holds that a person should see: values that looked
+// like unregistered secrets (warnUnregistered), and the proxy's blocks of the harness's own
+// traffic (measure.WarnHarnessBlocked).
+func warnRecord(w io.Writer, dir string, r *rec.Record) {
+	warnUnregistered(w, dir, r.UnrecognizedSecrets)
+	measure.WarnHarnessBlocked(w, dir, r)
 }

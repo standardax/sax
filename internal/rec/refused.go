@@ -47,12 +47,29 @@ const (
 	// as the proxy metered the harness's calls (or one couldn't be metered): the spend cap's 402,
 	// never sent.
 	RefusedHarnessSpendCap = "harness spend cap"
+	// RefusedHarnessTool: one of the harness's model calls declaring a provider-side tool (one the
+	// provider runs itself, reaching hosts the proxy never sees) its harness isn't allowed
+	// (Request.HarnessTool names it): never sent.
+	RefusedHarnessTool = "harness provider tool"
+)
+
+// The reasons a harness call is refused (Request.HarnessRefusal).
+const (
+	HarnessRefusedNotACall       = "not a call"      // not one of its CLI's calls (RefusedHarnessCall)
+	HarnessRefusedBackground     = "background"      // a Responses call asking for background work
+	HarnessRefusedKeyOff         = "key off"         // outside the session (RefusedHarnessKeyOff)
+	HarnessRefusedSpendCap       = "spend cap"       // past the run's cap (RefusedHarnessSpendCap)
+	HarnessRefusedPremiumTier    = "premium tier"    // asking for a provider's pricier service
+	HarnessRefusedUnreadableBody = "unreadable body" // a body the proxy can't read for its model, tier and tools
+	HarnessRefusedUnpricedModel  = "unpriced model"  // under a cap, a model the price table lacks
+	HarnessRefusedProviderTool   = "provider tool"   // a provider-side tool not allowed (RefusedHarnessTool)
+	HarnessRefusedSocketMessage  = "socket message"  // a WebSocket message the proxy can't read (binary, too long)
 )
 
 // RefusedKinds are every Refused kind, in a fixed order.
 var RefusedKinds = []string{RefusedPath, RefusedQuery, RefusedBody, RefusedHeader, RefusedWebSocket,
 	RefusedKeylessCap, RefusedSpendCap, RefusedUnreadableGrant, RefusedResponse, RefusedTokenResponse, RefusedUpgrade,
-	RefusedAddress, RefusedRequestCap, RefusedHarnessCall, RefusedHarnessKeyOff, RefusedHarnessSpendCap}
+	RefusedAddress, RefusedRequestCap, RefusedHarnessCall, RefusedHarnessKeyOff, RefusedHarnessSpendCap, RefusedHarnessTool}
 
 // RefusedResponseKind reports whether kind is a response's refusal (a 502): the request reached
 // the upstream, and the proxy refused its answer.

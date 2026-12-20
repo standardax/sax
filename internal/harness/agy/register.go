@@ -14,6 +14,9 @@ func init() {
 		KeyScope: []harness.Scope{{Host: "generativelanguage.googleapis.com", Path: "/*"}},
 		// Its key goes only to the Gemini API's content calls, as recorded from 1.5.x runs, and
 		// its token count.
+		// Its search_web is Grounding with Google Search: the one provider-side tool its calls may
+		// declare.
+		ProviderTools: []string{harness.ToolGeminiGoogleSearch},
 		KeyCalls: []harness.Call{
 			{Method: "POST", Host: "generativelanguage.googleapis.com", Path: "/v1beta/models/{model}:streamGenerateContent", Meter: harness.MeterGemini},
 			{Method: "POST", Host: "generativelanguage.googleapis.com", Path: "/v1beta/models/{model}:generateContent", Meter: harness.MeterGemini},

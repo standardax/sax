@@ -579,8 +579,9 @@ func (x Requests) Blocked() Requests {
 // (loopback, a private address); "request cap", a request past Limits.MaxRequests; and the
 // harness's own (Record.Requests() leaves its traffic out, so only a record's raw lines show
 // them): "harness call", a request carrying the harness's key that isn't one of its CLI's calls,
-// "harness key off", one of its calls outside the session, and "harness spend cap", a model call
-// past the run's cap as the proxy metered the harness's spend. A network failure (an unreachable
+// "harness key off", one of its calls outside the session, "harness spend cap", a model call
+// past the run's cap as the proxy metered the harness's spend, and "harness provider tool", a model
+// call declaring a provider-side tool its harness isn't allowed. A network failure (an unreachable
 // host's 502) isn't a refusal.
 func (x Requests) Refused(kinds ...string) Requests {
 	return Requests{x.with(reqFilt(refusedWords(kinds),

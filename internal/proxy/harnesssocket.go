@@ -11,6 +11,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/standardax/sax/internal/rec"
 )
 
 // harnessSocket is a metered harness WebSocket (Codex's model connection to the Responses API):
@@ -215,13 +217,18 @@ func (s *harnessSocket) Write(b []byte) (int, error) {
 	pieces, ok := s.client.pass(b)
 	s.mu.Unlock()
 	if !ok {
+		s.hm.refuseSocket(rec.HarnessRefusedSocketMessage)
 		s.Close()
 		return 0, net.ErrClosed
 	}
 	for _, p := range pieces {
 		if p.data {
-			create, model, bad := s.checkMessage(p.msg)
-			if bad {
+			create, model, reason, tool := s.checkMessage(p.msg)
+			if reason != "" {
+				if tool != "" {
+					s.hm.refuseTool(tool)
+				}
+				s.hm.refuseSocket(reason)
 				s.Close()
 				return 0, net.ErrClosed
 			}
@@ -247,6 +254,7 @@ func (s *harnessSocket) Write(b []byte) (int, error) {
 func (s *harnessSocket) admit(model string) bool {
 	if s.hm.closed() {
 		s.hm.refuse()
+		s.hm.refuseSocket(rec.HarnessRefusedSpendCap)
 		return false
 	}
 	ctx, cancel := context.WithTimeout(s.ctx, socketSlotWait)
@@ -258,6 +266,7 @@ func (s *harnessSocket) admit(model string) bool {
 	if s.hm.closed() { // reached while it waited
 		s.hm.release()
 		s.hm.refuse()
+		s.hm.refuseSocket(rec.HarnessRefusedSpendCap)
 		return false
 	}
 	s.mu.Lock()
@@ -296,16 +305,33 @@ var socketSlotWait = 10 * time.Minute
 // the model it names), and whether it mustn't go: one that isn't one JSON object, or a
 // response.create asking for background work or a premium tier, or naming (under a cap) a model
 // the table doesn't price, its settings read from its top level and its "response" object
-// together: a "response" that can't be read, or a setting on both levels, is refused too.
-func (s *harnessSocket) checkMessage(m []byte) (create bool, model string, refuse bool) {
+// together: a "response" that can't be read, or a setting on both levels, is refused too, as is a
+// create declaring a provider-side tool its harness isn't allowed (tool). reason is the refusal's
+// (a rec.HarnessRefused* reason), "" when the message may go.
+func (s *harnessSocket) checkMessage(m []byte) (create bool, model, reason, tool string) {
 	f, ok := callFields(m)
 	if !ok {
-		return false, "", true
+		return false, "", rec.HarnessRefusedSocketMessage, ""
 	}
 	var typ string
 	json.Unmarshal(f["type"], &typ)
 	if typ != "response.create" {
-		return false, "", false
+		// Another message declaring tools (a session's settings), at its top level or in a
+		// "response" object, is read as a create's would be.
+		levels := []map[string]json.RawMessage{f}
+		if r, ok := f["response"]; ok && string(bytes.TrimSpace(r)) != "null" {
+			inner, ok := callFields(r)
+			if !ok {
+				return false, "", rec.HarnessRefusedUnreadableBody, ""
+			}
+			levels = append(levels, inner)
+		}
+		for _, l := range levels {
+			if t := s.hm.key.refusedTool(s.kind, l); t != "" {
+				return false, "", rec.HarnessRefusedProviderTool, t
+			}
+		}
+		return false, "", "", ""
 	}
 	settings := map[string]json.RawMessage{}
 	for k, v := range f {
@@ -316,25 +342,28 @@ func (s *harnessSocket) checkMessage(m []byte) (create bool, model string, refus
 	if r, ok := f["response"]; ok && string(bytes.TrimSpace(r)) != "null" {
 		inner, ok := callFields(r)
 		if !ok {
-			return true, "", true
+			return true, "", rec.HarnessRefusedUnreadableBody, ""
 		}
 		for k, v := range inner {
 			if _, both := settings[k]; both || k == "type" || k == "response" {
-				return true, "", true
+				return true, "", rec.HarnessRefusedUnreadableBody, ""
 			}
 			settings[k] = v
 		}
 	}
 	if v, ok := settings["background"]; ok {
 		if t := string(bytes.TrimSpace(v)); t != "false" && t != "null" {
-			return true, "", true
+			return true, "", rec.HarnessRefusedBackground, ""
 		}
 	}
 	json.Unmarshal(settings["model"], &model)
-	if why := s.hm.refuseRequest(model, settings); why != "" {
-		return true, model, true
+	if t := s.hm.key.refusedTool(s.kind, settings); t != "" {
+		return true, model, rec.HarnessRefusedProviderTool, t
 	}
-	return true, model, false
+	if reason, _ := s.hm.refuseRequest(model, settings); reason != "" {
+		return true, model, reason, ""
+	}
+	return true, model, "", ""
 }
 
 func (s *harnessSocket) CloseWrite() error {
