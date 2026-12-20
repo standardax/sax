@@ -27,7 +27,7 @@ needing a config.
 | `sax config crawl`, `inventory` | a [crawl](crawl.md) and its saved inventory | crawl credits |
 | `sax config live-notice` | the live-key notice for a command's credentials and cap | nothing |
 | `sax auth mcp -out <ref> <url>` | signs in to an OAuth MCP server once | nothing |
-| `sax key upload --test <id> --env <VAR> --url <url>` | sends the test key in `$VAR` to a hosted free test's one-time upload link ([below](#sax-key-upload)) | nothing |
+| `sax key upload --test <id> --env <VAR> --url <url> [--via-proxy]` | sends the test key in `$VAR` to a hosted free test's one-time upload link ([below](#sax-key-upload)) | nothing |
 
 Every command takes `--config` (default: the one config in the folder; a regular file: a pipe such as `<(jq ...)` or
 `/dev/stdin` is refused, for a v1 vendor.json too), `--sax-dir`, and its run's own flags directly, with no `--`. A
@@ -272,3 +272,13 @@ isn't https on the hosted service's share host (`share.standardax.com`, or stagi
 (a `live` or `prod` segment in its first 32 characters, such as `sk_live_`): free tests take test keys only, and the
 service refuses a live key again. It sends no key it wasn't asked to, follows no redirect, and prints only whether the
 key was sealed and the hosts it may go to. The link works once and for an hour.
+
+The key goes straight to the share host, never through a proxy the shell names (`HTTPS_PROXY` or `https_proxy`;
+`NO_PROXY` is honored, `ALL_PROXY` isn't read): a proxy that inspects TLS, with a certificate the machine trusts, could
+read it. In a shell that reaches the internet only through a proxy (some agent sandboxes and company networks), the
+direct connection fails and sax says so, naming the variable, and that the key wasn't sent. Run it from a shell with
+direct internet access, or add `--via-proxy` to send it through that proxy: sax tunnels to the share host (`CONNECT`)
+and still verifies its certificate, so a proxy that only forwards sees the host name and nothing else, and an
+inspecting proxy whose certificate the machine doesn't trust gets nothing (the upload fails). Exit 2 with
+`--via-proxy` when the shell names no proxy, `NO_PROXY` covers the share host, or the variable isn't an http, https or
+socks5 proxy URL. The proxy's address and password are never printed.

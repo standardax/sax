@@ -37,6 +37,9 @@ the first authenticated call, you can supply a **test or sandbox key**:
   `sax key upload --test <id> --env <VAR> --url <upload_url>`.
 - You run that command in your own terminal. The key is sealed on arrival, sent only to the declared hosts inside the
   sandbox proxy, and deleted when the `use` stage finishes. Live (production) keys are refused.
+- The command sends the key straight to the share host, never through a proxy your shell names: a proxy that inspects
+  TLS could read it. If your shell reaches the internet only through a proxy, it says so; run it from a shell with
+  direct access, or add `--via-proxy` to send it through the proxy ([sax key upload](check/commands.md#sax-key-upload)).
 
 ## The report link
 

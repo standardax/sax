@@ -27,12 +27,12 @@ func TestKeyUploadSends(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"test_id": testKeyID, "sealed": true, "hosts": []string{"api.acme.example"}})
 	}))
 	defer srv.Close()
-	old, oldHosts := keyUploadClient, keyUploadHosts
-	keyUploadClient, keyUploadHosts = srv.Client(), []string{strings.TrimPrefix(srv.URL, "https://")}
-	defer func() { keyUploadClient, keyUploadHosts = old, oldHosts }()
+	old, oldHosts := keyUploadTransport, keyUploadHosts
+	keyUploadTransport, keyUploadHosts = serverTransport(srv), []string{strings.TrimPrefix(srv.URL, "https://")}
+	defer func() { keyUploadTransport, keyUploadHosts = old, oldHosts }()
 	var out, errb bytes.Buffer
 	getenv := func(k string) string { return map[string]string{"ACME_KEY": key}[k] }
-	code := keyUpload(context.Background(), testKeyID, "ACME_KEY", srv.URL+"/keys/"+testKeyID+"/tok_1234567890abcdef", "test", getenv, &out, &errb)
+	code := keyUpload(context.Background(), testKeyID, "ACME_KEY", srv.URL+"/keys/"+testKeyID+"/tok_1234567890abcdef", "test", false, getenv, &out, &errb)
 	if code != 0 || got["class"] != "test" || got["value"] != key || !strings.Contains(out.String(), "sealed") {
 		t.Fatalf("code %d, sent %v, out %q, err %q", code, got["class"], out.String(), errb.String())
 	}
@@ -56,9 +56,9 @@ func TestKeyUploadRefusals(t *testing.T) {
 		_, _ = w.Write([]byte(`{"error":{"code":"x","message":"you sent ` + esc + `"}}`))
 	}))
 	defer srv.Close()
-	old, oldHosts := keyUploadClient, keyUploadHosts
-	keyUploadClient, keyUploadHosts = srv.Client(), []string{strings.TrimPrefix(srv.URL, "https://")}
-	defer func() { keyUploadClient, keyUploadHosts = old, oldHosts }()
+	old, oldHosts := keyUploadTransport, keyUploadHosts
+	keyUploadTransport, keyUploadHosts = serverTransport(srv), []string{strings.TrimPrefix(srv.URL, "https://")}
+	defer func() { keyUploadTransport, keyUploadHosts = old, oldHosts }()
 	link := srv.URL + "/keys/" + testKeyID + "/tok_1234567890abcdef"
 	env := map[string]string{"LIVE": "sk_live_abcdef1234567890", "PROD": "acme-prod-abcdef123456", "SHORT": "abc", "OK": "test_abcdef1234567890",
 		"SPACE": " test_abcdef1234567890"}
@@ -81,7 +81,7 @@ func TestKeyUploadRefusals(t *testing.T) {
 		"escaped":      {testKeyID, "OK", srv.URL + "/keys/" + testKeyID + "/%2e%2e%2fx_1234567890ab", "test"},
 	} {
 		var out, errb bytes.Buffer
-		if code := keyUpload(context.Background(), c.test, c.env, c.url, c.class, getenv, &out, &errb); code != 2 {
+		if code := keyUpload(context.Background(), c.test, c.env, c.url, c.class, false, getenv, &out, &errb); code != 2 {
 			t.Errorf("%s: code %d (%s)", name, code, errb.String())
 		}
 		for _, v := range env {
@@ -94,7 +94,7 @@ func TestKeyUploadRefusals(t *testing.T) {
 		t.Fatalf("%d refused uploads were sent", sent)
 	}
 	var out, errb bytes.Buffer
-	if code := keyUpload(context.Background(), testKeyID, "OK", link, "test", getenv, &out, &errb); code != 1 || strings.Contains(errb.String(), env["OK"]) ||
+	if code := keyUpload(context.Background(), testKeyID, "OK", link, "test", false, getenv, &out, &errb); code != 1 || strings.Contains(errb.String(), env["OK"]) ||
 		!strings.Contains(errb.String(), "isn't shown") {
 		t.Errorf("an echoing answer: code %d, %q", code, errb.String())
 	}
