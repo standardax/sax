@@ -108,7 +108,7 @@ var (
 	mdLink    = regexp.MustCompile(`\]\(([^)\s]+)\)`)
 	mdHeading = regexp.MustCompile("(?m)^#{1,6} +(.+?) *$")
 	fence     = regexp.MustCompile("(?ms)^```.*?^```")
-	qualified = regexp.MustCompile(`\b(sax|saxtest|checks|results|checkconfig|scan|saxconfig)\.([A-Z][A-Za-z0-9]*)`)
+	qualified = regexp.MustCompile(`\b(sax|saxtest|checks|results|checkconfig|scan|saxconfig|ready|apianswer)\.([A-Z][A-Za-z0-9]*)`)
 	mdMethod  = regexp.MustCompile(`([A-Za-z0-9_)\]]*)\.([A-Z][A-Za-z0-9]*)\(`)
 	runCmd    = regexp.MustCompile("go run ./cmd/\\S+ ([a-z]+(?:-[a-z]+)*)(?: ([a-z]+(?:-[a-z]+)*))?")
 	wordRE    = regexp.MustCompile(`\S+`)
@@ -194,7 +194,7 @@ func TestDocs(t *testing.T) {
 	chdirRoot(t)
 	saxTop, saxMembers := exportedNames(t, ".")
 	pkgTop := map[string]map[string]bool{"sax": saxTop}
-	for _, p := range []string{"saxtest", "checks", "results", "checkconfig", "scan", "saxconfig"} {
+	for _, p := range []string{"saxtest", "checks", "results", "checkconfig", "scan", "saxconfig", "ready", "apianswer"} {
 		var members map[string]bool
 		pkgTop[p], members = exportedNames(t, p)
 		if p == "saxtest" { // a saxtest.Result's methods are called in recipes too
@@ -209,7 +209,7 @@ func TestDocs(t *testing.T) {
 	}
 	// Receivers in recipes that aren't sax's: the standard library's packages (every one, by its
 	// name), sax's own package names, and *testing.T's methods.
-	foreign := map[string]bool{"sax": true, "saxtest": true, "checks": true, "results": true, "checkconfig": true, "scan": true, "saxconfig": true,
+	foreign := map[string]bool{"sax": true, "saxtest": true, "checks": true, "results": true, "checkconfig": true, "scan": true, "saxconfig": true, "ready": true, "apianswer": true,
 		"Fatal": true, "Fatalf": true, "Error": true, "Errorf": true}
 	for _, p := range stdPackages(t) {
 		foreign[path.Base(p)] = true

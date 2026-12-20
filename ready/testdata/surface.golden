@@ -1,0 +1,74 @@
+const WallBody WallKind = "body"
+const WallDeclared WallKind = "declared"
+const WallGraphQL WallKind = "graphql"
+const WallJSONRPC WallKind = "jsonrpc"
+const WallMCP WallKind = "mcp"
+const WallStatus WallKind = "status"
+
+
+func Wall(*Request, Scope) (WallKind, bool)
+
+type Event (comparable) struct
+	Source string `json:"source"`
+	Turn string `json:"turn"`
+	At time.Duration `json:"at"`
+	Phase string `json:"phase,omitempty"`
+type Frame (not comparable) struct
+	Sent bool `json:"sent,omitempty"`
+	Binary bool `json:"binary,omitempty"`
+	Data []byte `json:"data,omitempty"`
+	Size int64 `json:"size,omitempty"`
+type Refusal (not comparable) struct
+	Methods []string `json:"methods"`
+	Scheme string `json:"scheme,omitempty"`
+	Host string `json:"host"`
+	Port int `json:"port,omitempty"`
+	Paths []string `json:"paths"`
+	Status int `json:"status"`
+	BodyEmpty bool `json:"body_empty,omitempty"`
+	BodyPattern string `json:"body_pattern,omitempty"`
+	Placement string `json:"placement"`
+	Why string `json:"why"`
+	method (T) Validate([]string) error
+type Request (not comparable) struct
+	embedded Event Event
+	Method string `json:"method"`
+	URL string `json:"url"`
+	Header map[string][]string `json:"header,omitempty"`
+	Body []byte `json:"body,omitempty"`
+	Status int `json:"status"`
+	RespHeader map[string][]string `json:"resp_header,omitempty"`
+	RespBody []byte `json:"resp_body,omitempty"`
+	Blocked string `json:"blocked,omitempty"`
+	Refused string `json:"refused,omitempty"`
+	Harness bool `json:"harness_traffic,omitempty"`
+	Using []string `json:"using,omitempty"`
+	TokenURL bool `json:"token_url,omitempty"`
+	Polls int `json:"polls,omitempty"`
+	Error string `json:"error,omitempty"`
+	Unswapped []Unswapped `json:"unswapped,omitempty"`
+	Lookup string `json:"lookup,omitempty"`
+	LookupDetail string `json:"lookup_detail,omitempty"`
+	TLS string `json:"tls,omitempty"`
+	TLSAlert string `json:"tls_alert,omitempty"`
+	ProviderRetries int `json:"provider_retries,omitempty"`
+	ProviderWaitMS int64 `json:"provider_wait_ms,omitempty"`
+	ProviderGaveUp bool `json:"provider_gave_up,omitempty"`
+	Replay string `json:"replay,omitempty"`
+	LiveStatus int `json:"live_status,omitempty"`
+	LiveRespHeader map[string][]string `json:"live_resp_header,omitempty"`
+	LiveRespBody []byte `json:"live_resp_body,omitempty"`
+	ShimError string `json:"shim_error,omitempty"`
+	Frames []Frame `json:"frames,omitempty"`
+type Scope (not comparable) struct
+	Hosts []string
+	TokenURL string
+	Placeholders []string
+	Refusals []Refusal
+type Unswapped (comparable) struct
+	Credential string `json:"credential"`
+	Part string `json:"part"`
+	Where string `json:"where"`
+	Why string `json:"why"`
+type WallKind (comparable) string
+
