@@ -24,17 +24,17 @@ func TestSkillHostedSecrets(t *testing.T) {
 		return string(b)
 	}
 	// A token expanded into curl's arguments: `-H "Authorization: Bearer $(jq …)"` or `Bearer $TOKEN`. The one
-	// sentence that names the form to forbid it starts with "Never".
+	// sentence that names the form to forbid it is the one exception.
 	bearerArg := regexp.MustCompile(`Bearer \$[({A-Za-z_]`)
-	// `${NAME+x}` / `${NAME-…}` on a name read from a file: bash evaluates an array subscript in it.
+	const forbid = "Never `-H \"Authorization: "
+	// `${NAME+x}` on a name read from a file: bash evaluates an array subscript in it, and it passes an empty value.
 	plusX := regexp.MustCompile(`\$\{[A-Za-z_]*NAME[A-Za-z_]*\+x\}`)
 	// The report link saved anywhere but report-link.txt.
 	linkElsewhere := regexp.MustCompile("report_url`?[^.|]{0,80}(saved in|save (it )?to|write (it )?(to|into)) `sax/(AGENTS\\.md|report\\.md|findings\\.json)")
 	for _, name := range files {
 		text := read(name)
 		for _, m := range bearerArg.FindAllStringIndex(text, -1) {
-			start := strings.LastIndex(text[:m[0]], "Never")
-			if start < 0 || m[0]-start > 40 {
+			if !strings.HasSuffix(text[:m[0]], forbid) {
 				t.Errorf("%s puts a hosted token into a command's arguments (%q): write a header file and pass -H @file", name, text[m[0]:min(len(text), m[1]+20)])
 			}
 		}
