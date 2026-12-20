@@ -190,7 +190,11 @@ func TestAssessRequestShape(t *testing.T) {
 		{"another auth", jsonReq("https://api.example.com/v1/emails", map[string][]string{"X-Api-Key": {ph}}, "{}"), ExpectRequest{Auth: "bearer"}, verdict.ReadyFailed, "not the declared bearer"},
 		{"a header declared in another case", jsonReq("https://api.example.com/v1/emails", map[string][]string{"X-Api-Key": {ph}}, "{}"), ExpectRequest{Auth: "header:X-Api-Key"}, verdict.ReadyHeld, ""},
 		{"a missing field", jsonReq("https://api.example.com/v1/emails", nil, `{"from":"a"}`), ExpectRequest{Fields: []string{"from", "to"}}, verdict.ReadyFailed, "to"},
-		{"another client", func() results.Request { q := jsonReq("https://api.example.com/v1/emails", nil, "{}"); q.Header["User-Agent"] = []string{"python-requests/2"}; return q }(),
+		{"another client", func() results.Request {
+			q := jsonReq("https://api.example.com/v1/emails", nil, "{}")
+			q.Header["User-Agent"] = []string{"python-requests/2"}
+			return q
+		}(),
 			ExpectRequest{Client: &ExpectClient{SDK: []string{"example-node/"}}}, verdict.ReadyFailed, "User-Agent"},
 	} {
 		r := assessE(&results.Record{Requests: []results.Request{c.q}}, exp(c.e))

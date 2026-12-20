@@ -97,7 +97,7 @@ func TestReadyDecodeStrict(t *testing.T) {
 func TestReadyValidate(t *testing.T) {
 	for _, c := range []struct {
 		name, refusals, ready, field, want string
-		edit                                 func(*Config)
+		edit                               func(*Config)
 	}{
 		{"refusal off the API's hosts", strings.Replace(goodRefusal, "api.acme.example", "edge.other.example", 1), "", "credential.refusals[0]", "isn't one of the credential's hosts", nil},
 		{"refusal 2xx", strings.Replace(goodRefusal, "404", "200", 1), "", "credential.refusals[0]", "isn't a 4xx", nil},
