@@ -23,6 +23,7 @@ import (
 	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/verdict"
+	"github.com/standardax/sax/ready"
 )
 
 // Record is a session's record.
@@ -105,7 +106,12 @@ type Record struct {
 	execFn          func(cmd []string, c execConfig) ExecResult // the runner's offline Exec
 	validationStubs bool                                        // Exec runs nothing
 
-	judge      *judgeEngine    // set by the runner (runSuiteCase, judgeRun) and saxtest's stub; nil: not judged
+	judge *judgeEngine // set by the runner (runSuiteCase, judgeRun) and saxtest's stub; nil: not judged
+	// wsMissing says the workspace's snapshot couldn't be read (none recorded, or gone): Workspace
+	// is then empty, which isn't what the agent left.
+	wsMissing bool
+	// readyIn is what readinessFacts assessed, for the readiness judge (judgeReadiness).
+	readyIn    *ready.Input
 	ctx        context.Context // the judge's calls are canceled with it (Ctrl-C); nil: none
 	stakes     llm.Stakes      // the assertion being evaluated: whether it decides, and what fails it
 	bundleOnce sync.Once
@@ -611,7 +617,7 @@ func (r *Record) workspaces() {
 			sfs = r.snapshot(r.r.StartWorkspace)
 		}
 		if wfs == nil {
-			wfs = newMemFS(nil)
+			wfs, r.wsMissing = newMemFS(nil), true
 		}
 		if hfs == nil {
 			hfs = newMemFS(nil)

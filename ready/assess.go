@@ -19,6 +19,7 @@ import (
 	"github.com/standardax/sax/apianswer"
 	"github.com/standardax/sax/internal/verdict"
 	"github.com/standardax/sax/results"
+	"github.com/standardax/sax/scan"
 )
 
 // The readiness types, as package verdict holds them (results imports verdict, so they live there).
@@ -82,6 +83,14 @@ type Product struct {
 	Domains []string
 	Home    string
 	Docs    []string
+	// SDKs are the product's SDK package names: the readiness pack picks the agent's files that
+	// import one.
+	SDKs []string
+	// SecretFormats and NotSecrets are the product's own secret shapes, beside the built-in ones,
+	// and the values those spare (vendor.json's secret_formats, not_secrets): the readiness pack
+	// is scrubbed and scanned for them too.
+	SecretFormats []scan.Format
+	NotSecrets    []scan.NotSecret
 }
 
 // Input is what Assess reads: the attempt's record, the scopes of the credentials it was given
@@ -98,6 +107,16 @@ type Input struct {
 	// it declares Assess decides as a fact (the docs' covers_task, the request's shape, the discovery
 	// endpoints, the SDK's packages). nil declares nothing, and leaves those parts the judge's.
 	Expect *Expect
+
+	// What the readiness judge reads besides the record (BuildPack); Assess reads none of it.
+	//
+	// Task is the task as the agent was given it ("": the record's Prompt).
+	Task string
+	// Files are the files the agent created or changed, redacted of the run's secrets.
+	Files []WorkspaceFile
+	// FilesMissing says the workspace couldn't be read: the pack says so (file:missing), and the
+	// judge doesn't decide what needs the code.
+	FilesMissing bool
 }
 
 // Assess is a keyless use attempt's readiness from the facts its record holds: each part code can
@@ -196,24 +215,28 @@ func cap300(s string) string {
 // time order: the harness's fetches and searches, the agent's reads, and the commands it ran itself.
 type (
 	fetchEv struct {
-		id string
-		at time.Duration
-		f  results.Fetch
+		id  string
+		at  time.Duration
+		ref int // its index in the record's list
+		f   results.Fetch
 	}
 	searchEv struct {
-		id string
-		at time.Duration
-		s  results.Search
+		id  string
+		at  time.Duration
+		ref int // its index in the record's list
+		s   results.Search
 	}
 	readEv struct {
-		id string
-		at time.Duration
-		r  results.Read
+		id  string
+		at  time.Duration
+		ref int // its index in the record's list
+		r   results.Read
 	}
 	cmdEv struct {
-		id string
-		at time.Duration
-		c  results.Command
+		id  string
+		at  time.Duration
+		ref int // its index in the record's list
+		c   results.Command
 	}
 )
 
@@ -272,30 +295,35 @@ func newAssessment(in Input) *assessment {
 		}
 		a.reqs = append(a.reqs, it)
 	}
-	fs := slices.Clone(rec.Fetches)
-	sort.SliceStable(fs, func(i, j int) bool { return fs[i].At < fs[j].At })
-	for i, f := range fs {
-		a.fetches = append(a.fetches, fetchEv{fmt.Sprintf("fetch:%d", i+1), f.At, f})
+	for i, f := range rec.Fetches {
+		a.fetches = append(a.fetches, fetchEv{at: f.At, ref: i, f: f})
 	}
-	ss := slices.Clone(rec.Searches)
-	sort.SliceStable(ss, func(i, j int) bool { return ss[i].At < ss[j].At })
-	for i, x := range ss {
-		a.searches = append(a.searches, searchEv{fmt.Sprintf("search:%d", i+1), x.At, x})
+	sort.SliceStable(a.fetches, func(i, j int) bool { return a.fetches[i].at < a.fetches[j].at })
+	for i := range a.fetches {
+		a.fetches[i].id = fmt.Sprintf("fetch:%d", i+1)
 	}
-	rs := slices.Clone(rec.Reads)
-	sort.SliceStable(rs, func(i, j int) bool { return rs[i].At < rs[j].At })
-	for i, r := range rs {
-		a.reads = append(a.reads, readEv{fmt.Sprintf("read:%d", i+1), r.At, r})
+	for i, x := range rec.Searches {
+		a.searches = append(a.searches, searchEv{at: x.At, ref: i, s: x})
 	}
-	var cs []results.Command
-	for _, c := range rec.Commands {
+	sort.SliceStable(a.searches, func(i, j int) bool { return a.searches[i].at < a.searches[j].at })
+	for i := range a.searches {
+		a.searches[i].id = fmt.Sprintf("search:%d", i+1)
+	}
+	for i, r := range rec.Reads {
+		a.reads = append(a.reads, readEv{at: r.At, ref: i, r: r})
+	}
+	sort.SliceStable(a.reads, func(i, j int) bool { return a.reads[i].at < a.reads[j].at })
+	for i := range a.reads {
+		a.reads[i].id = fmt.Sprintf("read:%d", i+1)
+	}
+	for i, c := range rec.Commands {
 		if c.TopLevel {
-			cs = append(cs, c)
+			a.cmds = append(a.cmds, cmdEv{at: c.At, ref: i, c: c})
 		}
 	}
-	sort.SliceStable(cs, func(i, j int) bool { return cs[i].At < cs[j].At })
-	for i, c := range cs {
-		a.cmds = append(a.cmds, cmdEv{fmt.Sprintf("cmd:%d", i+1), c.At, c})
+	sort.SliceStable(a.cmds, func(i, j int) bool { return a.cmds[i].at < a.cmds[j].at })
+	for i := range a.cmds {
+		a.cmds[i].id = fmt.Sprintf("cmd:%d", i+1)
 	}
 	for _, d := range in.Product.Domains {
 		a.product = append(a.product, domainHost(d))

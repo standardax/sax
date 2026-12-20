@@ -68,6 +68,9 @@ has a Go type for each. What each file is for: `judgments.json` in [judged asser
   limits it by the state: a `void` run or a pick has none; a `fail` on the request cap or a violated `never` is
   `not_ready` (`blocked_by: "state"`); a check that errored makes it `unknown`. Verdicts from before it have none. `results.Run.ReadyUpToAuth` is
   a case run's readiness settled against its record; it never changes `State`, `Passed` or `OutcomeOf`.
+  Its judged parts come from the readiness judge, recorded in `ready_judge_runs` (`results.ReadyJudgeRun`), apart from
+  `judge_runs`; a part is held only when every sample holds it, and with no judge (or `-no-ready-judge`) the attempt
+  is never `ready`.
 - **Passed** (`results.Run.Passed`, verdict.json's `passed`): the state is `pass`. Pass rates are pass over pass and
   fail; `report` counts not graded and void runs apart, void by its fault's kind. A verdict.json written before
   states (schema version 4) still reads: it settles by the rule before them (pass or fail on its deciding

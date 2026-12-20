@@ -107,6 +107,10 @@ type RunOptions struct {
 	// swaps, keylessCap requests to each one's scope (0: proxy.DefaultKeylessCap; tests set it).
 	Keyless    bool
 	KeylessCap int
+	// NoReadyJudge (-no-ready-judge) leaves a keyless attempt's readiness to the facts: the
+	// readiness judge isn't called, so no attempt is ready up to auth (a caller that judges
+	// readiness itself, such as a hosted service, passes it).
+	NoReadyJudge bool
 	// Launcher, in tests, stands in for Docker.
 	Launcher *runner.Launcher
 	// Replay is sax fix's arm (fix.go): the cassette, and the candidate's pages and shims; or a
@@ -205,6 +209,9 @@ func runCase(ctx context.Context, s *suite.Suite, ref suite.CaseRef, o RunOption
 	if err != nil {
 		return verdict.Run{}, nil, err
 	}
+	if o.NoReadyJudge {
+		judge.Ready = readyJudgeOff()
+	}
 	prices, err := o.Prices.TableOr(o.PricesFile) // the judge's: the built-in table with -prices over it
 	if err != nil {
 		return verdict.Run{}, nil, err
@@ -243,7 +250,9 @@ func runCase(ctx context.Context, s *suite.Suite, ref suite.CaseRef, o RunOption
 	if err != nil {
 		return verdict.Run{}, nil, err
 	}
-	if err := refuseUnpricedJudge(id, judged && !o.Reference && (spec.USD > 0 || spec.BudgetSet), jc, prices); err != nil {
+	// A keyless run's readiness judge spends too (judgeReadiness), whether or not the case has judged assertions.
+	readyJudged := o.Keyless && !judge.ForReady().NoKey && llm.CanJudgeParts(judge.ForReady().Provider()) == nil
+	if err := refuseUnpricedJudge(id, (judged || readyJudged) && !o.Reference && (spec.USD > 0 || spec.BudgetSet), jc, prices); err != nil {
 		return verdict.Run{}, nil, err
 	}
 	spec.Persona = jc.Persona(judge)

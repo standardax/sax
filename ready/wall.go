@@ -40,6 +40,9 @@ type Scope struct {
 	// Placement is where the credential takes its key (its Placement: header:<Name>, basic:user,
 	// basic:password, query:<key>, body:<field>); empty for any. Assess reads it; Wall doesn't.
 	Placement []string
+	// EnvVars are the environment variables the agent was given the credential's placeholders in:
+	// the readiness pack picks the agent's files that read one.
+	EnvVars []string
 }
 
 // answerMax is how much of an answer's body the body rules read: what a judge reads of it too.

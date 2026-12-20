@@ -134,13 +134,22 @@ func (g *geminiJudge) Grade(ctx context.Context, rubric, bundle string) verdict.
 
 // GradeSystem is Grade under another system prompt (SystemGrader).
 func (g *geminiJudge) GradeSystem(ctx context.Context, system, rubric, bundle string) verdict.Sample {
+	return g.grade(ctx, system, judgePrompt(rubric, bundle), parseJudgeReply)
+}
+
+// GradeSystemParse is GradeSystem with the answer its system prompt describes, read by parse (ParseGrader).
+func (g *geminiJudge) GradeSystemParse(ctx context.Context, system, rubric, bundle string, parse func(string) (verdict.Sample, error)) verdict.Sample {
+	return g.grade(ctx, system, partsPrompt(rubric, bundle), parse)
+}
+
+func (g *geminiJudge) grade(ctx context.Context, system, prompt string, parse func(string) (verdict.Sample, error)) verdict.Sample {
 	if g.text.key.Check() != nil {
 		return verdict.Sample{Undecided: true, Reason: g.text.key.NotSet("judge")}
 	}
 	t := g.text
 	t.json = true
 	return GradeWithRetry(ctx, t.key, "judge", func() (verdict.Sample, error, error) {
-		text, _, finish, err := t.complete(ctx, system, judgePrompt(rubric, bundle), judgeMaxTokens)
+		text, _, finish, err := t.complete(ctx, system, prompt, judgeMaxTokens)
 		var na *NoAnswerError
 		if errors.As(err, &na) {
 			return verdict.Sample{}, nil, err // answered, with nothing to read: not a call that failed
@@ -148,7 +157,7 @@ func (g *geminiJudge) GradeSystem(ctx context.Context, system, rubric, bundle st
 		if err != nil {
 			return verdict.Sample{}, err, nil
 		}
-		s, perr := parseJudgeReply(text)
+		s, perr := parse(text)
 		if perr != nil && finish != "" {
 			perr = fmt.Errorf("the model stopped before a complete answer (finish reason %s)", finish)
 		}

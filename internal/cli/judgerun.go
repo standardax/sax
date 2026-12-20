@@ -45,10 +45,12 @@ type JudgeOptions struct {
 	// it holds no answer for is undecided. A case's criteria are judged again with the judge's
 	// key (judgeKeys), and refused without a judge that can grade evidence (reuseRefusal).
 	ReuseJudged bool
-	Store       string           // -store: the run is fetched from it, and the new verdict written back
-	Ctx         context.Context  // Main's: Ctrl-C cancels the judge's calls
-	Endpoint    string           // tests: a stand-in for the judge provider's API
-	Launcher    *runner.Launcher // tests: a stand-in for Docker
+	// NoReadyJudge (-no-ready-judge): a keyless attempt's readiness from the facts alone, as RunOptions'.
+	NoReadyJudge bool
+	Store        string           // -store: the run is fetched from it, and the new verdict written back
+	Ctx          context.Context  // Main's: Ctrl-C cancels the judge's calls
+	Endpoint     string           // tests: a stand-in for the judge provider's API
+	Launcher     *runner.Launcher // tests: a stand-in for Docker
 }
 
 // Resolved is the judge these options choose, with sax.lock and the suite's options.
@@ -305,6 +307,13 @@ func JudgeRun(s *suite.Suite, caseID, runDir string, o JudgeOptions) (verdict.Ru
 		}
 	} else if eng, err = jc.Engine(dir); err != nil {
 		return verdict.Run{}, nil, err
+	}
+	switch {
+	case o.NoReadyJudge:
+		eng.Ready = readyJudgeOff()
+	case o.ReuseJudged:
+		// The earlier readiness judgments, replayed only onto the same pack and rubric: never a live call.
+		eng.Ready = reusedReadyJudge(dir)
 	}
 	suiteDir := o.SuiteDir
 	if suiteDir == "" {

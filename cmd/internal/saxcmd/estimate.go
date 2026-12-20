@@ -8,8 +8,10 @@ import (
 	"io"
 	"math"
 	"path/filepath"
+	"slices"
 
 	"github.com/standardax/sax/checkconfig"
+	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/measure"
 	"github.com/standardax/sax/internal/outrec"
 	"github.com/standardax/sax/internal/textfmt"
@@ -35,7 +37,19 @@ func estimateOf(c *Config, o options, modes []string, pick bool, prior []results
 	provider, model := classifier(dir, o.classifierProvider, o.classifierModel)
 	return c.Estimate(checkconfig.EstimateInput{Harnesses: splitHarnesses(o.harness), Models: runModels(o, dir), Runs: o.n,
 		Modes: modes, Pick: pick, Classifier: checkconfig.Classifier{Provider: provider, Model: model}, Prices: checkconfig.DefaultPrices(),
-		History: checkconfig.HistoryOf(prior)})
+		History: checkconfig.HistoryOf(prior), ReadyJudge: readyJudgeModel(o, modes)})
+}
+
+// readyJudgeModel is the readiness judge's model for the estimate: the outcome judge's (keyless
+// runs' readiness uses it), "" when no keyless runs are planned or -no-ready-judge is given.
+func readyJudgeModel(o options, modes []string) string {
+	if o.noReadyJudge || !slices.Contains(modes, modeKeyless) {
+		return ""
+	}
+	if o.judgeProvider != "" && o.judgeProvider != llm.Anthropic {
+		return o.judgeModel
+	}
+	return cmp.Or(o.judgeModel, llm.DefaultJudgeModel)
 }
 
 // estimateOutput is -estimate-only -json's output.

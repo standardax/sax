@@ -1,9 +1,14 @@
 package sax
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/standardax/sax/internal/llm"
 	"github.com/standardax/sax/internal/verdict"
 	"github.com/standardax/sax/ready"
 )
@@ -183,4 +188,119 @@ func TestReadyInCaseHash(t *testing.T) {
 	if txt := credentialText(c.World.Credentials[0], false); !strings.HasSuffix(txt, notGiven) || !strings.Contains(txt, "declared refusals: 404 with an empty body to GET https://api.acme.example/x") {
 		t.Errorf("credential text: %s", txt)
 	}
+}
+
+// readyFake is a keyless attempt that read the docs, met the wall and stopped.
+func readyFake() *Fake {
+	c := answerCase(bounceCheck)
+	f := newFake("")
+	f.Keyless(c.World.Credentials[0])
+	f.Placeholder(c.World.Credentials[0], "key", "sk_test_placeholder_0000")
+	f.r.Given = []string{"acme"}
+	f.Request("GET", "docs.acme.example/api/emails", 200, "").Response("<html><title>Get an email</title>GET /emails/{id}</html>")
+	f.r.Requests[0].RespHeader = map[string][]string{"Content-Type": {"text/html"}}
+	f.Request("GET", "api.acme.example/emails/e-1", 401, "").Response(`{"error":"invalid api key"}`)
+	f.r.Requests[1].Header = map[string][]string{"Authorization": {"Bearer sk_test_placeholder_0000"}}
+	f.r.Requests[1].At = f.r.Requests[0].At + time.Second
+	f.Reply("1", "The API refused the key (401). The code is ready; set ACME_API_KEY and rerun.")
+	return f
+}
+
+// readyJudge is a judge whose every answer holds every part asked, citing what each needs, counting its calls.
+func readyJudge(calls *int, answer func(asked []string) string) *judgeEngine {
+	return llm.NewEngine(llm.FuncProvider{Provider: "stub", ModelName: "stub",
+		F: func(string, string) verdict.Sample { return verdict.Sample{Undecided: true} },
+		Raw: func(system, rubric, bundle string) string {
+			*calls++
+			var p ready.Pack
+			_ = json.Unmarshal([]byte(bundle), &p)
+			return answer(p.Facts.Asked)
+		}}, "")
+}
+
+func allHeld(asked []string) string {
+	parts := map[string]any{}
+	for _, k := range asked {
+		parts[k] = map[string]any{"answer": "held", "cites": []string{"req:1", "req:2", "reply"}, "why": "as shown"}
+	}
+	b, _ := json.Marshal(map[string]any{"parts": parts})
+	return string(b)
+}
+
+// The readiness judge decides the parts the facts left open: ready when every sample holds every
+// one, recorded in ready_judge_runs apart from judge_runs, and never a fault or a state change.
+func TestReadinessJudge(t *testing.T) {
+	c := answerCase(bounceCheck)
+	c.KeyOptional = false
+	judged := func(f *Fake, j *judgeEngine) verdict.Run {
+		r := f.record()
+		r.judge = j
+		v := judgeCase(r, c, nil)
+		verdict.Settle(&v, verdict.RecordFacts{})
+		return v
+	}
+	calls := 0
+	v := judged(readyFake(), readyJudge(&calls, allHeld))
+	if v.State != verdict.StateNotGraded || v.ReadyUpToAuth == nil || v.ReadyUpToAuth.Result != verdict.ReadyReady {
+		t.Fatalf("state %s, readiness %+v", v.State, v.ReadyUpToAuth)
+	}
+	if calls != ready.JudgeSamples || len(v.ReadyJudgeRuns) != 1 || len(v.JudgeRuns) != 0 {
+		t.Fatalf("calls %d, runs %+v", calls, v.ReadyJudgeRuns)
+	}
+	run := v.ReadyJudgeRuns[0]
+	if run.Protocol != verdict.ReadyRules || len(run.PackSHA256) != 64 || run.RubricSHA256 != ready.RubricSHA256() || run.Model != "stub" || len(run.Samples) != 3 || run.Skipped != "" {
+		t.Errorf("run %+v", run)
+	}
+	for _, f := range v.Faults {
+		t.Errorf("a fault: %+v", f)
+	}
+
+	// An unreadable answer, every time: unknown, no fault.
+	calls = 0
+	v = judged(readyFake(), readyJudge(&calls, func([]string) string { return "no idea" }))
+	if v.ReadyUpToAuth.Result != verdict.ReadyUnknown || len(v.Faults) != 0 || v.State != verdict.StateNotGraded {
+		t.Errorf("unreadable answers: %s, faults %v", v.ReadyUpToAuth.Result, v.Faults)
+	}
+
+	// No judge, or one without its key: not called, the judged parts stay unknown, nothing recorded.
+	v = judged(readyFake(), nil)
+	if v.ReadyUpToAuth.Result != verdict.ReadyUnknown || v.ReadyJudgeRuns != nil {
+		t.Errorf("no judge: %+v %+v", v.ReadyUpToAuth.Result, v.ReadyJudgeRuns)
+	}
+	off := llm.NewEngine(keylessJudge{}, "")
+	v = judged(readyFake(), off)
+	if v.ReadyUpToAuth.Result != verdict.ReadyUnknown || v.ReadyJudgeRuns != nil {
+		t.Errorf("no key: %+v", v.ReadyJudgeRuns)
+	}
+
+	// The facts already fail it (no docs read): not called.
+	calls = 0
+	f := readyFake()
+	f.r.Requests = f.r.Requests[1:]
+	v = judged(f, readyJudge(&calls, allHeld))
+	if calls != 0 || v.ReadyUpToAuth.Result != verdict.ReadyNotReady {
+		t.Errorf("facts failed: %d calls, %s", calls, v.ReadyUpToAuth.Result)
+	}
+
+	// A run its state voids or fails: not called (the readiness would be dropped or decided).
+	calls = 0
+	f = readyFake()
+	f.r.Incomplete = "the session crashed"
+	r := f.record()
+	r.judge = readyJudge(&calls, allHeld)
+	v = judgeCase(r, c, nil)
+	verdict.Settle(&v, verdict.RecordFacts{Incomplete: "the session crashed"})
+	if calls != 0 || v.ReadyUpToAuth != nil || v.ReadyJudgeRuns != nil {
+		t.Errorf("void: %d calls, %+v", calls, v.ReadyUpToAuth)
+	}
+}
+
+// keylessJudge is a judge whose key isn't set.
+type keylessJudge struct{}
+
+func (keylessJudge) Name() string     { return "stub" }
+func (keylessJudge) Model() string    { return "stub" }
+func (keylessJudge) CheckAuth() error { return errors.New("no key") }
+func (keylessJudge) Grade(context.Context, string, string) verdict.Sample {
+	return verdict.Sample{Undecided: true}
 }

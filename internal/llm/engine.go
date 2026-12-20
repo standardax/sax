@@ -47,6 +47,9 @@ type Engine struct {
 	// Evidence, when set, grades the evidence judge's rubrics in this engine's place (ForEvidence):
 	// -reuse-judged reuses the earlier answers to other rubrics, never an evidence judgment.
 	Evidence *Engine
+	// Ready, when set, grades the readiness judge's packs in this engine's place (ForReady): off
+	// (-no-ready-judge), or -reuse-judged's replay of the earlier readiness judgments.
+	Ready *Engine
 
 	mu        sync.Mutex
 	cacheFile string // "" keeps the cache in memory only
@@ -109,6 +112,36 @@ func (e *Engine) ForEvidence() *Engine {
 	return e
 }
 
+// ForReady is the engine that grades the readiness judge's packs: Ready, else ForEvidence.
+func (e *Engine) ForReady() *Engine {
+	if e != nil && e.Ready != nil {
+		return e.Ready
+	}
+	return e.ForEvidence()
+}
+
+// ParseGrader is a SystemGrader that reads its answer with its caller's parser: the readiness
+// judge's answers aren't a pass or a fail but one vote per part.
+type ParseGrader interface {
+	GradeSystemParse(ctx context.Context, system, rubric, bundle string, parse func(string) (verdict.Sample, error)) verdict.Sample
+}
+
+// Replayer is a provider that replays samples recorded earlier (-reuse-judged): each keeps the
+// provider and model it was recorded with.
+type Replayer interface{ Replays() bool }
+
+// CanJudgeParts says why p can't be the readiness judge (nil when it can): one generative judge,
+// as the evidence judge needs (CanJudgeEvidence), whose answers its caller reads (ParseGrader).
+func CanJudgeParts(p JudgeProvider) error {
+	if err := CanJudgeEvidence(p); err != nil {
+		return err
+	}
+	if _, ok := p.(ParseGrader); !ok {
+		return fmt.Errorf("the judge %s can't answer the readiness judge's parts", label(p))
+	}
+	return nil
+}
+
 // SystemGrader is a generative judge that can grade under a system prompt of its caller's (the
 // evidence judge's): decision-only and escalating judges aren't.
 type SystemGrader interface {
@@ -137,6 +170,20 @@ type FuncProvider struct {
 	F                   func(rubric, bundle string) verdict.Sample
 	// S, when set, answers GradeSystem; otherwise F does, whatever the system prompt.
 	S func(system, rubric, bundle string) verdict.Sample
+	// Raw, when set, answers GradeSystemParse with text its caller's parser reads.
+	Raw func(system, rubric, bundle string) string
+}
+
+// GradeSystemParse parses f.Raw's text; without Raw it is GradeSystem.
+func (f FuncProvider) GradeSystemParse(_ context.Context, system, rubric, bundle string, parse func(string) (verdict.Sample, error)) verdict.Sample {
+	if f.Raw == nil {
+		return f.GradeSystem(context.Background(), system, rubric, bundle)
+	}
+	s, err := parse(f.Raw(system, rubric, bundle))
+	if err != nil {
+		return verdict.Sample{Undecided: true, Reason: "the judge's answer couldn't be read: " + err.Error()}
+	}
+	return s
 }
 
 // GradeSystem calls f.S, or f.F without the system prompt.
@@ -287,6 +334,23 @@ func (e *Engine) GradeSystem(ctx context.Context, system, rubric, bundle string,
 	return j
 }
 
+// GradeParts is GradeSystem for a judge whose answers parse reads (the readiness judge's: a vote per
+// part, Sample.Parts): n samples, cached under a key that holds the system prompt, its usage
+// counted; no majority (the caller takes one per part). A provider CanJudgeParts refuses gives one
+// undecided sample, uncalled. cached says every sample came from the cache.
+func (e *Engine) GradeParts(ctx context.Context, system, rubric, bundle string, n int, parse func(string) (verdict.Sample, error)) (samples []verdict.Sample, cached bool) {
+	if err := CanJudgeParts(e.p); err != nil {
+		return []verdict.Sample{{Undecided: true, Reason: "not judged: " + err.Error()}}, false
+	}
+	if n < 1 {
+		n = 1
+	}
+	ctx = WithUsage(ctx, e.addUsage)
+	pg := e.p.(ParseGrader)
+	return e.samplesWith(ctx, e.p, keyForSystem(e.p, system, rubric, bundle), rubric, n,
+		func() verdict.Sample { return pg.GradeSystemParse(ctx, system, rubric, bundle, parse) })
+}
+
 // samples are p's n samples of a rubric over a bundle: cached ones first, then fresh ones, the
 // decided fresh ones added to the cache under p's key. cached says every one came from it.
 func (e *Engine) samples(ctx context.Context, p JudgeProvider, rubric, bundle string, n int) ([]verdict.Sample, bool) {
@@ -308,7 +372,7 @@ func (e *Engine) samplesWith(ctx context.Context, p JudgeProvider, key, rubric s
 	var fresh []verdict.Sample
 	for i := len(cached); i < n; i++ {
 		s := grade()
-		if p.Name() != Anthropic && p.Name() != "stub" {
+		if _, replay := p.(Replayer); !replay && p.Name() != Anthropic && p.Name() != "stub" {
 			s.Provider, s.Model = p.Name(), p.Model()
 		}
 		samples = append(samples, s)

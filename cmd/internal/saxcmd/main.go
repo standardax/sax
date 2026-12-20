@@ -640,7 +640,8 @@ type options struct {
 	locks                                       string            // -locks: where tasks' exclusive names are locked
 	models                                      map[string]string // harness -> -model's
 	classifierProvider, classifierModel         string
-	judgeProvider, judgeModel, judgeKeyEnv      string // the judge of tasks' judged outcome checks
+	judgeProvider, judgeModel, judgeKeyEnv      string // the judge of tasks' judged outcome checks and of keyless runs' readiness
+	noReadyJudge                                bool   // -no-ready-judge: keyless runs' readiness from the facts alone
 	standards                                   standardsFlag
 	probeTimeout                                time.Duration    // each probe run's deadline (the vendor's, each peer's)
 	pickChecks                                  *pickChecks      // the pick prompts' neutrality checks, when the pick study may run
@@ -705,11 +706,12 @@ func checkFlagSet(o *options) (*flag.FlagSet, *checkFlagVals) {
 	fs.BoolVar(&o.asJSON, "json", false, "print the report as JSON")
 	fs.BoolVar(&o.verbose, "v", false, "print each check's ID, every finding's text and its evidence (report-v.txt has it too)")
 	fs.BoolVar(&o.reportOnly, "report", false, "write the report again from -run-dir's probe.json and runs: no request, no run, no spend")
-	fs.BoolVar(&o.rejudge, "rejudge", false, "with -report, first judge every saved task run again with this sax-check's check pack (code, and a judged outcome's saved answers: free; a judged outcome whose evidence or criteria changed is graded again by its judge)")
+	fs.BoolVar(&o.rejudge, "rejudge", false, "with -report, first judge every saved task run again with this sax-check's check pack (code, and a judged outcome's saved answers: free; a judged outcome whose evidence or criteria changed, and a keyless run's readiness not judged on the same evidence before, are graded again by the judge, unless -no-ready-judge)")
 	fs.IntVar(&o.parallel, "parallel", 1, "runs at once (each is a sandbox: two containers)")
 	v.keys = fs.String("harness-key-env", "", "the harnesses' key variables, harness=VAR,... (default: each harness's own: ANTHROPIC_API_KEY, CODEX_API_KEY, GEMINI_API_KEY)")
 	v.model = fs.String("model", "", "the agents' model: one (with one -harness), or harness=model,... (default: sax.lock's, else each harness's own)")
-	fs.StringVar(&o.judgeProvider, "outcome-judge-provider", "", "the judge of tasks' judged outcome checks (keyed and accountless runs; not the pick classifier): its provider (default: anthropic)")
+	fs.StringVar(&o.judgeProvider, "outcome-judge-provider", "", "the judge of tasks' judged outcome checks (keyed and accountless runs) and of keyless use runs' readiness up to auth; not the pick classifier: its provider (default: anthropic)")
+	fs.BoolVar(&o.noReadyJudge, "no-ready-judge", false, "don't call the readiness judge on keyless use runs: their readiness up to auth comes from the facts alone, so none is ready (for a caller that judges readiness itself)")
 	fs.StringVar(&o.judgeModel, "outcome-judge-model", "", "the outcome judge's model (default: the provider's)")
 	fs.StringVar(&o.judgeKeyEnv, "outcome-judge-key-env", "", "the outcome judge's key: a variable or a secret reference (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)")
 	v.cf.Register(fs, "the pick classifier's key variable (default: the provider's variable, ANTHROPIC_API_KEY for anthropic)")
@@ -1298,6 +1300,9 @@ func rejudge(ctx context.Context, c *Config, o options, stderr io.Writer) error 
 				return ctx.Err()
 			}
 			args := append([]string{suiteArg, o.config, m, "judge", "-case", r.Record.Case, "-run-dir", r.Dir, "-suite-dir", buildDir}, judgeArgs(o, m)...)
+			if m == modeKeyless && o.noReadyJudge {
+				args = append(args, "-no-ready-judge")
+			}
 			cmd := childCommand(ctx, exe, args...)
 			cmd.Stdout, cmd.Stderr = io.Discard, stderr
 			cmd.Env = append(childEnv(c), identityEnv(o)...)
@@ -1817,6 +1822,9 @@ func runStepArgs(o options, m, h string) []string {
 	}
 	if m == modeKeyless {
 		args = append(args, "-keyless")
+		if o.noReadyJudge {
+			args = append(args, "-no-ready-judge")
+		}
 	}
 	if m == modeKeyed && o.live {
 		args = append(args, "-allow-live")
@@ -1828,12 +1836,10 @@ func runStepArgs(o options, m, h string) []string {
 }
 
 // judgeArgs are sax's judge flags for mode m's runs and judging: the -outcome-judge-* flags, for
-// the tasks' judged outcome checks (keyed and accountless runs only).
+// the tasks' judged outcome checks (keyed and accountless runs) and the readiness judge (keyless
+// runs).
 func judgeArgs(o options, m string) []string {
 	var args []string
-	if m == modeKeyless {
-		return nil
-	}
 	for _, f := range [][2]string{{"-judge-provider", o.judgeProvider}, {"-judge-model", o.judgeModel}, {"-judge-key-env", o.judgeKeyEnv}} {
 		if f[1] != "" {
 			args = append(args, f[0], f[1])

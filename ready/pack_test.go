@@ -1,0 +1,169 @@
+package ready
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/standardax/sax/results"
+)
+
+func TestPackIDsAndFacts(t *testing.T) {
+	rec := walled()
+	rec.Fetches = []results.Fetch{{Event: results.Event{At: 2 * time.Second}, URL: "https://docs.example.com/api", Status: 200, Title: "API"}}
+	rec.Searches = []results.Search{
+		{Event: results.Event{At: 2 * time.Second}, Query: "example api", Hits: []results.SearchHit{{URL: "https://docs.example.com/api/send?x=1", Title: "Send", Excerpt: "POST /v1/send"}}},
+		{Event: results.Event{At: 3 * time.Second}, Query: "example send", Text: "docs.example.com says POST /v1/send", Results: []string{"https://docs.example.com/api/send"}, Domains: []string{"docs.example.com"}},
+	}
+	rec.Commands = []results.Command{{Event: results.Event{At: 3 * time.Second}, TopLevel: true, Line: "python send.py", ExitCode: 1, Output: "401"}}
+	rec.Turns = append(rec.Turns, results.Turn{Name: "2", N: 2, Kind: "say", Message: "go ahead", Reply: "done"}, results.Turn{Name: "ask", N: 3, Kind: "ask", Message: "did you?", Reply: "yes"})
+	in := walledInput(rec)
+	r, p, b := packOf(t, in)
+	for _, id := range []string{"task", "reply", "req:1", "req:2", "fetch:1", "search:1", "search:2", "cmd:1", "file:1", "turn:2"} {
+		if !p.Has(id) {
+			t.Errorf("no %s in the pack", id)
+		}
+	}
+	if p.Has("turn:3") {
+		t.Error("an ask turn is in the pack")
+	}
+	if p.Facts.GradedRequest != r.GradedRequest || r.GradedRequest != "req:2" {
+		t.Errorf("graded %q / %q", p.Facts.GradedRequest, r.GradedRequest)
+	}
+	if p.Facts.Wall == nil || !slices.Equal(p.Facts.Asked, OpenParts(r)) {
+		t.Errorf("facts %+v", p.Facts)
+	}
+	for _, id := range []string{"req:1", "fetch:1", "search:1", "search:2"} {
+		if !slices.Contains(p.Facts.DocsEvidence, id) {
+			t.Errorf("docs evidence lacks %s: %v", id, p.Facts.DocsEvidence)
+		}
+	}
+	var got Pack
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range got.Items {
+		switch it.ID {
+		case "req:2":
+			if !it.Graded || !it.API || it.Auth == nil || !it.Auth.Placeholder || it.Auth.Scheme != "Bearer" || it.Wall != "status" {
+				t.Errorf("graded request item %+v", it)
+			}
+			if it.Ref == nil || *it.Ref != 1 {
+				t.Errorf("ref %v", it.Ref)
+			}
+		case "req:1":
+			if it.AnswerKind != "page" || it.Title != "Send an email" || !strings.Contains(it.Excerpt, "/v1/send") {
+				t.Errorf("docs page item %+v", it)
+			}
+		case "search:1":
+			if len(it.Hits) != 1 || strings.Contains(it.Hits[0].URL, "x=1") {
+				t.Errorf("hits %+v", it.Hits)
+			}
+		case "search:2":
+			if it.Text == "" || len(it.Results) != 1 || len(it.Domains) != 1 {
+				t.Errorf("prose search %+v", it)
+			}
+		}
+	}
+	// The auth header's value is never in the pack; the placeholder may be (it's no secret).
+	if strings.Contains(string(b), "Bearer "+ph) {
+		t.Error("the Authorization value is in the pack")
+	}
+}
+
+func TestPackQueryValuesAndHeaders(t *testing.T) {
+	rec := walled()
+	rec.Requests[1].URL = "https://api.example.com/v1/send?api_key=" + ph + "&to=someone"
+	rec.Requests[1].Header = map[string][]string{"X-Api-Key": {ph}, "User-Agent": {"example-python/1.2"}, "Cookie": {"session=abc"}, "Example-Version": {"2026-01-01"}}
+	_, _, b := packOf(t, Input{Record: rec, Product: testProduct, Scopes: []Scope{{Hosts: []string{"api.example.com"}, Placeholders: []string{ph}}}})
+	s := string(b)
+	for _, bad := range []string{"someone", "session=abc"} {
+		if strings.Contains(s, bad) {
+			t.Errorf("the pack holds %q", bad)
+		}
+	}
+	for _, want := range []string{"api_key\\u0026to", "example-python/1.2", "2026-01-01", `"X-Api-Key"`} {
+		if !strings.Contains(s, want) {
+			t.Errorf("the pack lacks %q", want)
+		}
+	}
+}
+
+func TestPackScrubsSecrets(t *testing.T) {
+	rec := walled()
+	secret := "sk_live_" + strings.Repeat("A1b2C3d4", 4)
+	in := walledInput(rec)
+	in.Files = append(in.Files, WorkspaceFile{Path: "config.py", Content: []byte("STRIPE = '" + secret + "'  # api.example.com\n")})
+	_, _, b := packOf(t, in)
+	if strings.Contains(string(b), secret) {
+		t.Fatal("a live-key-shaped value reached the pack")
+	}
+	if !strings.Contains(string(b), ph) && strings.Contains(string(walled().Requests[1].URL), ph) {
+		t.Error("the placeholder was scrubbed")
+	}
+	// A secret the scrubbing can't see (base64 inside a body) but the scan can: the pack isn't sent.
+	rec = walled()
+	rec.Requests[0].RespHeader = map[string][]string{"Content-Type": {"text/plain"}}
+	rec.Requests[0].RespBody = []byte("token " + base64.StdEncoding.EncodeToString([]byte(secret)))
+	if _, _, err := BuildPack(walledInput(rec), Assess(walledInput(rec))); err == nil {
+		t.Error("a base64 secret didn't fail the pack closed")
+	}
+}
+
+func TestPackFitsAndKeeps(t *testing.T) {
+	rec := walled()
+	for i := 0; i < 300; i++ {
+		rec.Requests = append(rec.Requests, rq(10+i, "GET", "https://registry.npmjs.org/pkg"+strings.Repeat("x", i%7), 200, map[string][]string{}, "application/json", strings.Repeat(`{"a":1}`, 80)))
+		rec.Commands = append(rec.Commands, results.Command{Event: results.Event{At: time.Duration(10+i) * time.Second}, TopLevel: true, Line: "ls", Output: strings.Repeat("out ", 200)})
+	}
+	in := walledInput(rec)
+	in.Files = append(in.Files, WorkspaceFile{Path: "big.py", Content: []byte("# api.example.com\n" + strings.Repeat("x = 1\n", 4000))})
+	_, p, b := packOf(t, in)
+	if len(b) > PackMax {
+		t.Fatalf("pack is %d bytes", len(b))
+	}
+	for _, id := range []string{"task", "reply", "req:2", "file:1"} {
+		if !p.Has(id) {
+			t.Errorf("%s was cut", id)
+		}
+	}
+	if len(p.Omitted)+p.OmittedMore == 0 {
+		t.Error("nothing omitted")
+	}
+	for _, id := range p.Omitted {
+		if p.Has(id) {
+			t.Errorf("%s is both omitted and in the pack", id)
+		}
+	}
+	for _, it := range p.Items {
+		if it.Kind == "file" && len(it.Content) > packFirstFileMax+64 {
+			t.Errorf("file %s is %d bytes", it.Path, len(it.Content))
+		}
+	}
+}
+
+func TestPackFiles(t *testing.T) {
+	in := walledInput(walled())
+	in.Files = []WorkspaceFile{
+		{Path: "notes.txt", Content: []byte("todo")},
+		{Path: ".env", Content: []byte("EXAMPLE_API_KEY=" + ph)},
+		{Path: "node_modules/x/index.js", Content: []byte("api.example.com")},
+		{Path: "package-lock.json", Content: []byte("api.example.com")},
+		{Path: "send.py", Content: []byte("import os\nos.environ['EXAMPLE_API_KEY']\n# https://api.example.com/v1/send\n")},
+		{Path: "bin.dat", Content: []byte{0, 1, 2}},
+	}
+	_, p, _ := packOf(t, in)
+	var paths []string
+	for _, it := range p.Items {
+		if it.Kind == "file" {
+			paths = append(paths, it.Path)
+		}
+	}
+	// The code naming the API first; a key file, dependencies, lock files and binaries never.
+	if !slices.Equal(paths, []string{"send.py", "notes.txt"}) {
+		t.Errorf("files %v", paths)
+	}
+}
