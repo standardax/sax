@@ -161,7 +161,7 @@ func (sr *stepRunner) compile(n *node, cleanup bool, pre ...*step) (func(s *sax.
 		at = pre[0].path
 	}
 	if len(steps) > maxSteps {
-		sr.l.bad(at, "%d steps (run_objects' included): at most %d", len(steps), maxSteps)
+		sr.l.bad(at, "more than %d steps (run_objects' included)", maxSteps)
 	}
 	var words []string
 	for _, st := range steps {
@@ -182,6 +182,9 @@ func (sr *stepRunner) collect(n *node, cleanup bool, out *[]*step, seen []string
 		return
 	}
 	for _, sn := range n.arr {
+		if !l.spend(sn.path, 1) {
+			return // past the load's expansion budget (reported once)
+		}
 		if sn.kind == 'o' && len(sn.keys) == 1 && sn.keys[0] == "use" {
 			name, _ := l.str(sn.obj["use"])
 			set, ok := l.stepSets[name]
@@ -195,6 +198,9 @@ func (sr *stepRunner) collect(n *node, cleanup bool, out *[]*step, seen []string
 			}
 			sr.collect(set, cleanup, out, append(seen, name))
 			continue
+		}
+		if len(*out) > maxSteps {
+			return // compile refuses the list: the rest needn't be read
 		}
 		if st := sr.step(sn, cleanup); st != nil {
 			*out = append(*out, st)
