@@ -79,10 +79,8 @@ func fixNeedsCap(ctx context.Context, line contractLine, est op, notes []string,
 	o := needsCapOutput(line, *e)
 	if format == "json" {
 		o.Warnings = contractWarnings(notes, "")
-	} else if jsonOut.path != "" {
-		saved := o
-		saved.Warnings = contractWarnings(notes, "")
-		saveEnvelope(saved)
+	} else {
+		saveWithWarnings(o, contractWarnings(notes, ""))
 	}
 	return emitContract(o, format, line.verbose, entryTerm, os.Getenv, stdout, stderr)
 }

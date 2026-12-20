@@ -108,9 +108,7 @@ func Main(name string) {
 // entry is run with the old forms' note: an old documented form (modernize) says its new form
 // once on stderr, then runs as it always did.
 func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	defer func() { pendingQuick = nil }() // a quick run's marker is this command's alone
-	entryDepth++
-	defer func() { entryDepth-- }()
+	defer enterEntry()() // a quick run's marker is this command's alone; a nested entry is counted
 	// The real stdout, read before --format json captures os.Stdout: a new form's text style.
 	entryTerm = stdoutTerm(stdout, os.Getenv)
 	// The line is lowered once (its config's kind read once): the note, --quick, --fail-on and
@@ -161,14 +159,7 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	// --quick and --fail-on (gated) takes them too.
 	cc, isContract := contractCommands[t.contract]
 	dispatch := isContract && verb && (cc.gated || (!g.quick || t.contract == contractPlan) && len(g.failOn.thresholds) == 0)
-	if g.jsonFile != "" {
-		// --json-file: only a line that prints the contract (its refusal too) writes the envelope.
-		if dispatch || err != nil && refusesAsContract(verb, typed) && contractLineKey(typed) != contractVersion {
-			defer setJSONFile(g.jsonFile, stderr)()
-		} else if err == nil {
-			err = errJSONFileLine
-		}
-	}
+	defer takeJSONFile(g.jsonFile, dispatch, verb, typed, &err, stderr)()
 	o, oerr := lowerOp(args, low)
 	if err == nil && !(dispatch && cc.direct) { // a report the contract builds reads the folder as it is
 		o, err = withQuick(o, oerr, g.quick || t.quickReport, &notes) // the quick plan first: said before anything runs
@@ -203,11 +194,7 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		if g.format == "json" {
 			return runJSONError(err, stdout, stderr)
 		}
-		if refusesAsContract(verb, typed) {
-			saveErrorEnvelope(withoutGlobals(typed), contractUsage(err))
-		}
-		fmt.Fprintln(stderr, err)
-		return 2
+		return refuseText(verb, typed, err, stderr)
 	}
 	if g.nonInteractive || agentDetected(os.Getenv, stderrIsTerminal()) {
 		setNonInteractive()

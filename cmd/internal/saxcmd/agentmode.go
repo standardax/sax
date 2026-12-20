@@ -183,10 +183,9 @@ func cutResult(code int, errw io.Writer) int {
 
 // capWriter keeps the last outputCap bytes written to it, and says whether it cut any.
 type capWriter struct {
-	mu      sync.Mutex
-	buf     []byte
-	cut     bool
-	dropped int // bytes cut from its start
+	mu  sync.Mutex
+	buf []byte
+	cut bool
 }
 
 func (w *capWriter) Write(p []byte) (int, error) {
@@ -194,7 +193,7 @@ func (w *capWriter) Write(p []byte) (int, error) {
 	defer w.mu.Unlock()
 	w.buf = append(w.buf, p...)
 	if over := len(w.buf) - outputCap; over > 0 {
-		w.buf, w.cut, w.dropped = w.buf[over:], true, w.dropped+over
+		w.buf, w.cut = w.buf[over:], true
 	}
 	return len(p), nil
 }

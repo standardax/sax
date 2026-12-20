@@ -225,8 +225,8 @@ func TestJSONFileRefusals(t *testing.T) {
 	}
 }
 
-// TestJSONFileNoData: a run that failed before it wrote anything prints its own output in text
-// (what its progress didn't show) and writes the sax.error.v1 --format json would.
+// TestJSONFileNoData: a run that failed before it wrote anything prints its own output in text,
+// as before, and writes the sax.error.v1 --format json would.
 func TestJSONFileNoData(t *testing.T) {
 	inSuiteFolder(t)
 	fixedClock(t)
@@ -246,30 +246,12 @@ func TestJSONFileNoData(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("exit %d", code)
 	}
-	if strings.Contains(out.String(), "ERROR      use/send-status") || !strings.Contains(out.String(), "Total: 1 run") {
-		t.Errorf("stdout repeats progress or lost the rest: %q", out.String())
-	}
-	if n := strings.Count(errb.String(), "ERROR      use/send-status"); n != 1 {
-		t.Errorf("progress shown %d times", n)
+	if !strings.Contains(out.String(), "ERROR      use/send-status") || !strings.Contains(out.String(), "Total: 1 run") {
+		t.Errorf("stdout isn't the command's own output: %q", out.String())
 	}
 	env, _ := readEnvelope(t, path)
 	if env.Schema != clicontract.SchemaError || env.Exit != 1 || env.Error == nil {
 		t.Errorf("%+v", env)
-	}
-}
-
-// TestUntilBlankConsumed counts only the lines it showed, whole.
-func TestUntilBlankConsumed(t *testing.T) {
-	for _, c := range []struct {
-		in   string
-		want int
-	}{{"a\nb\n\nc\n", 4}, {"a\nb\n", 4}, {"a\nunterminated", 2}, {"\nlater\n", 0}} {
-		var w bytes.Buffer
-		u := &untilBlank{w: &w}
-		u.Write([]byte(c.in))
-		if u.consumed != c.want || w.Len() != c.want {
-			t.Errorf("%q: consumed %d shown %d, want %d", c.in, u.consumed, w.Len(), c.want)
-		}
 	}
 }
 

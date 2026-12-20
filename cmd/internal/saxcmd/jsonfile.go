@@ -14,6 +14,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/standardax/sax/internal/clicontract"
 )
@@ -37,6 +38,41 @@ var entryDepth int
 
 // errJSONFileLine refuses --json-file on a line that doesn't print the output contract.
 var errJSONFileLine = errors.New("--json-file goes with the commands that print the output contract (sax test, sax test find|pick|use, sax fix, sax validate, sax report <folder>, sax doctor, and --dry-run): this line prints none")
+
+// enterEntry counts an entry running, and returns what ends it: the count back, and the quick
+// run's marker (pendingQuick) cleared, as it is this command's alone.
+func enterEntry() func() {
+	entryDepth++
+	return func() {
+		pendingQuick = nil
+		entryDepth--
+	}
+}
+
+// takeJSONFile sets the command's --json-file (path, "" without it) when its line prints the
+// output contract (dispatch), or is such a line refused before it ran (*err set: its refusal is a
+// sax.error.v1); on any other line it refuses the flag (*err, when nothing refused it first). It
+// returns what clears it.
+func takeJSONFile(path string, dispatch, verb bool, typed []string, err *error, stderr io.Writer) func() {
+	switch {
+	case path == "":
+	case dispatch || *err != nil && refusesAsContract(verb, typed) && contractLineKey(typed) != contractVersion:
+		return setJSONFile(path, stderr)
+	case *err == nil:
+		*err = errJSONFileLine
+	}
+	return func() {}
+}
+
+// refuseText refuses a line before it ran in text mode: err on stderr, exit 2, and for
+// --json-file the sax.error.v1 --format json prints for a contract line.
+func refuseText(verb bool, typed []string, err error, stderr io.Writer) int {
+	if refusesAsContract(verb, typed) {
+		saveErrorEnvelope(withoutGlobals(typed), contractUsage(err))
+	}
+	fmt.Fprintln(stderr, err)
+	return 2
+}
 
 // setJSONFile sets this command's --json-file, and returns what clears it.
 func setJSONFile(path string, stderr io.Writer) func() {
@@ -63,6 +99,16 @@ func saveEnvelope(o clicontract.Output) {
 	if err != nil && jsonOut.stderr != nil {
 		fmt.Fprintf(jsonOut.stderr, "warning: --json-file: %v\n", err)
 	}
+}
+
+// saveWithWarnings writes, for --json-file in text mode, o as --format json prints it: warnings
+// (the notes and stderr's, which text mode says on stderr) first, then o's own.
+func saveWithWarnings(o clicontract.Output, warnings []string) {
+	if jsonOut.path == "" {
+		return
+	}
+	o.Warnings = append(slices.Clone(warnings), o.Warnings...)
+	saveEnvelope(o)
 }
 
 // saveErrorEnvelope writes the sax.error.v1 of a line refused or failed before it had data, as

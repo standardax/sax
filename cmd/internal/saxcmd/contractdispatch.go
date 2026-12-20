@@ -215,16 +215,12 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 	var out, errCap capWriter
 	var errw io.Writer = &errCap
 	var outw io.Writer = &out
-	// shownUntil is how much of stdout its progress already showed on stderr (cc.progress, text).
-	shownUntil := func() int { return 0 }
 	if !asJSON {
 		shown := io.Writer(stderr)
 		if cc.progress {
 			// stdout's and stderr's copies both write to stderr: one at a time.
 			shown = &lockedWriter{w: stderr}
-			ub := &untilBlank{w: shown}
-			outw = io.MultiWriter(ub, &out)
-			shownUntil = func() int { return ub.consumed }
+			outw = io.MultiWriter(&untilBlank{w: shown}, &out)
 		}
 		errw = io.MultiWriter(shown, &errCap)
 	}
@@ -282,9 +278,7 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 		r.probe, r.probeSaved = keepProbe(findDir, dir, saved, errw)
 	}
 	r.stderr, r.elapsed = errCap.String(), contractClock().Sub(clock).Seconds()
-	tail := notShown(out.String(), func() int { return shownUntil() - out.dropped }) // what its progress didn't show on stderr
 	if !saved && dir != "" {
-		tail = unnamedFolder(tail, dir)
 		// The folder is removed: an earlier output printed in its place never names it (as
 		// runFindPrinted's never did).
 		text := unnamedFolder(out.String(), dir)
@@ -301,21 +295,18 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 	case berr == nil:
 		if asJSON {
 			res.Warnings = append(contractWarnings(notes, errCap.String()), res.Warnings...)
-		} else if jsonOut.path != "" {
-			// --json-file: the envelope --format json would print, its warnings included.
-			saved := res
-			saved.Warnings = append(contractWarnings(notes, errCap.String()), res.Warnings...)
-			saveEnvelope(saved)
+		} else {
+			saveWithWarnings(res, contractWarnings(notes, errCap.String()))
 		}
 		return emitContract(res, format, line.verbose, entryTerm, os.Getenv, stdout, stderr)
 	case errors.Is(berr, errNoData) && r.exit != 0:
-		// Refused or failed before it had data: in text, as it always printed (what its progress
-		// didn't already show on stderr); in JSON, one sax.error.v1 on stderr.
+		// Refused or failed before it had data: in text, as it always printed; in JSON, one
+		// sax.error.v1 on stderr.
 		if asJSON {
 			return preflight(refusalErrorOf(rec, r.exit, errCap.String()))
 		}
 		saveErrorEnvelope(line.shown, refusalErrorOf(rec, r.exit, errCap.String()))
-		io.WriteString(stdout, tail)
+		io.WriteString(stdout, out.String())
 		return r.exit
 	}
 	warn := fmt.Sprintf("warning: sax couldn't build this command's result (%v): its output is printed as before", berr)
@@ -617,12 +608,10 @@ func freshFile(r contractInput, name string) ([]byte, error) {
 }
 
 // untilBlank writes to w the lines written to it until the first blank line, then nothing.
-// consumed counts the bytes of the lines it showed (the blank line not among them).
 type untilBlank struct {
-	w        io.Writer
-	line     []byte
-	stopped  bool
-	consumed int
+	w       io.Writer
+	line    []byte
+	stopped bool
 }
 
 func (u *untilBlank) Write(p []byte) (int, error) {
@@ -638,21 +627,10 @@ func (u *untilBlank) Write(p []byte) (int, error) {
 			u.stopped = true
 		} else {
 			u.w.Write(u.line) // progress is best effort: a failed write loses nothing captured
-			u.consumed += len(u.line)
 		}
 		u.line = u.line[:0]
 	}
 	return len(p), nil
-}
-
-// notShown is what of stdout text its progress didn't already show on stderr: from shown()'s
-// byte on (shown counts whole lines, so it never splits one).
-func notShown(text string, shown func() int) string {
-	n := shown()
-	if n <= 0 || n > len(text) {
-		return text
-	}
-	return text[n:]
 }
 
 // lockedWriter is w written by one writer at a time.
