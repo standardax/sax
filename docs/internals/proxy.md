@@ -43,6 +43,10 @@ the host's Docker can read them with `docker inspect`, as they can every contain
       "scope": [{"host": "api.anthropic.com", "path": "/*"}]
     }
   ],
+  "harness": {"calls": [{"method": "POST", "host": "api.anthropic.com", "path": "/v1/messages", "meter": "anthropic"},
+                        {"method": "POST", "host": "api.anthropic.com", "path": "/v1/messages/count_tokens"}],
+              "phased": true},
+  "host_spend_file": "/sax/host-spend.json",
   "guards": [
     {"name": "production API", "method": "*", "to": [{"host": "api.acmeprint.example", "path": "/*", "except": [{"host": "api.acmeprint.example", "path": "/api-docs/*"}]}]},
     {"name": "outside the test domain", "method": "POST", "to": [{"host": "api.mail.example", "path": "/emails/*"}],
@@ -148,6 +152,21 @@ server's endpoint names (`harnessHosts` in `internal/runner`). A world reaching 
 host of `harness_hosts` or of the harness key's scope (`Config.World`, `validateHarnessOverlap`; the harness's key is
 the credential named `harness`). A guard's
 `method` is `"*"` (or empty) for any, else one method.
+
+`harness.calls` are the only requests the harness's key is swapped into (`harnesscall.go`; the runner's
+`harnessKeyCalls`, from `harness.Def.Calls`): a method (GET or POST), a host in the key's scope, and a path, exact
+or with one `{param}` standing for the start of a segment up to its literal rest (`/v1beta/models/{model}:generateContent`,
+letters, digits, `.`, `_` and `-`); `websocket` for an upgrade (and no other call may be one); `meter` how its answer's
+spend is read. A config with a `harness` credential and no calls is refused. In `admit`, a request in the key's scope
+whose `using` holds `harness` is refused (`refused: "harness call"`, the neutral 403) unless it is one of the calls:
+the agent's own (no proxy credentials naming a source), not strict, over HTTPS (or to a local host), with no
+method-override header, its path as sent (`rawPath`) plain (no escapes, `;`, dot or empty segments) and matching;
+a Responses call (`meter` `openai-responses`, not a WebSocket) whose JSON body (decoded) asks for `background`, or
+can't be read for it, is refused too. `outbound` drops the `harness` credential from every request that isn't a call
+(`e.call`), so its real value goes nowhere else even where `using` missed its placeholder. With `phased`, a call is
+refused (`refused: "harness key off"`) unless the host's file says `"harness_key": "on"` (written at the session's
+start); once it says `"off"` (written before the agent's leftovers are stopped) that's latched. Requests in the
+scope without the key's placeholder pass as they came.
 
 **MCP servers** (`internal/proxy/mcp.go`, `internal/mcp`). `"mcp"` lists the run's servers: a remote one has an
 `endpoint` (a pattern: its streamable HTTP endpoint's path, or for an SSE server, whose URL ends in `/sse`, every path
@@ -887,7 +906,7 @@ failed`, `refused upgrade`), and a dial or CONNECT the egress filter refuses (`a
 upstream gets a 502 `upstream_error` with no `Refused`: the network's failure, not a refusal; neither do a lookup's
 failure, an upstream body that broke while the proxy read it (`errUpstreamBody`), a bad port's 400 or a busy
 proxy's 503. A guard named as a refusal kind is a config error, so its blocks never read as sax's refusals. Harness traffic is
-passed through (with its credential swapped, `Accept-Encoding` untouched) and recorded with `Harness: true` and no
+passed through (with its credential swapped on its calls, `Accept-Encoding` untouched) and recorded with `Harness: true` and no
 bodies. For everything else, `Accept-Encoding` (every header, joined into one) loses `br`, `zstd` and `*` (the
 standard library can't decode them), so the record can be decoded; with nothing left it's `identity` (no header would
 mean any coding). The agent's side is HTTP/1.1 (ALPN offers only `http/1.1`); upstream may be HTTP/2. A

@@ -18,6 +18,7 @@ func init() {
 		// cursor-agent sends the key, as a bearer token, only to exchange it (LoginManager's
 		// loginWithApiKey, checked in 2026.12.04-3564be9).
 		KeyScope: []harness.Scope{{Host: "api2.cursor.sh", Path: "/auth/exchange_user_api_key"}},
+		KeyCalls: []harness.Call{{Method: "POST", Host: "api2.cursor.sh", Path: "/auth/exchange_user_api_key"}},
 		// Its model API: the session token the key is exchanged for goes to every cursor.sh service.
 		ModelHosts: []string{"*.cursor.sh"},
 		// Cursor's API, agent and repository services (api2, api3, api2direct, repo42 on cursor.sh),

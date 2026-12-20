@@ -18,7 +18,7 @@ func TestValidateRefusesHarnessOverlap(t *testing.T) {
 		Scope: []pattern.Spec{spec("api.model.test", "/*")}}
 	base := func() Config {
 		return Config{OutDir: t.TempDir(), HarnessHosts: []string{"api.model.test", "*.sentry.test", "github.test/plugins.git/*"},
-			Credentials: []Credential{harness, staticCred()}}
+			Credentials: []Credential{harness, staticCred()}, Harness: callsTo("api.model.test", "/v1/messages")}
 	}
 	c := base()
 	if err := c.Validate(); err != nil {

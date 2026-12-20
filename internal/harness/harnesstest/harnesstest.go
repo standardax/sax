@@ -142,6 +142,8 @@ func checkDef(t *testing.T, d harness.Def) {
 		t.Errorf("%s runs no CLI but isn't tools-only", d.Name)
 	case !d.ToolsOnly && d.Providers == nil && (d.KeyVar == "" || len(d.KeyScope) == 0):
 		t.Errorf("%s says neither where its key goes nor its providers", d.Name)
+	case !d.ToolsOnly && d.Providers == nil && len(d.KeyCalls) == 0:
+		t.Errorf("%s says no calls its key goes into", d.Name)
 	case !d.ToolsOnly && len(d.Hosts) == 0:
 		t.Errorf("%s has no hosts of its own", d.Name)
 	case !d.ToolsOnly && d.KeyWays() != 1:

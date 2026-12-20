@@ -232,7 +232,7 @@ func TestGraderClientSharesTheCap(t *testing.T) {
 	if got := fmt.Sprint(codes); got != "[200 402 402]" {
 		t.Errorf("Grader.Client got %s", got)
 	}
-	if len(sh.posted) == 0 || !strings.Contains(strings.Join(sh.posted, " "), `{"usd":0.2}`) {
+	if len(sh.posted) == 0 || !strings.Contains(strings.Join(sh.posted, " "), `{"usd":0.2,`) {
 		t.Errorf("posted %v", sh.posted)
 	}
 }

@@ -990,6 +990,7 @@ func TestHarnessPassThrough(t *testing.T) {
 			Parts: map[string]Part{"api_key": {Placeholder: phHKey, Real: realHKey, Placement: harnessPlaces}},
 			Scope: []pattern.Spec{spec("api.anthropic.test", "/*")},
 		}},
+		Harness: callsTo("api.anthropic.test", "/v1/messages"),
 	}
 	e := newEnv(t, cfg, map[string]http.HandlerFunc{
 		"api.anthropic.test": func(w http.ResponseWriter, r *http.Request) {
@@ -1106,6 +1107,7 @@ func TestNoRealValueAnywhere(t *testing.T) {
 			Parts: map[string]Part{"api_key": {Placeholder: phHKey, Real: realHKey, Placement: harnessPlaces}},
 			Scope: []pattern.Spec{spec("api.anthropic.test", "/*")},
 		}},
+		Harness: callsTo("api.anthropic.test", "/v1/messages"),
 	}
 	reflect := func(w http.ResponseWriter, r *http.Request) {
 		// Reflects everything it got, real values included, in headers and body.

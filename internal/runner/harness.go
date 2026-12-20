@@ -447,6 +447,17 @@ func harnessScope(h *harness, spec Spec) []pattern.Spec {
 	return scope
 }
 
+// harnessKeyCalls are the requests the proxy swaps the run's harness key into (harness.Def.Calls):
+// its CLI's calls on the key's scope, for the run's model and provider URL.
+func harnessKeyCalls(h *harness, spec Spec) []proxy.HarnessCall {
+	var out []proxy.HarnessCall
+	for _, c := range h.Calls(spec.Model, spec.ProviderURL) {
+		out = append(out, proxy.HarnessCall{Method: c.Method, Host: c.Host, Path: c.Path, WebSocket: c.WebSocket,
+			Meter: c.Meter, PerCallUSD: c.PerCallUSD})
+	}
+	return out
+}
+
 // harnessKeyPrefix is how much of the harness key its placeholder keeps: its provider's usual
 // prefix, within standin.KeyPrefix's bounds (guarantees.md).
 func harnessKeyPrefix(key string) string {

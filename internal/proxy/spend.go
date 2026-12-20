@@ -98,6 +98,10 @@ type HostSpend struct {
 	// a secret, so a vendor's echo of it (in a field named token or key) isn't redacted as an
 	// unrecognized one, and the record keeps it for the checks that read it.
 	RunToken string `json:"run_token,omitempty"`
+	// HarnessKey, with HarnessKey.Phased, says whether the harness's key may be used: "on" from the
+	// session's start, "off" (latched) once it ends; "" before it. Its calls are refused while
+	// it isn't on: Prepare's, the exercise's and Grade's commands run no harness.
+	HarnessKey string `json:"harness_key,omitempty"`
 }
 
 // spender counts charges and holds the cap.

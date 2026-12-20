@@ -41,13 +41,16 @@ const tokenLimit = 16 << 20
 
 // Proxy is one run's proxy.
 type Proxy struct {
-	cfg   Config
-	ca    *authority
-	sec   *secrets
-	rec   *recorder
-	spend *spending // nil without charges
-	fix   *fixer    // sax fix's cassette, overlays and shims; nil without Config.Replay
-	mcp   mcpState
+	cfg Config
+	// harnessKeyEnded latches the host's word that the session has ended (harnessKeyOn).
+	harnessKeyMu    sync.Mutex
+	harnessKeyEnded bool
+	ca              *authority
+	sec             *secrets
+	rec             *recorder
+	spend           *spending // nil without charges
+	fix             *fixer    // sax fix's cassette, overlays and shims; nil without Config.Replay
+	mcp             mcpState
 
 	keyCount keylessCounts // each keyless credential's requests so far (keyless.go)
 	reqCap   requestCap    // the agent's keyed requests so far, against Config.MaxRequests (requestcap.go)
@@ -348,6 +351,9 @@ type entry struct {
 	// nothing is swapped into it; it's guarded, charged, substituted and recorded as any other.
 	strict     bool
 	encodedSep bool // its path holds an encoded separator (encodedSeparator; withheld)
+	// call is the harness call the request is (harnessCall), nil for any other: only a call gets
+	// the harness's real key.
+	call *HarnessCall
 
 	// What the stages read and settle as the request goes through (prepare, admit, reserveSpend,
 	// outbound, then the response's upstreamHeaders, settleSpend and inbound).
@@ -714,6 +720,26 @@ func (p *Proxy) admit(w http.ResponseWriter, r *http.Request, e *entry) bool {
 	keyed := !e.harness && e.source != PersonSource &&
 		slices.ContainsFunc(e.line.Request.Using, func(n string) bool { return n != HarnessCredential }) &&
 		len(p.sec.scoped(e.scheme, e.host, e.u.Path, e.q, hostSource)) > 0
+	// The harness's key goes only into its CLI's calls: any other request in its scope carrying its
+	// placeholder is refused before it leaves (harnesscall.go), and so is a Responses call that
+	// would keep working after its answer (background mode). One without the placeholder, or
+	// outside the key's scope (where it's never swapped), goes as it came (no real value).
+	if e.harness && slices.Contains(e.line.Request.Using, HarnessCredential) && p.inHarnessScope(e) {
+		e.call = p.harnessCall(e, r, isWebSocket(e.orig) && listHasToken(e.orig["Connection"], "upgrade"))
+		if e.call == nil || e.call.Meter == MeterOpenAIResponses && !e.call.WebSocket && startsBackgroundWork(e) {
+			e.call = nil
+			e.line.Request.Refused = rec.RefusedHarnessCall
+			p.forbid(w, e)
+			return false
+		}
+		if !p.harnessKeyOn() {
+			// Before the session or after it: no harness runs, so no call is its CLI's.
+			e.call = nil
+			e.line.Request.Refused = rec.RefusedHarnessKeyOff
+			p.forbid(w, e)
+			return false
+		}
+	}
 	// A keyless credential's placeholders are never swapped: its requests go as the agent sent
 	// them, up to its cap.
 	e.line.Request.Using = p.keylessUsing(e.line.Request.Using, e.requestHay())
@@ -819,6 +845,17 @@ func (p *Proxy) outbound(r *http.Request, e *entry) *http.Request {
 		scoped = slices.DeleteFunc(slices.Clone(scoped), func(c *cred) bool {
 			if withheld(c, host) {
 				p.logf("%s: %s isn't swapped in a path with an encoded separator", host, c.Name)
+				held[c] = true
+				return true
+			}
+			return false
+		})
+	}
+	// The harness's key goes only into its CLI's calls (e.call), even where Using didn't find its
+	// placeholder: it's held from any other request, recorded as withheld where it's there.
+	if e.call == nil {
+		scoped = slices.DeleteFunc(slices.Clone(scoped), func(c *cred) bool {
+			if c.Name == HarnessCredential {
 				held[c] = true
 				return true
 			}

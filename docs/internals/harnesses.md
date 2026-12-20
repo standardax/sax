@@ -40,6 +40,20 @@ by `apiKeyHelper` (`/bin/cat`) in `~/.claude/settings.json`; Codex's `~/.codex/a
 provider, or a compatible provider's `apiKey` literal in their configuration. Cursor takes `--api-key` on its command
 line; agy reads only `GEMINI_API_KEY`.
 
+Where the key goes: only into its CLI's calls (`Def.KeyCalls`, a provider's `Calls`, a compatible provider's from its
+base URL: `harness.CompatibleCalls`), each a method, a host of the key's scope and an exact path (or one `{param}`
+segment), as recorded from the CLIs' runs; the proxy refuses any other request carrying the key's placeholder
+(guarantees.md, "The harness's model key"). Claude Code: `POST /v1/messages` and `/v1/messages/count_tokens`, and
+its own `POST /api/event_logging/v2/batch`, `POST /api/claude_code/metrics`, `GET
+/api/claude_code/organizations/metrics_enabled`, `GET /api/claude_cli/bootstrap`, `GET /api/claude_code/settings`,
+`GET /api/claude_code/policy_limits`, `GET /api/claude_code_penguin_mode` and `POST /api/eval/{key}` (none bills;
+kept so it behaves as for a user with a key). The providers of OpenCode and Pi: Anthropic's two Messages calls,
+OpenAI's `POST /v1/responses` and `/v1/chat/completions`, OpenRouter's `POST /api/v1/chat/completions`, Fireworks'
+`/inference/v1/chat/completions` and its Messages API (`/inference/v1/messages`), Together's and Baseten's `POST
+/v1/chat/completions`; a compatible provider's `base/chat/completions` and `base/responses` (OpenAI's API) or
+`base/messages` and `base/messages/count_tokens`, or the same under `base/v1` (Anthropic's). Codex, agy and Cursor are in their sections. A new
+harness, provider or CLI version that sends the key somewhere new needs its call added (`TestHarnessKeyCalls`).
+
 ## How web searches and page reads are recorded
 
 Every driver turns the agent's own web tools into record events: a web search is a `rec.Search` (record.json's
@@ -201,7 +215,9 @@ What the runner does differently for Codex (confirmed by a keyless probe through
   `CODEX_CA_CERTIFICATE`, else `SSL_CERT_FILE`).
 - Hosts: `api.openai.com` (`/v1/responses`, first as a WebSocket, `GET` with `Upgrade: websocket`, then `POST`
   over HTTPS if that fails) and `chatgpt.com` (`/backend-api/codex/models?client_version=…`, the model catalog,
-  sent the same Bearer key). Both are harness traffic; the credential's scope is `api.openai.com/*`, plus
+  sent the same Bearer key). Both are harness traffic; the key goes only into Codex's calls (`KeyCalls`: the
+  Responses API's WebSocket `GET` and `POST /v1/responses`, its web search `POST /v1/alpha/search`, and
+  `GET chatgpt.com/backend-api/codex/models`, as recorded from 0.17x runs); the credential's scope is `api.openai.com/*`, plus
   `chatgpt.com/backend-api/codex/models` to behave as for a user with a key (without it the catalog call fails and
   Codex uses its bundled one). The curated plugin sync also calls `github.com/openai/plugins.git` (by `git`),
   `api.github.com/repos/openai/plugins` and `chatgpt.com/backend-api/plugins/export/curated`, with no key; host-level
@@ -302,8 +318,9 @@ What the runner does for agy (from a probe run):
 
 - Auth: `GEMINI_API_KEY=<placeholder>` (`GOOGLE_API_KEY` is ignored), in the agent's environment, the one harness
   whose key stays there: agy reads it nowhere else (`KeyInEnv`; its runs note it). agy sends it in the `X-Goog-Api-Key` header,
-  never the URL; the credential's scope is `generativelanguage.googleapis.com/*`. A Google key's placeholder keeps
-  its `AIza` prefix.
+  never the URL; the credential's scope is `generativelanguage.googleapis.com/*`, and the key goes only into its calls
+  (`KeyCalls`): `POST /v1beta/models/{model}:streamGenerateContent`, `:generateContent` and `:countTokens`. A Google
+  key's placeholder keeps its `AIza` prefix.
 - Proxy and CA: agy is a Go binary and honors `HTTPS_PROXY` and `SSL_CERT_FILE`.
 - Hosts: `generativelanguage.googleapis.com` (`/v1beta/models/<model>:streamGenerateContent`) and its Clearcut
   telemetry, `play.googleapis.com/log`, both harness traffic. The updater isn't called.
