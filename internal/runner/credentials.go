@@ -121,6 +121,7 @@ type hiddenValue struct{ cred, label, value string }
 
 // hide adds a value Reset or Cleanup obtained for itself to what every redactor replaces.
 func (s *secretStore) hide(cred, label, value string) {
+	value = shieldValue(value)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, h := range s.hidden {
@@ -460,6 +461,16 @@ func replaceFile(path string, b []byte) error {
 		_ = os.Remove(f.Name())
 	}
 	return err
+}
+
+// shieldValue is v as a shield searches for it: without edge whitespace (a trailing newline), so
+// an echo of it trimmed is caught too; the trimmed value is within v, so v is still caught whole.
+// A value that trimmed is too short to redact reliably stays as it is.
+func shieldValue(v string) string {
+	if t := strings.TrimSpace(v); len(t) >= redact.MinLen {
+		return t
+	}
+	return v
 }
 
 // secretLines are the lines of a multiline value long enough to redact on their own (at least

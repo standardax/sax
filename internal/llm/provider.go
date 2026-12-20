@@ -317,7 +317,7 @@ func resolveKey(c Config, p *Provider) Key {
 	if secrets.Scheme(ref) == "" {
 		// A variable name, read as the judge always has (and without a resolver's checks, so a
 		// test's odd variable name still works).
-		k.value = os.Getenv(ref)
+		k.value = strings.TrimSpace(os.Getenv(ref)) // edge whitespace is never a key's, as the resolver trims
 		if k.value == "" && secrets.Shown(ref) != ref {
 			// Not a variable's name: most often the key itself, given where its name belongs. It's
 			// never named, in an error, a verdict's reason or the CLI's message.

@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/standardax/sax"
+	"github.com/standardax/sax/internal/detect"
 	"github.com/standardax/sax/internal/query"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/saxhook"
@@ -270,6 +271,43 @@ func (l *loader) guardWords(n *node) []string {
 	return out
 }
 
+// secretFormatMatch reports whether a value holds a match of one of the config's secret_formats,
+// wherever the format is scoped (a value saved from a response sits in no slot): each format
+// compiled unscoped on its own, and one that can't be (a slot's, with no fixed prefix) matched
+// against the whole value. nil for none.
+func (l *loader) secretFormatMatch() func(string) bool {
+	n := l.root.get("secret_formats")
+	if n == nil {
+		return nil
+	}
+	b, err := json.Marshal(map[string]any{"secret_formats": n.plain()})
+	if err != nil {
+		return nil
+	}
+	var dc detect.Config
+	if json.Unmarshal(b, &dc) != nil || len(dc.Formats) == 0 {
+		return nil
+	}
+	var dets []detect.Detector
+	var whole []*regexp.Regexp
+	for _, f := range dc.Formats {
+		f.In, f.Host = nil, ""
+		if d, err := detect.Compile([]detect.Format{f}); err == nil {
+			dets = append(dets, d)
+		} else if re, err := regexp.Compile(`^(?:` + f.Pattern + `)$`); err == nil {
+			whole = append(whole, re)
+		}
+	}
+	return func(v string) bool {
+		for _, d := range dets {
+			if len(d.Detect(v, detect.Position{Where: detect.Text})) > 0 {
+				return true
+			}
+		}
+		return slices.ContainsFunc(whole, func(re *regexp.Regexp) bool { return re.MatchString(v) })
+	}
+}
+
 // secretFormats are the config's secret_formats' patterns.
 func (l *loader) secretFormats() []*regexp.Regexp {
 	var out []*regexp.Regexp
@@ -457,10 +495,15 @@ func (rs *runState) objectItems(st *step, src *objectSource) []string {
 		creates = live(k.createdBy.b(env{r: rs.rec, allReqs: true}).(sax.Requests))
 	}
 	for _, c := range creates {
-		got, _ := query.Get(decodeJSON(c.q.RespBody), k.idPath)
+		got, _ := query.GetNamed(decodeJSON(c.q.RespBody), k.idPath)
 		n := 0
-		for _, v := range got {
-			id := scalar(v)
+		for _, g := range got {
+			if slices.ContainsFunc(g.Keys, secretName) {
+				// A * took a secret's place the path doesn't spell: never an ID for a URL or the log.
+				skip("", "in a secret's place")
+				continue
+			}
+			id := scalar(g.Value)
 			if id == "" || !shape(id) {
 				continue
 			}
@@ -556,17 +599,23 @@ func (rs *runState) foundIDs(k *runObjectKind, pend []pending, have, baseline ma
 	}
 	candSeen := map[string]bool{}
 	for _, lq := range live(k.found.sel.b(env{r: rs.rec, allReqs: true}).(sax.Requests)) {
-		elems, _ := query.Get(decodeJSON(lq.q.RespBody), k.found.each)
+		elems, _ := query.GetNamed(decodeJSON(lq.q.RespBody), k.found.each)
 		for _, el := range elems {
-			m, _ := el.(map[string]any)
+			m, _ := el.Value.(map[string]any)
 			if m == nil {
 				continue
 			}
-			got, _ := query.Get(m, k.found.id)
+			got, _ := query.GetNamed(m, k.found.id)
 			if len(got) != 1 {
 				continue
 			}
-			id := scalar(got[0])
+			// The id path's own keys were checked at load; each's are the listing's, so only the
+			// names a * took there count.
+			if slices.ContainsFunc(el.Took, secretName) || slices.ContainsFunc(got[0].Keys, secretName) {
+				skip("", "in a secret's place")
+				continue
+			}
+			id := scalar(got[0].Value)
 			if id == "" || !shape(id) || have[id] || candSeen[id] {
 				continue
 			}
