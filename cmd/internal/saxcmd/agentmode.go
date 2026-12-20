@@ -50,6 +50,7 @@ type globalFlags struct {
 	failOp         op       // the operation --fail-on judges
 	failDir        string   // and its run folder
 	shown          []string // the line as typed, for the JSON's command (nil: the arguments run)
+	jsonFile       string   // --json-file's path (jsonfile.go), "" without it
 }
 
 // ownFormat are the commands that take --format themselves.
@@ -88,6 +89,22 @@ func takeGlobalFlags(args []string) (globalFlags, []string, error) {
 				return g, nil, fmt.Errorf("--non-interactive takes no value but true or false")
 			}
 			g.nonInteractive = !hasValue || value == "true"
+			continue
+		case ok && name == jsonFileFlag:
+			if !hasValue {
+				if i+1 >= len(args) {
+					return g, nil, fmt.Errorf("--json-file needs a value: the file to write the JSON output to")
+				}
+				i++
+				value = args[i]
+			}
+			if value == "" {
+				return g, nil, fmt.Errorf("--json-file needs a value: the file to write the JSON output to")
+			}
+			if g.jsonFile != "" {
+				return g, nil, fmt.Errorf("--json-file is given twice")
+			}
+			g.jsonFile = value
 			continue
 		case !ok || name != "format":
 			rest = append(rest, args[i])
@@ -166,9 +183,10 @@ func cutResult(code int, errw io.Writer) int {
 
 // capWriter keeps the last outputCap bytes written to it, and says whether it cut any.
 type capWriter struct {
-	mu  sync.Mutex
-	buf []byte
-	cut bool
+	mu      sync.Mutex
+	buf     []byte
+	cut     bool
+	dropped int // bytes cut from its start
 }
 
 func (w *capWriter) Write(p []byte) (int, error) {
@@ -176,7 +194,7 @@ func (w *capWriter) Write(p []byte) (int, error) {
 	defer w.mu.Unlock()
 	w.buf = append(w.buf, p...)
 	if over := len(w.buf) - outputCap; over > 0 {
-		w.buf, w.cut = w.buf[over:], true
+		w.buf, w.cut, w.dropped = w.buf[over:], true, w.dropped+over
 	}
 	return len(p), nil
 }

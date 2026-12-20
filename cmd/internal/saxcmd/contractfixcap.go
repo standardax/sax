@@ -63,6 +63,11 @@ func fixNeedsCap(ctx context.Context, line contractLine, est op, notes []string,
 			}
 			return emitContract(contractPreflight(line.shown, x, clicontract.Header{}, nil, nil), format, false, entryTerm, os.Getenv, stdout, stderr)
 		}
+		x := refusalErrorOf(rec, code, errb.String())
+		if code == 0 {
+			x = runFailure(1, "sax fix recorded no estimate: its cap can't be named for you", nil)
+		}
+		saveErrorEnvelope(line.shown, x)
 		io.WriteString(stdout, out.String())
 		io.WriteString(stderr, errb.String())
 		if code == 0 {
@@ -74,6 +79,10 @@ func fixNeedsCap(ctx context.Context, line contractLine, est op, notes []string,
 	o := needsCapOutput(line, *e)
 	if format == "json" {
 		o.Warnings = contractWarnings(notes, "")
+	} else if jsonOut.path != "" {
+		saved := o
+		saved.Warnings = contractWarnings(notes, "")
+		saveEnvelope(saved)
 	}
 	return emitContract(o, format, line.verbose, entryTerm, os.Getenv, stdout, stderr)
 }

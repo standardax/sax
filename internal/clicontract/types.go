@@ -551,6 +551,13 @@ type PagesExposure struct {
 type NotTested struct {
 	What string `json:"what"`
 	Why  string `json:"why"`
+	// Case, Harness and Runs name runs a run planned and didn't make (a NOT RUN row: the case, its
+	// harness and how many), Step a step of a check it didn't run ("keyed codex", "pick"); empty
+	// when the row is about something else.
+	Case    string `json:"case,omitempty"`
+	Harness string `json:"harness,omitempty"`
+	Step    string `json:"step,omitempty"`
+	Runs    int    `json:"runs,omitempty"`
 }
 
 // Next is one action available now: the command (a paid one with --max-usd <cap>, never a

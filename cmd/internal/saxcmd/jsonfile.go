@@ -1,0 +1,94 @@
+package saxcmd
+
+// --json-file <path> (docs/check/output.md): a command that prints the output contract also
+// writes, to path, the JSON object --format json would have printed (its sax.<command>.v1
+// envelope, or the sax.error.v1 of a failure before it had data), whatever --format says. So a
+// caller that keeps the text (its progress on stderr as it runs) gets the typed result too. The
+// first envelope the command makes is the one written; a write that fails is a warning on stderr
+// and changes no exit code. Only lines with the contract take it.
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+
+	"github.com/standardax/sax/internal/clicontract"
+)
+
+// jsonFileFlag is the flag's name.
+const jsonFileFlag = "json-file"
+
+// jsonOut is this command's --json-file: its path ("" without it), whether its envelope was
+// written, and where a failed write is said.
+var jsonOut struct {
+	path   string
+	done   bool
+	stderr io.Writer
+}
+
+// errJSONFileLine refuses --json-file on a line that doesn't print the output contract.
+var errJSONFileLine = errors.New("--json-file goes with the commands that print the output contract (sax test, sax test find|pick|use, sax fix, sax validate, sax report <folder>, sax doctor, and --dry-run): this line prints none")
+
+// setJSONFile sets this command's --json-file, and returns what clears it.
+func setJSONFile(path string, stderr io.Writer) func() {
+	jsonOut.path, jsonOut.done, jsonOut.stderr = path, false, stderr
+	return func() { jsonOut.path, jsonOut.done, jsonOut.stderr = "", false, nil }
+}
+
+// saveEnvelope writes o's JSON form to --json-file's path, once: the first envelope the command
+// makes stands. Nothing without --json-file, and nothing for an output that breaks the contract.
+func saveEnvelope(o clicontract.Output) {
+	if jsonOut.path == "" || jsonOut.done {
+		return
+	}
+	if clicontract.Validate(o) != nil {
+		return
+	}
+	jsonOut.done = true
+	var b bytes.Buffer
+	err := clicontract.Render(&b, o, clicontract.JSON, clicontract.StyleFor(false, os.Getenv, 0))
+	if err == nil {
+		err = writeWhole(jsonOut.path, b.Bytes())
+	}
+	if err != nil && jsonOut.stderr != nil {
+		fmt.Fprintf(jsonOut.stderr, "warning: --json-file: %v\n", err)
+	}
+}
+
+// saveErrorEnvelope writes the sax.error.v1 of a line refused or failed before it had data, as
+// --format json prints it, to --json-file's path (saveEnvelope).
+func saveErrorEnvelope(shown []string, e *clicontract.Error) {
+	if jsonOut.path == "" || e == nil {
+		return
+	}
+	saveEnvelope(contractPreflight(shown, e, clicontract.Header{}, nil, nil))
+}
+
+// writeWhole writes b to path, owner-only, whole: a temporary file beside it, renamed over it. No
+// folder is made.
+func writeWhole(path string, b []byte) error {
+	dir := filepath.Dir(path)
+	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	_, werr := f.Write(b)
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr == nil {
+		werr = os.Chmod(tmp, 0o600)
+	}
+	if werr == nil {
+		werr = os.Rename(tmp, path)
+	}
+	if werr != nil {
+		os.Remove(tmp)
+		return werr
+	}
+	return nil
+}

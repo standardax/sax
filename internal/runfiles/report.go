@@ -17,9 +17,13 @@ type Report struct {
 	Mode          string `json:"mode"` // keyless, keyed or static
 	// Ran is what ran, in order: "probe", "<mode> tasks" for each task mode with runs (keyless,
 	// keyed, accountless), "pick"; the title lists it. Nil in reports from before it.
-	Ran    []string `json:"ran,omitempty"`
-	Date   string   `json:"date"`
-	RunDir string   `json:"run_dir"`
+	Ran []string `json:"ran,omitempty"`
+	// StepsNotRun are the check's steps it didn't run ("keyed codex", "pick"), each with why (a cap
+	// reached, or the stop before it): one for each "<step> not run" line the check printed. Nil
+	// when every step ran, and in reports from before it.
+	StepsNotRun []StepNotRun `json:"steps_not_run,omitempty"`
+	Date        string       `json:"date"`
+	RunDir      string       `json:"run_dir"`
 	// Summary is the headline: Picked, Succeeded and Readiness apart, the issues ranked, what
 	// the run didn't measure and a fixed brief (summary.go). Nil in reports from before it.
 	Summary  *Summary `json:"summary,omitempty"`
@@ -500,4 +504,11 @@ type UnregisteredSecret struct {
 	Classes string `json:"classes,omitempty"`
 	Runs    int    `json:"runs"`
 	Message string `json:"message"`
+}
+
+// StepNotRun is a step of the check it didn't run: its label (a mode and a harness, or "pick")
+// and why.
+type StepNotRun struct {
+	Step   string `json:"step"`
+	Reason string `json:"reason"`
 }

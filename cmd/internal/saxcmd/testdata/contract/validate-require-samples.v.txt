@@ -1,0 +1,22 @@
+vendor.json · — · — · nothing saved · spent $0.00 (est $0.00, cap —) · 4 s
+
+findings
+code │ state   │ where │ message
+─────┼─────────┼───────┼──────────────────────────────────────────────────────────
+—    │ warning │ use/a │ no recorded sample: its checks have met only hand-written
+     │         │       │   records
+—    │ error   │ —     │ -require-samples: 2 cases have no recorded sample
+
+error
+code │ where │ message
+─────┼───────┼──────────────────────────────────────────────────
+run  │ —     │ -require-samples: 2 cases have no recorded sample
+
+not tested  the product, judges (offline: no agent, judge or product called (--live, --judges))
+
+next (available actions, with cost)
+command         │ what                                            │ cost
+────────────────┼─────────────────────────────────────────────────┼─────
+sax help config │ the config's fields and what each finding's fix │ free
+                │   means                                         │
+exit 1

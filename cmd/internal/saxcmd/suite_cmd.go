@@ -758,6 +758,7 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, l cmdLine
 		// loading: test, manifest and plan work before the files exist.
 		for _, f := range c.Findings {
 			fmt.Fprintf(stdout, "%s: %s\n", f.Path, f.Message)
+			measure.WriteRecord(outrec.Record{Kind: outrec.KindFinding, Item: &outrec.Item{State: "error", Where: f.Path, Message: f.Message}})
 		}
 		unsampled = printSamples(stdout, c.Samples(results), c.Expansion != nil)
 		printGenerated(stdout, c, results)
@@ -785,7 +786,9 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, l cmdLine
 		}
 	}
 	if requireSamples && unsampled > 0 {
-		fmt.Fprintf(stdout, "-require-samples: %d cases have no recorded sample\n", unsampled)
+		msg := fmt.Sprintf("-require-samples: %d cases have no recorded sample", unsampled)
+		fmt.Fprintln(stdout, msg)
+		measure.WriteRecord(outrec.Record{Kind: outrec.KindFinding, Item: &outrec.Item{State: "error", Message: msg}})
 		if code == 0 {
 			return 1
 		}

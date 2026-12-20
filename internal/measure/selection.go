@@ -517,7 +517,7 @@ func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, har
 			// Interrupted: the remaining cases aren't started.
 			rows = append(rows, selRow{c: c, verdict: "NOT RUN", detail: "interrupted"})
 			fmt.Fprintln(w, notRunLine(rows[len(rows)-1]))
-			file.Skipped = append(file.Skipped, SelSkip{Case: c.ID, Kind: SkipInterrupted, Reason: "interrupted"})
+			file.Skipped = append(file.Skipped, SelSkip{Case: c.ID, Kind: SkipInterrupted, Reason: "interrupted", NotRun: 1})
 			ok, failed = false, true
 			continue
 		}
@@ -529,7 +529,7 @@ func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, har
 			}
 			rows = append(rows, selRow{c: c, verdict: "NOT RUN", detail: "the suite's budget can't be checked: " + unknown})
 			fmt.Fprintln(w, notRunLine(rows[len(rows)-1]))
-			file.Skipped = append(file.Skipped, SelSkip{Case: c.ID, Kind: SkipBudget, Reason: "the suite's budget can't be checked: " + unknown})
+			file.Skipped = append(file.Skipped, SelSkip{Case: c.ID, Kind: SkipBudget, Reason: "the suite's budget can't be checked: " + unknown, NotRun: 1})
 			ok, failed = false, true
 			continue
 		}
@@ -542,7 +542,7 @@ func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, har
 			rows = append(rows, selRow{c: c, verdict: "NOT RUN", detail: "the suite's budget is spent"})
 			fmt.Fprintln(w, notRunLine(rows[len(rows)-1]))
 			file.Skipped = append(file.Skipped, SelSkip{Case: c.ID, Kind: SkipBudget,
-				Reason: fmt.Sprintf("the suite's budget is spent ($%.2f of $%.2f)", spent, s.Budget)})
+				Reason: fmt.Sprintf("the suite's budget is spent ($%.2f of $%.2f)", spent, s.Budget), NotRun: 1})
 			ok = false
 			continue
 		}
@@ -553,7 +553,7 @@ func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, har
 		if ledgerErr != "" {
 			rows = append(rows, selRow{c: c, verdict: "NOT RUN", detail: ledgerErr})
 			fmt.Fprintln(w, notRunLine(rows[len(rows)-1]))
-			file.Skipped = append(file.Skipped, SelSkip{Case: c.ID, Kind: SkipBudget, Reason: ledgerErr})
+			file.Skipped = append(file.Skipped, SelSkip{Case: c.ID, Kind: SkipBudget, Reason: ledgerErr, NotRun: 1})
 			continue
 		}
 		left, set, why := vendorLeft(s, c, ledger)
@@ -561,7 +561,7 @@ func RunChosen(ctx context.Context, w io.Writer, s Suite, ch Chosen, runDir, har
 			// A vendor budget across runs is spent: the run isn't started (stopped, not failed).
 			rows = append(rows, selRow{c: c, verdict: "NOT RUN", detail: why})
 			fmt.Fprintln(w, notRunLine(rows[len(rows)-1]))
-			file.Skipped = append(file.Skipped, SelSkip{Case: c.ID, Kind: SkipBudget, Reason: why})
+			file.Skipped = append(file.Skipped, SelSkip{Case: c.ID, Kind: SkipBudget, Reason: why, NotRun: 1})
 			ok = false
 			continue
 		}

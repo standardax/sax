@@ -227,8 +227,8 @@ func buildCheckFolder(r contractInput, dir string, o *op, quick bool) (clicontra
 		return clicontract.Output{}, err
 	}
 	var sum *runfiles.Summary
+	var cr checkReport
 	if b, err := read("report.json"); err == nil {
-		var cr checkReport
 		if err := json.Unmarshal(b, &cr); err != nil {
 			return clicontract.Output{}, fmt.Errorf("report.json: %v", err)
 		}
@@ -279,6 +279,7 @@ func buildCheckFolder(r contractInput, dir string, o *op, quick bool) (clicontra
 	default:
 		d.NotTested = append(d.NotTested, clicontract.NotTested{What: "pick, use", Why: "this run ran the probe only: sax test pick and sax test use run them"})
 	}
+	d.NotTested = append(checkNotRun(dir, cr), d.NotTested...)
 	withFind(&out, rep, true, "")
 	if o != nil {
 		d.Header.Subject = configSubject(configOfRun(*o), quick)
@@ -308,9 +309,49 @@ func buildCheckFolder(r contractInput, dir string, o *op, quick bool) (clicontra
 		if out.Error.Exit != r.exit {
 			out.Error = runFailure(r.exit, out.Error.Message, out.Error.Hints)
 		}
+		if g := failedGates(cr.Gate); len(g) > 0 {
+			// env-precheck failed, so no agent ran: that is the failure, not stderr's last line.
+			out.Error = runFailure(r.exit, "env-precheck failed, so no agent ran: "+strings.Join(g, "; "), nil)
+		}
 	}
 	applyJudgment(&out, r, nil)
 	return out, nil
+}
+
+// failedGates are a check's env-precheck items that failed, each "<name>: <detail>".
+func failedGates(gs []runfiles.Gate) []string {
+	var out []string
+	for _, g := range gs {
+		if g.Status == "fail" {
+			out = append(out, strings.TrimSuffix(g.Name+": "+g.Detail, ": "))
+		}
+	}
+	return out
+}
+
+// checkSteps are the check's step folders, in the order it runs them.
+var checkSteps = []string{"keyless", "keyed", "accountless"}
+
+// checkNotRun is what a check in dir planned and didn't run: each step folder's runs not made (its
+// selection.json, as use's rows), then each step it didn't run (report.json's steps_not_run).
+func checkNotRun(dir string, cr checkReport) []clicontract.NotTested {
+	var out []clicontract.NotTested
+	for _, step := range checkSteps {
+		b, err := os.ReadFile(filepath.Join(dir, step, runfiles.SelectionFileName))
+		if err != nil {
+			continue
+		}
+		var sel runfiles.SelectionFile
+		if json.Unmarshal(b, &sel) != nil {
+			continue
+		}
+		rows, _ := selectionNotRun(&sel, func(string) bool { return true })
+		out = append(out, rows...)
+	}
+	for _, s := range cr.StepsNotRun {
+		out = append(out, clicontract.NotTested{What: s.Step, Why: cmpOr(s.Reason, "not run"), Step: s.Step})
+	}
+	return out
 }
 
 // checkFailing are the tasks and harnesses of a check's summary with a failed attempt.

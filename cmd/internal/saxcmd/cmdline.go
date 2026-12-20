@@ -305,7 +305,7 @@ func refuseUnparsed(l cmdLine, stderr io.Writer) int {
 
 // globalNames are sax-check's global flags, taken out of a command line anywhere before a
 // suite's "--" (takeGlobalFlags, takeFailOn).
-var globalNames = []string{"format", "non-interactive", "quick", "fail-on", "min-graded"}
+var globalNames = []string{"format", "non-interactive", "quick", "fail-on", "min-graded", jsonFileFlag}
 
 // forwardedValues are the positions in args of tokens that are another flag's value, as the
 // command the line runs will read them: a global flag's name there is that flag's value
