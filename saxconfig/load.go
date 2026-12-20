@@ -264,10 +264,12 @@ type loader struct {
 	// setupLines is how many of a case's plan lines (steps) are its setup steps': its verify
 	// reads go after them, before its cleanup.
 	setupLines map[string]int
-	compiled   map[string][2][]*step // each case's setup and cleanup steps
-	sc         *scope                // the defines of the case being read
-	warnings   Problems              // what validate warns about
-	findings   Problems              // what validate fails on, beyond loading
+	// work is the load's expansion so far (budget.go): step sets, patterns and defines.
+	work     workBudget
+	compiled map[string][2][]*step // each case's setup and cleanup steps
+	sc       *scope                // the defines of the case being read
+	warnings Problems              // what validate warns about
+	findings Problems              // what validate fails on, beyond loading
 	// criteriaCases are the cases with criteria (the evidence judge), by ID.
 	criteriaCases map[string]bool
 	// driveVars are each case's drive start vars, for recorded runs' tests.

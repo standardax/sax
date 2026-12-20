@@ -25,11 +25,13 @@ type node struct {
 }
 
 // parseTree decodes one JSON document, keeping key order. A key given twice is refused (readers
-// disagree on which wins), as is anything after the document.
+// disagree on which wins), as is anything after the document, and a document whose nodes and
+// their paths would take far more memory than its own bytes (treeBudget).
 func parseTree(b []byte) (*node, error) {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.UseNumber()
-	n, err := readNode(dec, "")
+	r := &treeReader{dec: dec, pathBytes: treePathBudget(len(b)), nodes: maxTreeNodes}
+	n, err := r.read("", 0)
 	if err != nil {
 		return nil, err
 	}
@@ -42,10 +44,50 @@ func parseTree(b []byte) (*node, error) {
 // maxDepth bounds nesting, so a hostile document can't exhaust the stack.
 const maxDepth = 64
 
-func readNode(dec *json.Decoder, path string) (*node, error) {
-	if strings.Count(path, "/") > maxDepth {
+// Every node keeps its JSON Pointer, so a long key over many items (one 64 KiB key holding an
+// array of 5,000 numbers) costs the key's length per item: a few kilobytes of JSON could ask for
+// gigabytes. parseTree refuses a document past maxTreeNodes nodes, or whose paths add up to more
+// than treePathBudget of its length, before building it.
+const (
+	maxTreeNodes     = 2_000_000
+	minTreePathBytes = 8 << 20 // whatever the document's length
+	treePathFactor   = 32      // path bytes allowed per byte of the document, past minTreePathBytes
+)
+
+// treePathBudget is the most path bytes a document of size bytes may have: max(8 MiB, 32 x size).
+func treePathBudget(size int) int {
+	if size > (1<<62)/treePathFactor {
+		return 1 << 62
+	}
+	return max(minTreePathBytes, treePathFactor*size)
+}
+
+// treeReader reads one document's nodes, charging each node and its path against the budget.
+type treeReader struct {
+	dec              *json.Decoder
+	pathBytes, nodes int // left
+}
+
+func (r *treeReader) charge(path string) error {
+	r.nodes--
+	r.pathBytes -= len(path)
+	if r.nodes < 0 {
+		return fmt.Errorf("the document has more than %d values: too large to read", maxTreeNodes)
+	}
+	if r.pathBytes < 0 {
+		return errors.New("the document's keys repeat over too many values to read (long keys over many items or levels): shorten its keys or split it")
+	}
+	return nil
+}
+
+func (r *treeReader) read(path string, depth int) (*node, error) {
+	if depth > maxDepth {
 		return nil, fmt.Errorf("%s: nested deeper than %d levels", shown(path), maxDepth)
 	}
+	if err := r.charge(path); err != nil {
+		return nil, err
+	}
+	dec := r.dec
 	tok, err := dec.Token()
 	if err != nil {
 		return nil, fmt.Errorf("%s: %v", shown(path), err)
@@ -64,7 +106,7 @@ func readNode(dec *json.Decoder, path string) (*node, error) {
 				if _, dup := n.obj[k]; dup {
 					return nil, fmt.Errorf("%s: key %q given twice", shown(path), k)
 				}
-				child, err := readNode(dec, path+"/"+escapePointer(k))
+				child, err := r.read(path+"/"+escapePointer(k), depth+1)
 				if err != nil {
 					return nil, err
 				}
@@ -78,7 +120,7 @@ func readNode(dec *json.Decoder, path string) (*node, error) {
 		case '[':
 			n := &node{path: path, kind: 'a'}
 			for i := 0; dec.More(); i++ {
-				child, err := readNode(dec, path+"/"+strconv.Itoa(i))
+				child, err := r.read(path+"/"+strconv.Itoa(i), depth+1)
 				if err != nil {
 					return nil, err
 				}

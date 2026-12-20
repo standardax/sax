@@ -78,6 +78,9 @@ func (l *loader) lookup(name string) (*node, bool) {
 // resolve compiles the define name with f, refusing cycles.
 func resolve[T any](l *loader, at *node, name string, f func(n *node) T) (T, bool) {
 	var zero T
+	if !l.spend(at.path, 1) {
+		return zero, false // past the load's expansion budget (reported once)
+	}
 	n, ok := l.lookup(name)
 	if !ok {
 		l.bad(at.path, "no define %q (case or suite define)", name)

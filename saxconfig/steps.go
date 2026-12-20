@@ -180,6 +180,9 @@ func (sr *stepRunner) collect(n *node, cleanup bool, out *[]*step, seen []string
 		return
 	}
 	for _, sn := range n.arr {
+		if !l.spend(sn.path, 1) {
+			return // past the load's expansion budget (reported once)
+		}
 		if sn.kind == 'o' && len(sn.keys) == 1 && sn.keys[0] == "use" {
 			name, _ := l.str(sn.obj["use"])
 			set, ok := l.stepSets[name]

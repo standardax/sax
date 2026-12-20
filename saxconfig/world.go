@@ -37,13 +37,17 @@ func (l *loader) readPatterns(n *node) {
 
 // patternList reads one pattern or a list of them: "host/path", "@name", or {"url", "query", "except"}.
 func (l *loader) patternList(n *node) []sax.Pattern {
-	if n == nil {
-		return nil
+	if n == nil || !l.spend(n.path, 1) {
+		return nil // nothing, or past the load's expansion budget (reported once)
 	}
 	if n.kind == 'a' {
 		var out []sax.Pattern
 		for _, c := range n.arr {
-			out = append(out, l.patternList(c)...)
+			ps := l.patternList(c)
+			if !l.spend(c.path, len(ps)) { // a named list is copied whole into this one
+				return nil
+			}
+			out = append(out, ps...)
 		}
 		return out
 	}
@@ -99,6 +103,10 @@ func (l *loader) patternList(n *node) []sax.Pattern {
 	var except []sax.Pattern
 	if e := n.get("except"); e != nil {
 		except = l.patternList(e)
+	}
+	// Each base gets the query and every except pattern: charged as the copies they are.
+	if l.overWork() || len(bases) > maxWork || !l.spend(n.path, len(bases)*(1+len(qs)+len(except))) {
+		return nil
 	}
 	out := make([]sax.Pattern, 0, len(bases))
 	for _, p := range bases {
