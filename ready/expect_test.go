@@ -193,6 +193,8 @@ func TestAssessRequestShape(t *testing.T) {
 		{"another method", func() results.Request { q := good; q.Method = "PUT"; return q }(), full, verdict.ReadyFailed, "endpoint"},
 		{"another host", good, ExpectRequest{Host: "api.example.com:8443"}, verdict.ReadyFailed, "host"},
 		{"another auth", jsonReq("https://api.example.com/v1/emails", map[string][]string{"X-Api-Key": {ph}}, "{}"), ExpectRequest{Auth: "bearer"}, verdict.ReadyFailed, "not the declared bearer"},
+		{"basic", jsonReq("https://api.example.com/v1/emails", map[string][]string{"Authorization": {"Basic " + base64.StdEncoding.EncodeToString([]byte(ph+":"))}}, "{}"),
+			ExpectRequest{Auth: "basic"}, verdict.ReadyHeld, "auth"},
 		{"a header declared in another case", jsonReq("https://api.example.com/v1/emails", map[string][]string{"X-Api-Key": {ph}}, "{}"), ExpectRequest{Auth: "header:X-Api-Key"}, verdict.ReadyHeld, ""},
 		{"a missing field", jsonReq("https://api.example.com/v1/emails", nil, `{"from":"a"}`), ExpectRequest{Fields: []string{"from", "to"}}, verdict.ReadyFailed, "to"},
 		{"another client", func() results.Request {
