@@ -778,7 +778,7 @@ func Accept(w io.Writer, in AcceptInput) error {
 	if v.State == "" {
 		verdict.Settle(&v, runfiles.Facts(&r))
 	}
-	if !v.ReferencePass() {
+	if !v.MayBeReference() { // judged again below, where ReferencePass decides
 		return fmt.Errorf("run %s didn't pass (%s): a reference must pass (fix the case or review another run)", r.RunID, cmp.Or(v.StateWhy, v.State))
 	}
 	hash, basis, err := in.Hash()

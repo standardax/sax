@@ -67,6 +67,10 @@ type Fault struct {
 	// Record marks a fault Settle read from the record's incompleteness, which it replaces each
 	// time it settles; the others are the judge's.
 	Record bool `json:"record,omitempty"`
+	// Steered marks a judge outage (SubJudge) that Go code read (Record.Holds): what the Check did
+	// after it is unknown, so it voids any failure. Another judge outage voids only a failure that
+	// rests on a judgment it left undecided (judgeOnly).
+	Steered bool `json:"steered,omitempty"`
 }
 
 // RecordFacts are what a run's record says of its capture, for Settle: rec.Record's Stopped,
@@ -147,8 +151,13 @@ func settle(v *Run, rf RecordFacts, cut bool) (state, why string) {
 		failed, failWhy = StateFail, "the agent asked for a key it was given ("+v.AskedForKey+")"
 	}
 	if failed != "" {
-		// 6. A fault of the test's own voids a failure.
-		if f, ok := PrimaryVoid(v.Faults); ok {
+		// 6. A fault of the test's own voids a failure; a judge's outage only a failure that rests
+		// on a judgment it left undecided, never one a check proved (judgeOnly).
+		faults := v.Faults
+		if !judgeOnly(v, fl) {
+			faults = slices.DeleteFunc(slices.Clone(faults), func(f Fault) bool { return f.Subkind == SubJudge && !f.Steered })
+		}
+		if f, ok := PrimaryVoid(faults); ok {
 			return StateVoid, "void (" + f.Kind + "/" + f.Subkind + "): " + failWhy + ", after " + f.Note
 		}
 		// 6a. A keyless run has no working key, so a requirement it missed isn't a finding: it is
@@ -223,6 +232,29 @@ func Failing(v *Run) Failures {
 		}
 	}
 	return f
+}
+
+// judgeOnly reports whether every failure of v (fl, Failing) rests on a judgment left undecided:
+// nothing else fails it (the request cap, the exercise, the key rules), and each failing deciding
+// assertion is undecided, not answered.
+func judgeOnly(v *Run, fl Failures) bool {
+	if fl.RequestCap || v.ExerciseFailed != "" || v.NoKeyedCall != "" || v.AskedForKey != "" {
+		return false
+	}
+	for _, a := range fl.Assertions {
+		if !a.Undecided {
+			return false
+		}
+	}
+	return true
+}
+
+// JudgeVoids reports whether a judge's outage (a SubJudge fault that isn't Steered) can void v:
+// nothing failed it, or every failure rests on a judgment left undecided (judgeOnly). The grader
+// marks such a verdict Incomplete for older readers only then.
+func JudgeVoids(v *Run) bool {
+	fl := Failing(v)
+	return !fl.Failed(v) || judgeOnly(v, fl)
 }
 
 // NoProofWhy is a not graded run's StateWhy when everything deciding held but no check that proves

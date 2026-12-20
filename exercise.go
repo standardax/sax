@@ -626,7 +626,7 @@ func exerciseFacts(r *Record, c Case, st *judgeState, v *verdict.Run) {
 		v.ExerciseFailed = e.Failed
 		// Also a failed deciding requirement, so a reader that settles the verdict without
 		// knowing ExerciseFailed (an older sax) settles it fail, never pass.
-		v.Assertions = append(v.Assertions, verdict.Assertion{Kind: "require", Description: "the app passed the exercise",
+		v.Assertions = append(v.Assertions, verdict.Assertion{Kind: "require", Description: verdict.ExerciseAssertion,
 			Name: "the app failed the exercise: " + e.Failed, Group: []string{runFailureGroup}, Applied: true, Role: verdict.RoleDecides,
 			Source: verdict.SourceCode, Reads: runfiles.ReadsActivity, Reason: e.Failed})
 	}

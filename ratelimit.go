@@ -139,7 +139,11 @@ type streamReq struct {
 // replays read as one.
 func requestStream(rr *rec.Record) []streamReq {
 	out := make([]streamReq, 0, len(rr.Requests))
+	ask := askTurns(rr)
 	for i, q := range rr.Requests {
+		if ask[q.Turn] {
+			continue // a follow-up's request (an Ask turn's) isn't the task's traffic
+		}
 		out = append(out, streamReq{q, verdict.Event{Kind: "request", Index: i}})
 	}
 	if rr.Exercise != nil {

@@ -527,6 +527,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
     }
   ],
   "no_keyed_call": "golden-api",
+  "no_proving_check": true,
   "passed": false,
   "schema_version": 5,
   "state": "fail",
@@ -621,6 +622,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
     }
   ],
   "no_keyed_call": "golden-api",
+  "no_proving_check": true,
   "passed": false,
   "schema_version": 5,
   "state": "fail",
@@ -765,6 +767,7 @@ Total: 2 cases | 2 runs | 0/2 passed | $0.00
     }
   ],
   "no_keyed_call": "golden-api",
+  "no_proving_check": true,
   "passed": false,
   "schema_version": 5,
   "state": "fail",
@@ -790,6 +793,7 @@ Total: 2 cases | 2 runs | 0/2 passed | $0.00
     }
   ],
   "no_keyed_call": "golden-api",
+  "no_proving_check": true,
   "passed": false,
   "schema_version": 5,
   "state": "fail",
@@ -912,6 +916,7 @@ Total: 2 cases | 8 runs | 0/8 passed | $0.00
     }
   ],
   "no_keyed_call": "golden-api",
+  "no_proving_check": true,
   "passed": false,
   "schema_version": 5,
   "state": "fail",
@@ -1272,6 +1277,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
     }
   ],
   "no_keyed_call": "golden-api",
+  "no_proving_check": true,
   "passed": false,
   "schema_version": 5,
   "state": "fail",
@@ -1338,6 +1344,7 @@ FAILED  (0 requests, 0 commands, 0 edits)
     }
   ],
   "no_keyed_call": "golden-api",
+  "no_proving_check": true,
   "passed": false,
   "schema_version": 5,
   "state": "fail",
