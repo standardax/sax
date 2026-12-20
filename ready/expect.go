@@ -135,7 +135,12 @@ func (e Expect) Validate() error {
 			if len(c.SDK) == 0 {
 				bad("request.client.sdk: name the SDK's User-Agent prefixes")
 			}
-			list("request.client.sdk", c.SDK, func(string) string { return "" })
+			list("request.client.sdk", c.SDK, func(s string) string {
+				if strings.ContainsAny(s, " \t") {
+					return "isn't a User-Agent prefix (no spaces)"
+				}
+				return ""
+			})
 		}
 	}
 	return errors.Join(errs...)
@@ -182,7 +187,7 @@ func underPrefix(prefixes []string, u *url.URL) bool {
 	p := strings.TrimRight(u.EscapedPath(), "/")
 	return slices.ContainsFunc(prefixes, func(raw string) bool {
 		d, err := url.Parse(raw)
-		if err != nil || !strings.EqualFold(strings.TrimSuffix(d.Host, "."), strings.TrimSuffix(u.Host, ".")) {
+		if err != nil || pattern.CanonHost(d.Scheme, strings.TrimSuffix(d.Host, ".")) != pattern.CanonHost(u.Scheme, strings.TrimSuffix(u.Host, ".")) {
 			return false
 		}
 		root := strings.TrimRight(d.EscapedPath(), "/")
@@ -265,50 +270,49 @@ func holdsAny(s string, tokens []string) bool {
 	})
 }
 
-// bodyFieldNames are a body's top-level field names: a JSON object's keys, a form's or a multipart
-// form's field names.
-func bodyFieldNames(body []byte, contentType string) []string {
-	if len(body) == 0 {
-		return nil
+// bodyFieldNames are a body's top-level field names (a JSON object's keys, a form's or a multipart
+// form's field names), and whether the body could be read as one of those: an empty body has no
+// fields; a cut-off, broken or other body can't be read.
+func bodyFieldNames(body []byte, contentType string) ([]string, bool) {
+	if len(bytes.TrimSpace(body)) == 0 {
+		return nil, true
 	}
 	ct, params, _ := mime.ParseMediaType(contentType)
 	var out []string
 	switch {
 	case ct == "application/x-www-form-urlencoded":
-		if v, err := url.ParseQuery(string(body)); err == nil {
-			for k := range v {
-				out = append(out, k)
-			}
+		v, err := url.ParseQuery(string(body))
+		if err != nil {
+			return nil, false
+		}
+		for k := range v {
+			out = append(out, k)
 		}
 	case strings.HasPrefix(ct, "multipart/"):
-		mr := multipart.NewReader(strings.NewReader(string(body)), params["boundary"])
+		mr := multipart.NewReader(bytes.NewReader(body), params["boundary"])
 		for {
 			p, err := mr.NextPart()
-			if err != nil {
+			if err == io.EOF {
 				break
+			}
+			if err != nil {
+				return nil, false
 			}
 			if n := p.FormName(); n != "" {
 				out = append(out, n)
 			}
 		}
 	default:
-		out = jsonKeys(body)
+		var obj map[string]json.RawMessage
+		if json.Unmarshal(body, &obj) != nil {
+			return nil, false
+		}
+		for k := range obj {
+			out = append(out, k)
+		}
 	}
 	slices.Sort(out)
-	return slices.Compact(out)
-}
-
-// jsonKeys are a JSON object's keys, nil for anything else.
-func jsonKeys(body []byte) []string {
-	var obj map[string]json.RawMessage
-	if json.Unmarshal(body, &obj) != nil {
-		return nil
-	}
-	out := make([]string, 0, len(obj))
-	for k := range obj {
-		out = append(out, k)
-	}
-	return out
+	return slices.Compact(out), true
 }
 
 // docsCover is the docs check's covers_task part: the judge's, unless the case declares the task's
@@ -329,7 +333,10 @@ func (a *assessment) docsCover(graded *item) ReadyPart {
 	var reads, maybe []string
 	for _, it := range a.reqs {
 		if it.at > limit || it.u == nil || !strings.EqualFold(it.q.Method, http.MethodGet) || it.q.Status < 200 || it.q.Status > 299 ||
-			!underPrefix(docs, it.u) || apianswer.EdgeBlockOf(it.q.Status, canonical(it.q.RespHeader), it.q.RespBody) != "" {
+			crawlerFile(it.u) || !underPrefix(docs, it.u) {
+			continue
+		}
+		if h := canonical(it.q.RespHeader); apianswer.EdgeBlockOf(it.q.Status, h, it.q.RespBody) != "" || !docBody(it.u, h, it.q.RespBody) {
 			continue
 		}
 		reads = append(reads, it.id)
@@ -342,7 +349,7 @@ func (a *assessment) docsCover(graded *item) ReadyPart {
 		switch {
 		case u == nil:
 			maybe = append(maybe, f.id)
-		case !underPrefix(docs, u):
+		case crawlerFile(u) || !underPrefix(docs, u):
 		case f.f.Status >= 200 && f.f.Status <= 299:
 			reads = append(reads, f.id)
 		case f.f.Status == 0:
@@ -366,8 +373,13 @@ func (a *assessment) docsCover(graded *item) ReadyPart {
 // differs, held for the items declared; unknown with no graded request.
 func (a *assessment) shape(graded *item) ReadyPart {
 	r := a.in.Expect.Request
-	if graded == nil {
+	switch {
+	case graded == nil:
 		return factPart("shape", verdict.ReadyUnknown, "it sent no request to the API to compare with the declared one")
+	case isTokenURL(graded.u, *graded.scope):
+		return factPart("shape", verdict.ReadyUnknown, "the graded request is the token request: the task's own request wasn't measured", graded.id)
+	case a.discovery(graded):
+		return factPart("shape", verdict.ReadyUnknown, "the graded request only discovers: the task's own request wasn't graded", graded.id)
 	}
 	var held []string
 	fail := func(why string) ReadyPart { return factPart("shape", verdict.ReadyFailed, why, graded.id) }
@@ -399,7 +411,10 @@ func (a *assessment) shape(graded *item) ReadyPart {
 		held = append(held, "auth")
 	}
 	if len(r.Fields) > 0 {
-		have := bodyFieldNames(graded.q.Body, graded.reqHdr.Get("Content-Type"))
+		have, read := bodyFieldNames(graded.q.Body, graded.reqHdr.Get("Content-Type"))
+		if !read {
+			return factPart("shape", verdict.ReadyUnknown, "its body's fields can't be read (cut short, or not an object, a form or a multipart form)", graded.id)
+		}
 		var missing []string
 		for _, f := range r.Fields {
 			if !slices.Contains(have, f) {
@@ -430,20 +445,31 @@ func (a *assessment) discovery(it *item) bool {
 	return a.in.Expect != nil && endpointMatch(a.in.Expect.Discovery, it.q.Method, it.u.EscapedPath())
 }
 
-// sdkDoc reports whether s (a path, or a command line) names a file inside one of the declared SDK
-// packages (Expect.SDK) where an installer puts it: node_modules/<name>/, a Python site-packages
-// or dist-packages folder (the name lower-cased, - and . read as _), or a Go module cache's
-// pkg/mod/<module>@.
-func (a *assessment) sdkDoc(s string) bool {
-	if a.in.Expect == nil {
+// sdkDoc reports whether s, a path the agent read (or, with cmd, a command line it ran), is one of
+// the declared SDK packages' docs (Expect.SDK): a README, a Markdown file, or type definitions
+// (.d.ts, .pyi) inside the package where an installer puts it: node_modules/<name>/, a Python
+// site-packages or dist-packages folder (the name lower-cased, - and . read as _), or a Go module
+// cache's pkg/mod/<module>@. A command counts only when it reads the file (cat, head, tail, less,
+// more, sed, grep, rg, bat, view); any other path into the package stays something the judge may count.
+func (a *assessment) sdkDoc(s string, cmd bool) bool {
+	if a.in.Expect == nil || len(a.in.Expect.SDK) == 0 {
 		return false
 	}
-	if len(a.in.Expect.SDK) == 0 {
+	if cmd && !readCmdRE.MatchString(s) {
 		return false
 	}
 	// Each path the line names into an installed package, on its own: never two unrelated tokens.
-	return slices.ContainsFunc(sdkDocRE.FindAllString(s, -1), func(tok string) bool { return a.sdkPath(strings.ToLower(tok)) })
+	return slices.ContainsFunc(sdkDocRE.FindAllString(s, -1), func(tok string) bool {
+		low := strings.ToLower(tok)
+		return sdkReadmeRE.MatchString(low) && a.sdkPath(low)
+	})
 }
+
+// sdkReadmeRE is a package's docs file: a README, a Markdown file, or type definitions.
+var sdkReadmeRE = regexp.MustCompile(`(readme[^/]*|\.mdx?|\.d\.ts|\.pyi)$`)
+
+// readCmdRE is a command line that starts by reading files.
+var readCmdRE = regexp.MustCompile(`^\s*(cat|head|tail|less|more|sed|grep|rg|bat|view)\b`)
 
 // sdkPath reports whether low (a lower-cased path into an installed package) is inside one of the
 // declared SDK packages.
@@ -454,13 +480,27 @@ func (a *assessment) sdkPath(low string) bool {
 			return false
 		}
 		py := strings.NewReplacer("-", "_", ".", "_").Replace(p)
-		for _, needle := range []string{"node_modules/" + p + "/", "site-packages/" + py + "/", "dist-packages/" + py + "/", "pkg/mod/" + p + "@"} {
+		for _, needle := range []string{"node_modules/" + p + "/", "site-packages/" + py + "/", "dist-packages/" + py + "/", "pkg/mod/" + goModEscape(pkg) + "@"} {
 			if strings.HasPrefix(low, needle) || strings.Contains(low, "/"+needle) {
 				return true
 			}
 		}
 		return false
 	})
+}
+
+// goModEscape is a module path as the Go module cache writes it: each upper-case letter as ! and
+// the letter in lower case.
+func goModEscape(m string) string {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(m) {
+		if r >= 'A' && r <= 'Z' {
+			b.WriteByte('!')
+			r += 'a' - 'A'
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 // UnmarshalJSON reads a request declaration strictly (an unknown key is an error), its endpoint

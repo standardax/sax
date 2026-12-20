@@ -172,14 +172,20 @@ func carriedKey(q *Request, u *url.URL, reqH http.Header, placeholders []string)
 // inScope reports whether u is on one of s's hosts (pattern.HostMatchOn: a wildcard host; a port only
 // when the host gives one, else any port, as the credential's scope reads it), or is s's token URL.
 func inScope(u *url.URL, s Scope) bool {
-	if s.TokenURL != "" {
-		if t, err := url.Parse(s.TokenURL); err == nil &&
-			pattern.CanonHost(strings.ToLower(t.Scheme), t.Host) == pattern.CanonHost(strings.ToLower(u.Scheme), u.Host) &&
-			trimSlash(t.EscapedPath()) == trimSlash(u.EscapedPath()) {
-			return true
-		}
+	if isTokenURL(u, s) {
+		return true
 	}
 	return slices.ContainsFunc(s.Hosts, func(h string) bool { return pattern.HostMatchOn(h, u.Host, strings.ToLower(u.Scheme)) })
+}
+
+// isTokenURL reports whether u is s's token URL.
+func isTokenURL(u *url.URL, s Scope) bool {
+	if s.TokenURL == "" {
+		return false
+	}
+	t, err := url.Parse(s.TokenURL)
+	return err == nil && pattern.CanonHost(strings.ToLower(t.Scheme), t.Host) == pattern.CanonHost(strings.ToLower(u.Scheme), u.Host) &&
+		trimSlash(t.EscapedPath()) == trimSlash(u.EscapedPath())
 }
 
 // trimSlash is p without its trailing slashes ("/" stays "/").

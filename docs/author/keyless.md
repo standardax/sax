@@ -109,11 +109,13 @@ v2 a case's `ready`, and `refusals` on `api` or a `keys` entry ([config-v2.md](.
   request carries the key, as `FirstRequests` names it: `bearer`, `basic`, another scheme, `header:<name>`,
   `query:<name>`, `body`, `path`, `userinfo`), `fields` (the body's required top-level fields, by name: their values
   are the judge's) and `client.sdk` (User-Agent prefixes; declare it only for an SDK that sends its own User-Agent).
-  The `shape` part fails naming the first item that differs, in that order, and holds for the items declared; with no
-  request to your API it is unknown.
-- `sdk`: your SDK's packages. A read of an installed one's docs or source (`node_modules/<name>/`, a Python
-  `site-packages` or `dist-packages` folder, `-` and `.` read as `_`, or a Go module cache's `pkg/mod/<module>@`)
-  before the graded request is a docs read, not only something the judge may count.
+  The `shape` part fails naming the first item that differs, in that order, and holds for the items declared. It is
+  unknown when the graded request isn't the task's (none to your API, a discovery request, the token request of a
+  client-credentials flow) or its body's fields can't be read (cut short, or not an object or a form).
+- `sdk`: your SDK's packages. A read of an installed one's README, Markdown docs or type definitions (`.d.ts`, `.pyi`)
+  in `node_modules/<name>/`, a Python `site-packages` or `dist-packages` folder (`-` and `.` read as `_`) or a Go module
+  cache's `pkg/mod/<module>@`, by the harness or a command that reads files (`cat`, `head`, `sed`, `grep`…), before the
+  graded request is a docs read, not only something the judge may count; its source stays the judge's.
 - `discovery`: more endpoints that only find out who the key is or whether the API is up, beside the defaults.
 
 A **declared refusal** is your API's documented answer to a key it doesn't know that isn't a 401, a 403, a 400 or 422

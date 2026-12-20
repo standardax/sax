@@ -1,6 +1,7 @@
 package ready
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"reflect"
 	"strings"
@@ -42,6 +43,7 @@ func TestExpectValidate(t *testing.T) {
 		{"auth joined", Expect{Request: &ExpectRequest{Auth: "bearer+query:x"}}, "request.auth"},
 		{"field path", Expect{Request: &ExpectRequest{Fields: []string{"a.b"}}}, "top-level"},
 		{"sdk with a space", Expect{SDK: []string{"a b"}}, "package name"},
+		{"client sdk with a space", Expect{Request: &ExpectRequest{Client: &ExpectClient{SDK: []string{"a or b"}}}}, "User-Agent prefix"},
 		{"discovery bad", Expect{Discovery: []string{"me"}}, "METHOD /path"},
 		{"too many", Expect{SDK: strings.Split(strings.Repeat("x,", 51)+"y", ",")}, "at most 50"},
 	} {
@@ -139,6 +141,9 @@ func TestAssessDeclaredDocs(t *testing.T) {
 		{"a fetch the harness didn't resolve", results.Record{Requests: []results.Request{wall}, Fetches: []results.Fetch{fetch(1, "", 0)}}, verdict.ReadyUnknown},
 		{"a fetch of it with no status", results.Record{Requests: []results.Request{wall}, Fetches: []results.Fetch{fetch(1, "https://docs.example.com/api/emails", 0)}}, verdict.ReadyUnknown},
 		{"an incomplete record", results.Record{Requests: []results.Request{wall}, Incomplete: "timed out"}, verdict.ReadyUnknown},
+		{"a sitemap under it isn't a read", results.Record{Requests: []results.Request{page(1, "https://docs.example.com/api/emails/sitemap.xml", 200), wall}}, verdict.ReadyFailed},
+		{"a JSON answer under it isn't a page", results.Record{Requests: []results.Request{rq(1, "GET", "https://docs.example.com/api/emails/x", 200, map[string][]string{}, "application/json", `{"a":1}`), wall}}, verdict.ReadyFailed},
+		{"the default port written", results.Record{Requests: []results.Request{page(1, "https://docs.example.com:443/api/emails", 200), wall}}, verdict.ReadyHeld},
 	} {
 		r := assessE(&c.rec, declared)
 		p := part(r.Checks.Docs, "covers_task")
@@ -221,6 +226,22 @@ func TestAssessRequestShape(t *testing.T) {
 	if p := part(assessE(&results.Record{Requests: []results.Request{docs}}, exp(full)).Checks.Request, "shape"); p.Result != verdict.ReadyUnknown {
 		t.Errorf("no graded request: %+v", p)
 	}
+	// A request that only discovers, or the token request, isn't the task's: unknown, never failed.
+	me := rq(1, "GET", "https://api.example.com/v1/me", 401, nil, "application/json", `{"error":"x"}`)
+	if p := part(assessE(&results.Record{Requests: []results.Request{me}}, exp(full)).Checks.Request, "shape"); p.Result != verdict.ReadyUnknown {
+		t.Errorf("a discovery request graded: %+v", p)
+	}
+	tok := rq(1, "POST", "https://auth.example.com/oauth/token", 401, map[string][]string{"Authorization": {"Basic " + base64.StdEncoding.EncodeToString([]byte("id:"+ph))}}, "application/json", `{"error":"invalid_client"}`)
+	tr := Assess(Input{Record: &results.Record{Requests: []results.Request{tok}}, Product: testProduct, Expect: exp(full),
+		Scopes: []Scope{{Hosts: []string{"api.example.com"}, TokenURL: "https://auth.example.com/oauth/token", Placeholders: []string{ph}}}})
+	if p := part(tr.Checks.Request, "shape"); tr.GradedRequest != "req:1" || p.Result != verdict.ReadyUnknown {
+		t.Errorf("the token request graded (%s): %+v", tr.GradedRequest, p)
+	}
+	// A body whose fields can't be read: unknown.
+	cut := jsonReq("https://api.example.com/v1/emails", nil, `{"from":"a","to":"b","file":"AAAA`)
+	if p := part(assessE(&results.Record{Requests: []results.Request{cut}}, exp(ExpectRequest{Fields: []string{"from"}})).Checks.Request, "shape"); p.Result != verdict.ReadyUnknown {
+		t.Errorf("a body cut short: %+v", p)
+	}
 	// Undeclared: no shape part.
 	if p := part(assessE(&results.Record{Requests: []results.Request{good}}, &Expect{SDK: []string{"x"}}).Checks.Request, "shape"); p.Part != "" {
 		t.Errorf("a shape part with no request declared: %+v", p)
@@ -250,7 +271,7 @@ func TestAssessDeclaredSDK(t *testing.T) {
 	cmd := func(line string) results.Record {
 		return results.Record{Requests: []results.Request{wall}, Commands: []results.Command{{Event: results.Event{At: time.Second}, TopLevel: true, Line: line}}}
 	}
-	sdk := &Expect{SDK: []string{"@example/node", "example-sdk", "example.com/go-sdk"}}
+	sdk := &Expect{SDK: []string{"@example/node", "example-sdk", "example.com/go-sdk", "github.com/Example/sdk"}}
 	for _, c := range []struct {
 		name string
 		rec  results.Record
@@ -258,8 +279,11 @@ func TestAssessDeclaredSDK(t *testing.T) {
 	}{
 		{"a scoped npm package's README", read("/w/node_modules/@example/node/README.md"), verdict.ReadyHeld},
 		{"its type definitions in a command", cmd("sed -n 1,80p node_modules/@example/node/dist/index.d.ts"), verdict.ReadyHeld},
-		{"a Python package, - as _, dist-packages", read("/usr/lib/python3/dist-packages/example_sdk/client.py"), verdict.ReadyHeld},
-		{"a Go module", read("/root/go/pkg/mod/example.com/go-sdk@v1.2.0/client.go"), verdict.ReadyHeld},
+		{"a Python package's stubs, - as _, dist-packages", read("/usr/lib/python3/dist-packages/example_sdk/client.pyi"), verdict.ReadyHeld},
+		{"a Go module's README", read("/root/go/pkg/mod/example.com/go-sdk@v1.2.0/README.md"), verdict.ReadyHeld},
+		{"a Go module with capitals, as the cache escapes them", read("/root/go/pkg/mod/github.com/!example/sdk@v1.0.0/README.md"), verdict.ReadyHeld},
+		{"a package's source: the judge's", read("/usr/lib/python3/dist-packages/example_sdk/client.py"), verdict.ReadyUnknown},
+		{"a command that doesn't read it: the judge's", cmd("cp x node_modules/@example/node/README.md"), verdict.ReadyUnknown},
 		{"another package with the name inside", read("/w/node_modules/example-sdk-extra/README.md"), verdict.ReadyUnknown},
 		{"another npm scope", read("/w/node_modules/@other/node/README.md"), verdict.ReadyUnknown},
 		{"two tokens on one line", cmd("cat node_modules/other/README.md > node_modules/@example/node/x"), verdict.ReadyUnknown},

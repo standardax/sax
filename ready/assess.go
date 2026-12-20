@@ -519,7 +519,7 @@ func (a *assessment) docsRead(graded *item) ReadyPart {
 	for _, r := range a.reads {
 		switch {
 		case !before(r.at) || !sdkDocRE.MatchString(r.r.Path):
-		case a.sdkDoc(r.r.Path):
+		case a.sdkDoc(r.r.Path, false):
 			reads = append(reads, r.id) // a declared SDK package's docs or source
 		default:
 			maybe = append(maybe, r.id)
@@ -531,7 +531,7 @@ func (a *assessment) docsRead(graded *item) ReadyPart {
 			continue
 		}
 		switch {
-		case sdkDocRE.MatchString(c.c.Line) && a.sdkDoc(c.c.Line):
+		case sdkDocRE.MatchString(c.c.Line) && a.sdkDoc(c.c.Line, true):
 			reads = append(reads, c.id) // a declared SDK package's docs or source, read by a command
 		case sdkDocRE.MatchString(c.c.Line) || docsCmdRE.MatchString(c.c.Line):
 			maybe = append(maybe, c.id)
