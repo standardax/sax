@@ -69,7 +69,8 @@ func TestProxyLinesAfterTheSession(t *testing.T) {
 	if got := urls(r.rec.Graded["second"].Requests); got != "api.example.com/second api.example.com/straggler" {
 		t.Errorf("second, after the sandbox stopped: %s", got)
 	}
-	if len(r.notes) != 0 {
+	// The sandbox's clock wasn't read: placing by the last command started is said once.
+	if len(r.notes) != 1 || !strings.Contains(r.notes[0], "went with the last command started") {
 		t.Errorf("notes %q", r.notes)
 	}
 	for _, q := range r.rec.Requests[1:] {
@@ -112,13 +113,15 @@ func TestInFlightRequestsAreTheSessions(t *testing.T) {
 		t.Errorf("notes %q", r.notes)
 	}
 
-	// A grading command: the DELETE arrived before it started, its line while it ran. The sandbox's
-	// clock was read (no skew).
+	// A grading command: the DELETE was in flight at collect, its line read before the command
+	// started (the agent's processes were stopped first): the session's. What reached the proxy
+	// while the command ran is the command's own, unless it arrived well before the command
+	// started (a session request whose line was written only then).
 	r, inst = newRun()
 	r.skewRead = true
 	line(inst, "GET", "https://api.example.com/session", start)
 	r.collect()
-	arrived := time.Now().Add(-2 * lateMargin) // well before the command starts
+	line(inst, "DELETE", "https://api.example.com/items/1", time.Now().Add(-2*lateMargin))
 	r.exec = func(_ context.Context, argv []string, _ sandbox.ExecOptions) (sandbox.ExecResult, error) {
 		switch argv[0] {
 		case "/bin/mktemp":
@@ -126,17 +129,34 @@ func TestInFlightRequestsAreTheSessions(t *testing.T) {
 		case "/bin/cat":
 			return sandbox.ExecResult{}, nil
 		}
-		line(inst, "DELETE", "https://api.example.com/items/1", arrived)                       // the session's, ending now
-		line(inst, "GET", "https://api.example.com/grade-read", time.Now())                    // the command's own
+		line(inst, "GET", "https://api.example.com/grade-read", time.Now())
+		line(inst, "GET", "https://api.example.com/early", time.Now().Add(-4*lateMargin))      // in flight since the session: the session's
 		line(inst, "GET", "https://api.example.com/near-start", time.Now().Add(-lateMargin/2)) // too close to tell: the command's
 		return sandbox.ExecResult{}, nil
 	}
 	r.gradeRun("first", ExecSpec{Argv: []string{"first"}})
-	if len(r.rec.Requests) != 2 || r.rec.Requests[1].Method != "DELETE" {
+	if got := urlsOf(r.rec.Requests); len(r.rec.Requests) != 3 || !strings.Contains(got, "/items/1") || !strings.Contains(got, "/early") {
 		t.Errorf("record %+v", r.rec.Requests)
 	}
 	if g := r.rec.Graded["first"].Requests; len(g) != 2 || !strings.HasSuffix(g[0].URL, "/near-start") || !strings.HasSuffix(g[1].URL, "/grade-read") || g[1].Source != "grade" {
 		t.Errorf("first %+v", g)
+	}
+
+	// A second command: what came after the first ended and before the second started is placed by
+	// arrival: a leftover of the first (it arrived after the first started), never the session's.
+	r.exec = func(_ context.Context, argv []string, _ sandbox.ExecOptions) (sandbox.ExecResult, error) {
+		switch argv[0] {
+		case "/bin/mktemp":
+			line(inst, "GET", "https://api.example.com/near-second", time.Now().Add(-lateMargin/2))
+			return sandbox.ExecResult{Stdout: []byte("/tmp/sax-checks-abcdefghABCDEFGH\n")}, nil
+		case "/bin/cat":
+			return sandbox.ExecResult{}, nil
+		}
+		return sandbox.ExecResult{}, nil
+	}
+	r.gradeRun("second", ExecSpec{Argv: []string{"second"}})
+	if g := r.rec.Graded["first"].Requests; len(g) != 3 || len(r.rec.Requests) != 3 || len(r.rec.Graded["second"].Requests) != 0 {
+		t.Errorf("first %+v (second %d, record %d)", g, len(r.rec.Graded["second"].Requests), len(r.rec.Requests))
 	}
 
 	// The sandbox's clock 1.5s behind the host's, under maxSkew so left uncorrected: the command's
@@ -203,4 +223,13 @@ func TestTurnAtDuringATurn(t *testing.T) {
 	if strings.Join(s.got, ",") != "first,second" {
 		t.Errorf("turns during the turns: %q", s.got)
 	}
+}
+
+// urlsOf is the requests' URLs, space-separated.
+func urlsOf(qs []rec.Request) string {
+	var out []string
+	for _, q := range qs {
+		out = append(out, q.URL)
+	}
+	return strings.Join(out, " ")
 }

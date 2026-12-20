@@ -106,6 +106,9 @@ func (r *run) gradeRun(name string, s ExecSpec) {
 		r.readGradeChecks(name, checks, exec, &gr)
 	}
 	r.rec.Graded[name] = gr
+	// What reached the proxy while the command ran is its own, unless it arrived before the
+	// command started by more than the clocks' margin (lateMargin): a session's request still in
+	// flight when the agent's processes were stopped, whose line was written only now.
 	harness, own, err := r.newRequests()
 	r.gradeReadFailed(err)
 	r.addRequests(harness)

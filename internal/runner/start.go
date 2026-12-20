@@ -748,8 +748,15 @@ func (r *run) newRequests() (harness, other []rec.Request, err error) {
 		r.noteOnce("the proxy's requests after the session's couldn't be read (" + err.Error() + "): they aren't in the record")
 		return nil, nil, err
 	}
+	if len(lines) < r.proxySeen {
+		// The file holds fewer lines than were read from it before: what came since can't be told
+		// apart from what was lost.
+		err := fmt.Errorf("requests.jsonl holds %d line(s), fewer than the %d already read", len(lines), r.proxySeen)
+		r.noteOnce("the proxy's requests after the session's couldn't be read (" + err.Error() + "): they aren't in the record")
+		return nil, nil, err
+	}
 	r.rec.Issued = r.readIssued(ctx) // a token issued since (during grading) is redacted too
-	from := min(r.proxySeen, len(lines))
+	from := r.proxySeen
 	r.proxySeen = len(lines)
 	for _, q := range r.attribute(slices.Clone(lines[from:])) { // only what's new is copied and sorted
 		if q.Harness {
@@ -779,31 +786,44 @@ func (r *run) lateRequests() {
 	if !r.collected {
 		return
 	}
-	harness, other, _ := r.newRequests() // a failed read is only noted
+	harness, other, err := r.newRequests()
+	if err != nil {
+		// What reached the proxy since the session's requests were taken (a call in flight then,
+		// which a Never reads) isn't in the record: the run can't be graded as complete.
+		r.markIncomplete("the proxy's requests after the session couldn't be read: " + err.Error())
+	}
 	r.addRequests(harness)
 	if n := r.placeLate(r.lateExercise(other)); n > 0 {
 		r.notes = append(r.notes, fmt.Sprintf("%d request(s) of the session's reached the proxy's record after the sandbox stopped (in flight when its requests were taken): they're in the record", n))
 	}
 }
 
-// arrivalResidual is the sandbox clock's offset from the host's that a request's At still carries
-// (the skew read at the start that sandboxAt left uncorrected, under maxSkew), so placeLate compares
-// arrivals with the host's grading starts on one clock; false when the sandbox's clock couldn't be
-// read, or drifted during the run: then a request goes with the last grading command started when
-// it was read (or the session, before any), as before arrival was read.
+// arrivalResidual is the sandbox clock's offset from the host's that a request's At still carries,
+// so placeLate compares arrivals with the host's grading starts on one clock: none when sandboxAt
+// corrected a drift in proportion (a time after the collect reading is corrected by it exactly);
+// else the skew read at collect, the reading closest to grading, less what sandboxAt corrected
+// (a drift under maxSkew, or one too fast to spread, stays in At); else the start's. False when
+// the sandbox's clock couldn't be read: then a request goes with the last grading command started
+// when it was read (or the session, before any).
 func (r *run) arrivalResidual() (time.Duration, bool) {
-	if !r.skewRead || r.skewDrift {
+	switch {
+	case !r.skewRead:
 		return 0, false
+	case r.skewDrift:
+		return 0, true
+	case r.skewCollectRead:
+		return r.skewCollect - r.clockSkew, true
 	}
 	return r.skewStart - r.clockSkew, true
 }
 
-// lateMargin is how close to the first grading command's start a request's arrival can't be told
-// apart from it: the proxy's times are the sandbox's clock, the start the host's, and the skew between
-// them is read to within a second (measureSkew). Such a request is the command's: a grading request filed as the agent's could fail a
-// Never the agent kept. The agent's processes are stopped before the command starts, so a request
-// of theirs arrives earlier still.
-const lateMargin = time.Second
+// lateMargin is how close before a grading command's start a request's arrival can't be told
+// apart from it: the proxy's times are the sandbox's clock, the start the host's, and the residual
+// between them is read to within a second (measureSkew), with up to maxSkew more when the clock
+// moved since the reading. Such a request is the command's: a grading request filed as the agent's
+// could fail a Never the agent kept. The agent's processes are stopped before each command, so a
+// request of theirs arrived earlier still.
+const lateMargin = maxSkew + time.Second
 
 // gradeStart is a grading command's name and its start's offset from the run's start.
 type gradeStart struct {
@@ -820,15 +840,17 @@ func (r *run) placeLate(qs []rec.Request) int {
 	var session []rec.Request
 	touched := map[string]bool{}
 	residual, known := r.arrivalResidual()
+	if !known && len(qs) > 0 && len(r.gradeStarts) > 0 {
+		r.noteOnce("the sandbox's clock couldn't be read, so requests the proxy recorded after a grading command went with the last command started, not by when they arrived")
+	}
 	for _, q := range qs {
 		i := len(r.gradeStarts) - 1 // the last command started: where it lands when arrival can't be read
 		if known {
+			// Within the clocks' margin before a command's start is that command's own, never the
+			// agent's (nor an earlier command's).
 			at := q.At - residual
-			for i >= 0 && r.gradeStarts[i].at > at {
+			for i >= 0 && r.gradeStarts[i].at > at+lateMargin {
 				i--
-			}
-			if i < 0 && len(r.gradeStarts) > 0 && at >= r.gradeStarts[0].at-lateMargin {
-				i = 0 // within the clocks' margin of the first command's start: its own, never the agent's
 			}
 		}
 		if i < 0 {
