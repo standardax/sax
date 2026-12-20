@@ -551,6 +551,8 @@ func cassetteKey(method string, u *url.URL, accept string) string {
 // cassetteEntry is one recorded response: decoded, redacted, without the headers replay
 // recomputes or drops.
 type cassetteEntry struct {
+	// Key is the request's key's digest (keyDigest), never the key: the URL can hold a value the
+	// agent holds (a Signing value, a passed token). A cassette written before keeps the key itself.
 	Key      string      `json:"key"`
 	Status   int         `json:"status"`
 	Header   http.Header `json:"header,omitempty"`
@@ -565,21 +567,28 @@ func (f *fixer) file(key string) string {
 	return filepath.Join(f.cfg.Cassette, hex.EncodeToString(sum[:16])+".json")
 }
 
+// keyDigest is what a cassette entry stores of its key: its SHA-256.
+func keyDigest(key string) string {
+	sum := sha256.Sum256([]byte(key))
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
 func (f *fixer) read(key string) (*cassetteEntry, bool) {
 	b, err := os.ReadFile(f.file(key))
 	if err != nil {
 		return nil, false
 	}
 	var ent cassetteEntry
-	if json.Unmarshal(b, &ent) != nil || ent.Key != key {
+	// The digest, or (an entry an older sax stored) the key itself.
+	if json.Unmarshal(b, &ent) != nil || ent.Key != keyDigest(key) && ent.Key != key {
 		return nil, false
 	}
 	return &ent, true
 }
 
-// store adds ent to the cassette, under a lock, unless another run stored its key first: then
-// that entry is returned, so every run serves the same page.
-func (f *fixer) store(ent *cassetteEntry) (*cassetteEntry, error) {
+// store adds ent to the cassette under key (stored as its digest), under a lock, unless another
+// run stored the key first: then that entry is returned, so every run serves the same page.
+func (f *fixer) store(key string, ent *cassetteEntry) (*cassetteEntry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	unlock, err := lockDir(f.cfg.Cassette)
@@ -587,16 +596,17 @@ func (f *fixer) store(ent *cassetteEntry) (*cassetteEntry, error) {
 		return ent, err
 	}
 	defer unlock()
-	if got, ok := f.read(ent.Key); ok {
+	if got, ok := f.read(key); ok {
 		return got, nil
 	}
+	ent.Key = keyDigest(key)
 	b, err := json.Marshal(ent)
 	if err != nil {
 		return ent, err
 	}
 	var rnd [6]byte
 	_, _ = rand.Read(rnd[:])
-	dst := f.file(ent.Key)
+	dst := f.file(key)
 	tmp := dst + ".tmp-" + hex.EncodeToString(rnd[:])
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return ent, err
@@ -767,9 +777,10 @@ func (p *Proxy) recordMiss(resp *http.Response, e *entry, r *http.Request) {
 	// format's match (a docs page's example token stays as the page has it).
 	vals := p.sec.valuesOnly()
 	h := http.Header(redactHeaderWith(vals, cleanStored(resp.Header), "", nil))
-	ent := &cassetteEntry{Key: e.missKey, Status: st, Header: h, Body: vals.Bytes(dec), Length: length,
-		Vary: resp.Header.Get("Vary"), Recorded: time.Now().UTC()}
-	got, err := p.fix.store(ent)
+	// The key's digest and the redacted Vary: no real value is stored in either.
+	ent := &cassetteEntry{Status: st, Header: h, Body: vals.Bytes(dec), Length: length,
+		Vary: h.Get("Vary"), Recorded: time.Now().UTC()}
+	got, err := p.fix.store(e.missKey, ent)
 	if err != nil {
 		// Not stored: the agent gets the live response as it came, and a later run misses again.
 		p.logf("writing the cassette: %v", err)

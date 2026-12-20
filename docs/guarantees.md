@@ -536,8 +536,10 @@ never contains:
   limit may be past its deadline label. The
   owners' lock files are kept in `$XDG_STATE_HOME/sax/owners` or the user's config folder, never a cache a cleaner
   may purge (`TestSweepContainers`, `TestSweepSparesLiveRunsDocker`, `TestOwnerDirNotACache`, `TestCorruptHostIDReplaced`).
-- A cassette entry with a real value: `fix`'s recorded pages are redacted of real values like the record
-  (`TestCassetteIsRedacted`); a format's match stays, as the page has it (`TestCassetteKeepsFormats`).
+- A cassette entry with a real value: `fix`'s recorded pages are redacted of real values like the record, their
+  `Vary` too, and an entry keeps its request's key (the URL, which can hold a value the agent holds) only as a SHA-256
+  digest (`TestCassetteIsRedacted`, `TestCassetteKeyDigest`); a format's match stays, as the page has it
+  (`TestCassetteKeepsFormats`). An entry an older sax stored with its key in clear is still read.
 
 - A binary file the run can't redact isn't uploaded when it could hold a real value: when the agent was handed a real
   value, a binary file it changed is never uploaded, nor one holding a match of a built-in or registered secret format, nor,
