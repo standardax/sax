@@ -222,6 +222,20 @@ func parseIn(b []byte, path string, hooks Hooks, dir string) (*Config, error) {
 	return cfg, nil
 }
 
+// outcomeProblems adds a task outcome's problems (compileOutcomeIn's error) to the load's, but the
+// shared budget's, which is the load's own (result reports it once).
+func (l *loader) outcomeProblems(err error) {
+	var ps Problems
+	if !errors.As(err, &ps) {
+		return
+	}
+	for _, p := range ps {
+		if b := l.work.problem; b == nil || p != *b {
+			l.problems = append(l.problems, p)
+		}
+	}
+}
+
 // loader is one Parse: what it has read so far, and the problems.
 type loader struct {
 	root     *node
@@ -514,10 +528,7 @@ func (l *loader) load() *Config {
 		}
 		o, err := compileOutcomeIn(t.Outcome, fmt.Sprintf("/tasks/%d/outcome", i), l.work)
 		if err != nil {
-			var ps Problems
-			if errors.As(err, &ps) {
-				l.problems = append(l.problems, ps...)
-			}
+			l.outcomeProblems(err)
 			continue
 		}
 		l.warnings = append(l.warnings, o.Warnings...)

@@ -341,3 +341,19 @@ func TestRepeatedProblemsOnce(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+// Task outcomes past the shared budget report its problem once, however many there are.
+func TestOutcomesBudgetProblemOnce(t *testing.T) {
+	l := newLoader(&node{kind: 'o', obj: map[string]*node{}}, "/suite/vendor.json", nil)
+	l.work = &workBudget{limit: 10}
+	defs := `"define": {"a0": {"exists": {"commands": {"line": {"contains": "payout.py"}}}}, "a1": {"both": ["a0", "a0"]}}`
+	for i := 0; i < 3; i++ {
+		_, err := compileOutcomeIn([]byte(`{`+defs+`, "checks": [{"require": "a1"}]}`), fmt.Sprintf("/tasks/%d/outcome", i), l.work)
+		if err != nil {
+			l.outcomeProblems(err)
+		}
+	}
+	if n := strings.Count(l.result().Error(), "expands past"); n != 1 {
+		t.Errorf("%d budget problems: %v", n, l.result())
+	}
+}
