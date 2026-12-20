@@ -695,11 +695,10 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   signal them to live past the kill; Modal's kill stops every process of the agent's user, keeping none), so no process the agent left running acts
   after the session unrecorded (a request still in flight when the session's were taken is in the session's record:
   the lines read before the first grading command starts, or after the sandbox stops when there's none, are the
-  session's; what reaches the proxy while a command runs is that command's own, whatever the clocks say; a line read
-  after a command ended and before the next starts, or after the sandbox stops, is placed by its arrival on the skew
-  read at collect: one that arrived after a command started, or less than 3 seconds (maxSkew and the reading's error) before its
-  start is that command's, so a grading request is never filed as the agent's; with the sandbox's clock unread such
-  a line goes with the last command started, and a note says so: `TestInFlightRequestsAreTheSessions`,
+  session's; a line read later is placed by its arrival on the sandbox clock's skew read at collect: one that arrived
+  after a grading command started, or less than 3 seconds (maxSkew and the reading's error) before its start, is that
+  command's, so a grading request is never filed as the agent's; with the sandbox's clock unread such a line goes with
+  the last command started, and a note says so: `TestInFlightRequestsAreTheSessions`,
   `TestDriftNeverFilesAGradingRequestAsTheSessions`),
   nor forges or reads grading's files (`TestLeftoverProcessesStopped`,
   `TestKillProcessesDocker`, `TestContainerProcessesArentTheAgents`), even with the agent at its process

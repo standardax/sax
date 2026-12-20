@@ -821,9 +821,8 @@ func (r *run) arrivalResidual() (time.Duration, bool) {
 // apart from it: the proxy's times are the sandbox's clock, the start the host's, and the residual
 // between them is read to within a second (measureSkew), with up to maxSkew more when the clock
 // moved since the reading. Such a request is the command's: a grading request filed as the agent's
-// could fail a Never the agent kept. Only lines read before a command starts (after an earlier
-// command, or after the sandbox stopped) are placed by arrival; the agent's processes are stopped
-// before each command, so a request of theirs ended before it and was read then.
+// could fail a Never the agent kept. The agent's processes are stopped before each command, so a
+// request of theirs arrived earlier still.
 const lateMargin = maxSkew + time.Second
 
 // gradeStart is a grading command's name and its start's offset from the run's start.

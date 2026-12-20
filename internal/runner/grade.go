@@ -1,14 +1,12 @@
 package runner
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -108,19 +106,14 @@ func (r *run) gradeRun(name string, s ExecSpec) {
 		r.readGradeChecks(name, checks, exec, &gr)
 	}
 	r.rec.Graded[name] = gr
-	// What reached the proxy while the command ran is its own, whatever the clocks say: the
-	// agent's processes were stopped before it started, and their requests read then (above).
+	// What reached the proxy while the command ran is its own, unless it arrived before the
+	// command started by more than the clocks' margin (lateMargin): a session's request still in
+	// flight when the agent's processes were stopped, whose line was written only now.
 	harness, own, err := r.newRequests()
 	r.gradeReadFailed(err)
 	r.addRequests(harness)
-	if own = r.lateExercise(own); len(own) > 0 {
-		gr := r.rec.Graded[name]
-		for _, q := range own {
-			q.Source = "grade"
-			gr.Requests = append(gr.Requests, q)
-		}
-		slices.SortStableFunc(gr.Requests, func(a, b rec.Request) int { return cmp.Compare(a.At, b.At) })
-		r.rec.Graded[name] = gr
+	if n := r.placeLate(r.lateExercise(own)); n > 0 {
+		r.notes = append(r.notes, fmt.Sprintf("%d request(s) of the session's reached the proxy's record while %s ran (in flight when the session's were collected): they're in the record", n, name))
 	}
 	r.lastGraded = name
 }

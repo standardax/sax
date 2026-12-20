@@ -115,7 +115,8 @@ func TestInFlightRequestsAreTheSessions(t *testing.T) {
 
 	// A grading command: the DELETE was in flight at collect, its line read before the command
 	// started (the agent's processes were stopped first): the session's. What reached the proxy
-	// while the command ran is the command's own, whatever its arrival says.
+	// while the command ran is the command's own, unless it arrived well before the command
+	// started (a session request whose line was written only then).
 	r, inst = newRun()
 	r.skewRead = true
 	line(inst, "GET", "https://api.example.com/session", start)
@@ -129,14 +130,15 @@ func TestInFlightRequestsAreTheSessions(t *testing.T) {
 			return sandbox.ExecResult{}, nil
 		}
 		line(inst, "GET", "https://api.example.com/grade-read", time.Now())
-		line(inst, "GET", "https://api.example.com/early", time.Now().Add(-4*lateMargin)) // read after it started: its own
+		line(inst, "GET", "https://api.example.com/early", time.Now().Add(-4*lateMargin))      // in flight since the session: the session's
+		line(inst, "GET", "https://api.example.com/near-start", time.Now().Add(-lateMargin/2)) // too close to tell: the command's
 		return sandbox.ExecResult{}, nil
 	}
 	r.gradeRun("first", ExecSpec{Argv: []string{"first"}})
-	if len(r.rec.Requests) != 2 || r.rec.Requests[1].Method != "DELETE" {
+	if got := urlsOf(r.rec.Requests); len(r.rec.Requests) != 3 || !strings.Contains(got, "/items/1") || !strings.Contains(got, "/early") {
 		t.Errorf("record %+v", r.rec.Requests)
 	}
-	if g := r.rec.Graded["first"].Requests; len(g) != 2 || !strings.HasSuffix(g[0].URL, "/early") || !strings.HasSuffix(g[1].URL, "/grade-read") || g[1].Source != "grade" {
+	if g := r.rec.Graded["first"].Requests; len(g) != 2 || !strings.HasSuffix(g[0].URL, "/near-start") || !strings.HasSuffix(g[1].URL, "/grade-read") || g[1].Source != "grade" {
 		t.Errorf("first %+v", g)
 	}
 
@@ -153,7 +155,7 @@ func TestInFlightRequestsAreTheSessions(t *testing.T) {
 		return sandbox.ExecResult{}, nil
 	}
 	r.gradeRun("second", ExecSpec{Argv: []string{"second"}})
-	if g := r.rec.Graded["first"].Requests; len(g) != 3 || len(r.rec.Requests) != 2 || len(r.rec.Graded["second"].Requests) != 0 {
+	if g := r.rec.Graded["first"].Requests; len(g) != 3 || len(r.rec.Requests) != 3 || len(r.rec.Graded["second"].Requests) != 0 {
 		t.Errorf("first %+v (second %d, record %d)", g, len(r.rec.Graded["second"].Requests), len(r.rec.Requests))
 	}
 
@@ -221,4 +223,13 @@ func TestTurnAtDuringATurn(t *testing.T) {
 	if strings.Join(s.got, ",") != "first,second" {
 		t.Errorf("turns during the turns: %q", s.got)
 	}
+}
+
+// urlsOf is the requests' URLs, space-separated.
+func urlsOf(qs []rec.Request) string {
+	var out []string
+	for _, q := range qs {
+		out = append(out, q.URL)
+	}
+	return strings.Join(out, " ")
 }
