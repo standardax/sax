@@ -1918,6 +1918,15 @@ real values, as a Go suite's `World.Reset` does, and keep these limits:
   (`TestRepoGitHTTPSOnly`), and a remote MCP server https; a credential an MCP server takes reaches the agent only
   when the case names it (`TestMCPServers`).
 - `validate -require-samples` fails a case that runs with no recorded run passing it (`TestCasesRecordedSamples`).
+- Loading a config takes work and memory in proportion to its size. A JSON document of more than 2,000,000 values, or
+  whose values' paths add up to more than 64 times its size (8 MiB at least), is refused before it's built
+  (`TestTreeRefusesPathAmplification`, `TestTreeNodeCap`, `TestTreeReadsLargeDocument`). Step sets, named patterns,
+  defines and follow-up conditions that use each other are expanded against one budget for the whole load, its task
+  outcomes included: at most 2,000,000 units or 64 per value of the document, whichever is more (a step collected, a
+  pattern copied, a define's every node each time it's compiled). Past it the load stops with that one problem
+  (`TestStepSetDoublingRefused`, `TestPatternDoublingRefused`, `TestNestedExceptRefused`, `TestDefineDoublingRefused`,
+  `TestWideDefineDoublingRefused`, `TestFollowUpConditionFanoutRefused`, `TestOutcomesShareTheBudget`,
+  `TestManyOrdinaryCasesLoad`). The advisory lint walks stop quietly at the same limit (`TestLintWalksBounded`).
 - A `vendor.json` task's `outcome` is the same checks language, compiled when the config loads: it's refused unless
   a deciding check reads what the delivered program printed or wrote (never the agent's replies or the API's answers
   alone, an `either` as weak as its weakest part), unless it fails a run that did nothing, and with a form a task has
