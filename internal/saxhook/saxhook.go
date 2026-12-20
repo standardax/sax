@@ -153,6 +153,10 @@ var (
 	// "" when it can: package sax's guardUnsupported, so a config's loader can report a guard a run
 	// would refuse (config check) without refusing to load it (reports and regrades of old runs).
 	GuardUnsupported func(g any) string
+
+	// RefusalProblems are what's wrong with cr's (a sax.Credential's) declared refusals, by index:
+	// package sax's refusalProblems, so a config's loader reports them where they're written.
+	RefusalProblems func(cr any) map[int][]string
 )
 
 // ToolCall is a tool call for CaseEngine.Blocks.

@@ -646,6 +646,9 @@
           },
           "type": "array"
         },
+        "ready": {
+          "$ref": "#/$defs/caseReady"
+        },
         "reference": {
           "type": "string"
         },
@@ -736,6 +739,33 @@
       ],
       "type": "object"
     },
+    "case ready": {
+      "additionalProperties": false,
+      "properties": {
+        "discovery": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "docs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "request": {
+          "$ref": "#/$defs/ready request"
+        },
+        "sdk": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "case verdicts": {
       "additionalProperties": false,
       "properties": {
@@ -744,6 +774,16 @@
         }
       },
       "type": "object"
+    },
+    "caseReady": {
+      "anyOf": [
+        {
+          "const": false
+        },
+        {
+          "$ref": "#/$defs/case ready"
+        }
+      ]
     },
     "charge": {
       "additionalProperties": false,
@@ -1073,6 +1113,12 @@
         "preflight": {
           "items": {
             "$ref": "#/$defs/preflight check"
+          },
+          "type": "array"
+        },
+        "refusals": {
+          "items": {
+            "$ref": "#/$defs/refusal"
           },
           "type": "array"
         },
@@ -3489,6 +3535,111 @@
           "type": "string"
         }
       },
+      "type": "object"
+    },
+    "ready client": {
+      "additionalProperties": false,
+      "properties": {
+        "sdk": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "sdk"
+      ],
+      "type": "object"
+    },
+    "ready request": {
+      "additionalProperties": false,
+      "properties": {
+        "auth": {
+          "type": "string"
+        },
+        "client": {
+          "$ref": "#/$defs/ready client"
+        },
+        "endpoint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "host": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "refusal": {
+      "additionalProperties": false,
+      "properties": {
+        "body_empty": {
+          "type": "boolean"
+        },
+        "body_pattern": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "methods": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "paths": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "placement": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer"
+        },
+        "scheme": {
+          "type": "string"
+        },
+        "status": {
+          "type": "integer"
+        },
+        "why": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "methods",
+        "host",
+        "paths",
+        "status",
+        "placement",
+        "why"
+      ],
       "type": "object"
     },
     "repo_git": {

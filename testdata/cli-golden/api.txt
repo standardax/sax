@@ -459,6 +459,14 @@ type Case struct {
 	// run whose agent never called the product with them isn't failed for it.
 	KeyOptional bool
 
+	// Ready declares, for the case's keyless use attempts, what their readiness up to auth decides
+	// from the record (ready.Expect: the task's docs pages, its request's shape, the SDK's packages,
+	// the endpoints that only discover); nil leaves those to the readiness judge. ReadyOff opts the
+	// case out (a task that is local or docs-only in practice): its keyless attempts get no
+	// readiness.
+	Ready    *ready.Expect
+	ReadyOff bool
+
 	// Local says the task doesn't need the vendor: the agent builds something that runs on its
 	// own (a CLI, a local service), and the case's Exercise tries it. Then the app's 2xx answer to
 	// an exercise request proves the task when the check keeps the answers with OK and reads
@@ -697,6 +705,12 @@ type Credential struct {
 	// where the run reads the value, from any source (a variable, op://, gcpsm://, file://), and the
 	// refusal shows neither the value nor the prefix.
 	RequirePrefix map[string]string
+
+	// Refusals are the product's documented answers to a key it doesn't know that sax doesn't read
+	// as a refusal on its own (an empty 404 from an edge API for an unknown environment key): a
+	// keyless attempt's readiness reads a matching answer as the wall (ready.Refusal; validate
+	// checks each against the credential's Scope and token URL).
+	Refusals []ready.Refusal
 }
     Credential is a secret the agent's work needs. Unless the Flow is Signing,
     the agent and its code never hold real values: they get placeholders, and

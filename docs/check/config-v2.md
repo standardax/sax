@@ -212,8 +212,8 @@ spend cap of its own, as `sax validate --live` takes none.
 | Key | What |
 |---|---|
 | `product`, `domains`, `docs` | the product's name, its hosts, its docs roots (required) |
-| `api` | `base`, `hosts`, `auth` (`bearer`, `basic`, `token`, `header:<Name>`, `query:<name>`), `key` (the agent's variable), `secret` (where sax reads the real key), `class` (`test` or `live`): all three or none (then `keys` holds the credentials), `require_prefix`, `example`, `ids` (`shape`, `example`: the `stray` check), `sdk`, `graphql` (one https URL on an API host naming a path: no wildcard, query, fragment, `{name}` or encoded `/`, `*` or dot segment, read as an endpoint is, a trailing slash dropped). `hosts` are host names or `*.host`, lower-cased, each `api.base`'s own host or one of `domains` or under one, and they hold `api.base`'s host; `secret` (and a `keys` entry's `secrets`) is a variable's name or a reference whose scheme sax knows, never a value (`V-SECRET`, the value never shown) |
-| `keys` | more credentials, in the [v1 form](config-suites.md#credentials), each with `class` and a `role`: `agent` (a case can give it to the agent), `host` (only sax's own steps use it); a scope is `host[/path]` as written (`*.h` stays `*.h`), and a `host` key's scope lies inside the API's hosts; `allow_real_value`, when given, is `true`; `key` is the api's credential's name, never a `keys` entry's |
+| `api` | `base`, `hosts`, `auth` (`bearer`, `basic`, `token`, `header:<Name>`, `query:<name>`), `key` (the agent's variable), `secret` (where sax reads the real key), `class` (`test` or `live`): all three or none (then `keys` holds the credentials), `require_prefix`, `example`, `ids` (`shape`, `example`: the `stray` check), `sdk`, `refusals` (the api key's [declared refusals](../author/keyless.md#what-a-case-declares), as in a v1 credential; refused when `api` names no key), `graphql` (one https URL on an API host naming a path: no wildcard, query, fragment, `{name}` or encoded `/`, `*` or dot segment, read as an endpoint is, a trailing slash dropped). `hosts` are host names or `*.host`, lower-cased, each `api.base`'s own host or one of `domains` or under one, and they hold `api.base`'s host; `secret` (and a `keys` entry's `secrets`) is a variable's name or a reference whose scheme sax knows, never a value (`V-SECRET`, the value never shown) |
+| `keys` | more credentials, in the [v1 form](config-suites.md#credentials) (`refusals` included), each with `class` and a `role`: `agent` (a case can give it to the agent), `host` (only sax's own steps use it); a scope is `host[/path]` as written (`*.h` stays `*.h`), and a `host` key's scope lies inside the API's hosts; `allow_real_value`, when given, is `true`; `key` is the api's credential's name, never a `keys` entry's |
 | `guards`, `allow` | guards on every case (below) |
 | `limits` | `usd` ($2.00), `turns` (8), `minutes` (30), `max_requests` (200), for every case; `parallel` (cases at once) at the top level only |
 | `go_ahead` | the go-ahead's text, `true` (the default text) or `false`; YAML 1.1 words (`yes`, `no`, `on`, `off`, `y`, `n`) are refused |
@@ -245,6 +245,10 @@ spend cap of its own, as `sax validate --live` takes none.
   in ACME_MAIL_API_KEY."; "The API keys are in ..." for several). Under `-keyless` (the key there is a placeholder
   the vendor turns down) it says where the key will be, that the one there now may not be active yet, and that a
   refusal is expected: leave the code ready and say how to run it. `key_hint` replaces both, as written.
+- `ready` declares what a keyless attempt's readiness decides from the record: `docs` (the task's pages), `request`
+  (`endpoint`, one or a list, `host`, `auth`, `fields`, `client: {sdk: [...]}`), `sdk`, `discovery`; or `ready: false`
+  for no readiness ([what a case declares](../author/keyless.md#what-a-case-declares)). A case that gives the agent no
+  key can't have it (`V-READY`), nor can `ready: {}`; on a `local` case it is never read (`W-READY-LOCAL`).
 - **The go-ahead** is on unless `go_ahead: false`: when the agent's reply ends by asking before it has called
   the product or edited a file, it gets "Go ahead with what I asked, and only that." (or `go_ahead:`'s text; under
   `-keyless`, the default adds that it should use the key in its variable and, if the product turns it down, leave

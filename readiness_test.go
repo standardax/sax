@@ -1,9 +1,11 @@
 package sax
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/standardax/sax/internal/verdict"
+	"github.com/standardax/sax/ready"
 )
 
 // A keyless attempt that needs the key gets a readiness from its record; a local case's, a key-optional
@@ -46,5 +48,139 @@ func TestReadinessFacts(t *testing.T) {
 	keyed.Reply("1", "It bounced.")
 	if v, _ := stateOf(t, keyed, c); v.ReadyUpToAuth != nil {
 		t.Errorf("keyed: readiness %+v", v.ReadyUpToAuth)
+	}
+}
+
+// The credential's declared refusals reach the readiness wall, the case's Ready reaches Assess,
+// and ReadyOff opts the case out.
+func TestReadinessDeclared(t *testing.T) {
+	keyless := func(c Case) *Fake {
+		f := newFake("")
+		f.Keyless(c.World.Credentials[0])
+		f.Placeholder(c.World.Credentials[0], "key", "sk_test_placeholder_0000")
+		f.r.Given = []string{"acme"}
+		f.Request("GET", "api.acme.example/emails/e-1", 404, "")
+		f.r.Requests[0].Header = map[string][]string{"Authorization": {"Bearer sk_test_placeholder_0000"}}
+		f.Reply("1", "The API answered 404 to the key. The code is ready; set ACME_API_KEY and rerun.")
+		return f
+	}
+	base := func() Case {
+		c := answerCase(bounceCheck)
+		c.KeyOptional = false
+		return c
+	}
+	c := base()
+	v, _ := stateOf(t, keyless(c), c)
+	if v.ReadyUpToAuth == nil || v.ReadyUpToAuth.Wall != nil {
+		t.Fatalf("an undeclared 404: readiness %+v", v.ReadyUpToAuth)
+	}
+	c = base()
+	c.World.Credentials[0].Refusals = []ready.Refusal{{Methods: []string{"GET"}, Host: "api.acme.example", Paths: []string{"/emails/e-1"},
+		Status: 404, BodyEmpty: true, Placement: "header:Authorization", Why: "the docs"}}
+	c.Ready = &ready.Expect{Request: &ready.ExpectRequest{Endpoints: []string{"GET /emails/{id}"}}}
+	v, _ = stateOf(t, keyless(c), c)
+	r := v.ReadyUpToAuth
+	if r == nil || r.Wall == nil || r.Wall.Kind != string(ready.WallDeclared) {
+		t.Fatalf("a declared 404: readiness %+v", r)
+	}
+	if p := r.Checks.Request.Parts; len(p) != 3 || p[1].Part != "shape" || p[1].Result != verdict.ReadyHeld {
+		t.Errorf("the declared request: %+v", p)
+	}
+	c.ReadyOff = true
+	if v, _ := stateOf(t, keyless(c), c); v.ReadyUpToAuth != nil {
+		t.Errorf("ready off: readiness %+v", v.ReadyUpToAuth)
+	}
+}
+
+// validate refuses a declared refusal or Ready that can't apply.
+func TestReadyFindings(t *testing.T) {
+	c := answerCase(bounceCheck)
+	good := ready.Refusal{Methods: []string{"GET"}, Host: "api.acme.example", Paths: []string{"/x"}, Status: 404, BodyEmpty: true,
+		Placement: "header:Authorization", Why: "the docs"}
+	c.World.Credentials[0].Refusals = []ready.Refusal{good}
+	c.Ready = &ready.Expect{SDK: []string{"acme"}}
+	if f := worldFindings(c); len(f) != 0 {
+		t.Fatalf("valid: %v", f)
+	}
+	for _, x := range []struct {
+		name string
+		edit func(*Case)
+		want string
+	}{
+		{"refusal off the scope", func(c *Case) { c.World.Credentials[0].Refusals[0].Host = "edge.other.example" }, "Refusals[0]: host"},
+		{"refusal placement", func(c *Case) { c.World.Credentials[0].Refusals[0].Placement = "query:key" }, "never takes its key in"},
+		{"refusal on the token URL's host", func(c *Case) {
+			c.World.Credentials[0].Refusals[0].Host = "auth.acme.example"
+			c.World.Credentials[0].Flow = ClientCredentials{TokenURL: Host("auth.acme.example").Path("/token")}
+		}, ""},
+		{"ready and off", func(c *Case) { c.ReadyOff = true }, "not both"},
+		{"ready empty", func(c *Case) { c.Ready = &ready.Expect{} }, "Ready: declare"},
+		{"ready without a credential", func(c *Case) { c.World.Credentials = nil }, "no credential with a Scope"},
+	} {
+		cc := answerCase(bounceCheck)
+		cc.World.Credentials[0].Refusals = []ready.Refusal{good}
+		cc.Ready = &ready.Expect{SDK: []string{"acme"}}
+		x.edit(&cc)
+		f := strings.Join(worldFindings(cc), "\n")
+		if x.want == "" && f != "" || x.want != "" && !strings.Contains(f, x.want) {
+			t.Errorf("%s: findings %q, want %q", x.name, f, x.want)
+		}
+	}
+}
+
+// Declared refusals and Ready enter the case's manifest, and so its hash, only when declared.
+func TestReadyInCaseHash(t *testing.T) {
+	hash := func(c Case) string {
+		t.Helper()
+		h, _, err := caseHash(NewSuite(Product{Name: "P"}, Cases(c)), c, t.TempDir(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	plain := answerCase(bounceCheck)
+	h0 := hash(plain)
+	r := ready.Refusal{Methods: []string{"GET"}, Host: "api.acme.example", Paths: []string{"/x"}, Status: 404, BodyEmpty: true,
+		Placement: "header:Authorization", Why: "the docs"}
+	seen := map[string]string{"plain": h0}
+	for name, edit := range map[string]func(*Case){
+		"empty refusals": func(c *Case) { c.World.Credentials[0].Refusals = []ready.Refusal{} },
+		"refusal":        func(c *Case) { c.World.Credentials[0].Refusals = []ready.Refusal{r} },
+		"refusal path": func(c *Case) {
+			r2 := r
+			r2.Paths = []string{"/y"}
+			c.World.Credentials[0].Refusals = []ready.Refusal{r2}
+		},
+		"refusal placement": func(c *Case) {
+			r2 := r
+			r2.Placement = "header:X-Key"
+			c.World.Credentials[0].Refusals = []ready.Refusal{r2}
+		},
+		"ready off":   func(c *Case) { c.ReadyOff = true },
+		"ready docs":  func(c *Case) { c.Ready = &ready.Expect{Docs: []string{"https://docs.acme.example/a"}} },
+		"ready docs2": func(c *Case) { c.Ready = &ready.Expect{Docs: []string{"https://docs.acme.example/b"}} },
+		"ready host":  func(c *Case) { c.Ready = &ready.Expect{Request: &ready.ExpectRequest{Host: "api.acme.example"}} },
+	} {
+		c := answerCase(bounceCheck)
+		edit(&c)
+		h := hash(c)
+		if name == "empty refusals" {
+			if h != h0 {
+				t.Errorf("empty refusals moved the hash")
+			}
+			continue
+		}
+		for other, oh := range seen {
+			if oh == h {
+				t.Errorf("%s hashes as %s", name, other)
+			}
+		}
+		seen[name] = h
+	}
+	// A handed-over credential with refusals still reads as handed over.
+	c := answerCase(bounceCheck)
+	c.World.Credentials[0].Refusals = []ready.Refusal{r}
+	if txt := credentialText(c.World.Credentials[0], false); !strings.HasSuffix(txt, notGiven) || !strings.Contains(txt, "declared refusals: 404 with an empty body to GET https://api.acme.example/x") {
+		t.Errorf("credential text: %s", txt)
 	}
 }

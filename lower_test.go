@@ -1811,6 +1811,7 @@ var fieldClass = map[string]func(c *Case){
 	"Credential.Placement":         nil,
 	"Credential.Live":              nil, // refused unless run -allow-live: TestLiveCredentialsNeedLive
 	"Credential.RequirePrefix":     nil, // checked where the value is read: internal/runner's TestRequirePrefix
+	"Credential.Refusals":          nil, // read only by readiness (readinessFacts); validate checks each
 
 	"Case.ID":             nil,
 	"Case.Summary":        nil,
@@ -1828,6 +1829,8 @@ var fieldClass = map[string]func(c *Case){
 	"Case.Exclusive":      nil,
 	"Case.OneOff":         nil,
 	"Case.KeyOptional":    nil,
+	"Case.Ready":          nil, // read only by readiness (readinessFacts)
+	"Case.ReadyOff":       nil,
 	"Case.Local":          nil,
 	"Case.V2":             nil,
 	"Case.Exercise":       nil,

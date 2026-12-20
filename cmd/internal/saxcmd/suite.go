@@ -47,7 +47,7 @@ func (c *Config) credential(mode string) sax.Credential {
 	}
 	sc := sax.Credential{Name: c.credName(), Secrets: map[string]string{"key": secret},
 		AgentEnv: map[string]string{"key": cr.Env}, Live: cr.Live && mode == modeKeyed,
-		Placement: map[string][]string{"key": c.KeyPlacement()}}
+		Placement: map[string][]string{"key": c.KeyPlacement()}, Refusals: cr.Refusals}
 	// The placeholder keeps key_prefix as written, whatever its case or separator ("EZTK"). A
 	// keyed run's is shaped like the example, else the real key (its length); a keyless run's like
 	// the stand-in it holds in place of a key.
@@ -565,6 +565,8 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 		Wordings:    []sax.Wording{c.wording(t, mode)},
 		Labels:      map[string]string{"sax-check": mode},
 		KeyOptional: t.KeyOptional,
+		Ready:       t.ReadyExpect(),
+		ReadyOff:    t.Ready != nil && t.Ready.Off,
 		Exclusive:   c.exclusive(t),
 		Drive: func(d *sax.Driver) {
 			var s *sax.Session

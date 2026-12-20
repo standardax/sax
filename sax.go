@@ -200,6 +200,7 @@ import (
 	"github.com/standardax/sax/internal/cli"
 	"github.com/standardax/sax/internal/srcscan"
 	"github.com/standardax/sax/internal/suite"
+	"github.com/standardax/sax/ready"
 )
 
 // Suite is a vendor's whole suite.
@@ -419,6 +420,14 @@ type Case struct {
 	// KeyOptional says the task doesn't need the credentials the case gives (a public page): a
 	// run whose agent never called the product with them isn't failed for it.
 	KeyOptional bool
+
+	// Ready declares, for the case's keyless use attempts, what their readiness up to auth decides
+	// from the record (ready.Expect: the task's docs pages, its request's shape, the SDK's packages,
+	// the endpoints that only discover); nil leaves those to the readiness judge. ReadyOff opts the
+	// case out (a task that is local or docs-only in practice): its keyless attempts get no
+	// readiness.
+	Ready    *ready.Expect
+	ReadyOff bool
 
 	// Local says the task doesn't need the vendor: the agent builds something that runs on its
 	// own (a CLI, a local service), and the case's Exercise tries it. Then the app's 2xx answer to

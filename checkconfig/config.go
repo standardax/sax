@@ -45,6 +45,7 @@ import (
 	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/secrets"
 	"github.com/standardax/sax/internal/standin"
+	"github.com/standardax/sax/ready"
 )
 
 // SecretFormat is a secret_formats entry: the shape of a vendor secret sax's built-in formats
@@ -156,6 +157,12 @@ type Cred struct {
 	// place of its default check; an empty list ([]) runs none (docs/check/config.md, The
 	// preflight).
 	Preflight *[]PreflightConf `json:"preflight,omitempty"`
+	// Refusals are the product's documented answers to a key it doesn't know that sax doesn't read
+	// as a refusal on its own (an empty 404 from an edge API for an unknown environment key):
+	// keyless readiness reads a matching answer as the key's refusal (sax.Credential.Refusals,
+	// ready.Refusal; docs/author/keyless.md). Each is on one of api's hosts, in a placement the key
+	// takes, with a why.
+	Refusals []ready.Refusal `json:"refusals,omitempty"`
 }
 
 // PreflightConf is one declared preflight check: a read-only request on one of the key's hosts
@@ -331,6 +338,99 @@ type Task struct {
 	// database: runs of tasks sharing a name never overlap (sax's Case.Exclusive, the name
 	// prefixed with the product's so another product's lock never matches).
 	Exclusive []string `json:"exclusive,omitempty"`
+	// Ready declares what the task's keyless readiness decides from the record (sax.Case.Ready,
+	// ready.Expect: the task's docs pages, its request's shape, the SDK's packages, discovery
+	// endpoints), or false to opt the task out of readiness (sax.Case.ReadyOff).
+	Ready *TaskReady `json:"ready,omitempty"`
+}
+
+// TaskReady is a task's ready: false (Off), or what it declares (Expect). true is refused.
+type TaskReady struct {
+	Off    bool
+	Expect ready.Expect
+}
+
+// UnmarshalJSON reads false or a declaration object.
+func (r *TaskReady) UnmarshalJSON(b []byte) error {
+	switch t := string(bytes.TrimSpace(b)); t {
+	case "false":
+		*r = TaskReady{Off: true}
+		return nil
+	case "true":
+		return fmt.Errorf("ready: want false (no readiness for this task) or an object of what it declares, not %s", t)
+	}
+	var e ready.Expect
+	if err := json.Unmarshal(b, &e); err != nil {
+		return fmt.Errorf("ready: %w", err)
+	}
+	*r = TaskReady{Expect: e}
+	return nil
+}
+
+// validateRefusals reports what's wrong with each of credential.refusals: on api's hosts (sax-check
+// scopes the key to them), in a placement the key takes, with a why (ready.Refusal.ValidateFor).
+func (c *Config) validateRefusals(bad badFunc) {
+	if c.API == nil || c.Credential == nil {
+		return // "credential: needs api" says so
+	}
+	for i, r := range c.Credential.Refusals {
+		if err := r.ValidateFor(c.apiHostsOf(), c.KeyPlacement()); err != nil {
+			for _, m := range strings.Split(err.Error(), "\n") {
+				bad(fmt.Sprintf("credential.refusals[%d]", i), "credential.refusals[%d]: %s", i, m)
+			}
+		}
+	}
+}
+
+// ReadyWarnings warn about a task's ready declaration that is never read: a key_optional task gets no
+// readiness.
+func (c *Config) ReadyWarnings() []Problem {
+	var out []Problem
+	for i, t := range c.Tasks {
+		if t.KeyOptional && t.ReadyExpect() != nil {
+			out = append(out, Problem{Field: fmt.Sprintf("tasks[%d].ready", i), Code: CodeReadyUnread, Warning: true,
+				Message: fmt.Sprintf("tasks[%d] (%s): a key_optional task gets no readiness, so its ready declaration is never read", i, t.ID)})
+		}
+	}
+	return out
+}
+
+// ReadyExpect is the task's ready declaration, nil when it has none or opts out.
+func (t Task) ReadyExpect() *ready.Expect {
+	if t.Ready == nil || t.Ready.Off {
+		return nil
+	}
+	e := t.Ready.Expect
+	return &e
+}
+
+// MarshalJSON writes false, or the declaration.
+func (r TaskReady) MarshalJSON() ([]byte, error) {
+	if r.Off {
+		return []byte("false"), nil
+	}
+	return json.Marshal(r.Expect)
+}
+
+// validateReady reports a ready that can't apply (on an accountless task, or in a config without a
+// credential: no key to refuse) and what's wrong with its declaration. One on a key_optional task is
+// only never read: ReadyWarnings says so.
+func (t Task) validateReady(i int, at string, hasCred bool, bad badFunc) {
+	if t.Ready == nil {
+		return
+	}
+	switch {
+	case t.Accountless || !hasCred:
+		bad(at+".ready", "tasks[%d] (%s): ready is for a task given a key: this one has none", i, t.ID)
+		return
+	case t.Ready.Off:
+		return
+	}
+	if err := t.Ready.Expect.Validate(); err != nil {
+		for _, m := range strings.Split(err.Error(), "\n") {
+			bad(at+".ready", "tasks[%d].ready: %s", i, m)
+		}
+	}
 }
 
 // validateKeyOptional reports key_optional on a task it can't serve: an accountless one (it has no
@@ -792,6 +892,7 @@ const (
 	CodeHarnessRefuses   = "harness-refuses"    // a harness can't run what vendor.json asks of it
 	CodeExpired          = "expired"            // an entry past its expires date: skipped (a warning)
 	CodeKeyShape         = "key-shape"          // the key's shape matches no secret format (a warning)
+	CodeReadyUnread      = "ready-unread"       // a key_optional task's ready declaration, never read (a warning)
 )
 
 // Problems are Validate's problems, as an error: its text is their messages, one a line.
@@ -906,6 +1007,7 @@ func (c *Config) validate(bad badFunc) {
 		if cr.Example != "" && len(cr.Example) < 16 {
 			bad("credential.example", "credential.example: at least 16 characters, shaped like a real key")
 		}
+		c.validateRefusals(bad)
 	}
 	for _, p := range c.preflightProblems() {
 		bad(p[0], "%s", p[1])
@@ -1010,6 +1112,7 @@ func (c *Config) validate(bad badFunc) {
 			bad(at, "tasks[%d] (%s): accountless needs the accountless section", i, t.ID)
 		}
 		t.validateKeyOptional(i, at, bad)
+		t.validateReady(i, at, c.Credential != nil, bad)
 		t.validateClosing(i, at, bad)
 		if t.Repo != "" && !localPath(t.Repo) {
 			bad(at+".repo", "tasks[%d].repo: relative to vendor.json's folder, without ..", i)

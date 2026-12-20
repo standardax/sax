@@ -56,6 +56,9 @@ type Case struct {
 	// Local is the case's (sax.Case): the task doesn't need the vendor, and the app's answer to
 	// its exercise, holding the run's token, may prove it.
 	Local bool `json:"local,omitempty"`
+	// Ready is the case's readiness declaration in words (sax.Case.Ready, ReadyOff), "" when it
+	// declares none.
+	Ready string `json:"ready,omitempty"`
 
 	World    World     `json:"world"`
 	Limits   string    `json:"limits"`

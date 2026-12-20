@@ -464,6 +464,30 @@ func worldFindings(c Case) []string {
 			}
 		}
 		out = append(out, requirePrefixFindings(c.ID, cr)...)
+		out = append(out, refusalFindings(c.ID, cr)...)
+	}
+	return append(out, readyFindings(c)...)
+}
+
+// readyFindings refuse a readiness declaration that can't apply: Ready beside ReadyOff, either on a
+// case whose world has no credential with a scope (no key to refuse), and what's wrong with Ready.
+func readyFindings(c Case) []string {
+	if c.Ready == nil && !c.ReadyOff {
+		return nil
+	}
+	var out []string
+	if c.Ready != nil && c.ReadyOff {
+		out = append(out, c.ID+": Ready and ReadyOff: declare readiness or opt out of it, not both")
+	}
+	if !slices.ContainsFunc(c.World.Credentials, func(cr Credential) bool { return len(cr.Scope) > 0 }) {
+		out = append(out, c.ID+": Ready is for a case that gives the agent a key: its World has no credential with a Scope")
+	}
+	if c.Ready != nil {
+		if err := c.Ready.Validate(); err != nil {
+			for _, m := range strings.Split(err.Error(), "\n") {
+				out = append(out, c.ID+": Ready: "+m)
+			}
+		}
 	}
 	return out
 }
@@ -491,6 +515,60 @@ func proxyStartFindings(c Case) []string {
 		out = append(out, c.ID+": "+err.Error())
 	}
 	return out
+}
+
+// refusalFindings are what's wrong with a credential's declared Refusals (ready.Refusal.ValidateFor):
+// each against the credential's scope hosts, its client-credentials token URL's host, and its
+// placements.
+func refusalFindings(id string, cr Credential) []string {
+	var out []string
+	probs := refusalProblems(cr)
+	for i := range cr.Refusals {
+		for _, m := range probs[i] {
+			out = append(out, fmt.Sprintf("%s: credential %s, Refusals[%d]: %s", id, cr.Name, i, m))
+		}
+	}
+	return out
+}
+
+func init() {
+	saxhook.RefusalProblems = func(cr any) map[int][]string { return refusalProblems(hookArg[Credential](cr, "RefusalProblems")) }
+}
+
+// refusalProblems are each declared refusal's problems, by its index in cr.Refusals.
+func refusalProblems(cr Credential) map[int][]string {
+	if len(cr.Refusals) == 0 {
+		return nil
+	}
+	hosts, placements := refusalScope(cr)
+	out := map[int][]string{}
+	for i, r := range cr.Refusals {
+		if err := r.ValidateFor(hosts, placements); err != nil {
+			out[i] = strings.Split(err.Error(), "\n")
+		}
+	}
+	return out
+}
+
+// refusalScope are the hosts a credential's declared refusal may be on (its Scope's, and a client
+// credentials flow's token URL's) and the placements it takes its key in, every part's.
+func refusalScope(cr Credential) (hosts, placements []string) {
+	for _, p := range cr.Scope {
+		if p.host != "" && !slices.Contains(hosts, p.host) {
+			hosts = append(hosts, p.host)
+		}
+	}
+	if cc, ok := cr.Flow.(ClientCredentials); ok && cc.TokenURL.host != "" && !slices.Contains(hosts, cc.TokenURL.host) {
+		hosts = append(hosts, cc.TokenURL.host)
+	}
+	for _, part := range slices.Sorted(maps.Keys(cr.Placement)) {
+		for _, pl := range cr.Placement[part] {
+			if !slices.Contains(placements, pl) {
+				placements = append(placements, pl)
+			}
+		}
+	}
+	return hosts, placements
 }
 
 // requirePrefixFindings are a credential's RequirePrefix entries that would check nothing: a part

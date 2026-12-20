@@ -121,6 +121,7 @@ func (e *expander) caseOf(c *Node, ptr string) *obj {
 	if cc.local {
 		out.set("key_optional", true)
 	}
+	e.caseReady(c.Get("ready"), cc, out, ptr)
 	if cc.local && cc.exercise != nil {
 		out.set("local", true) // the app's answer to the run's exercise may prove it
 	}
@@ -1325,5 +1326,36 @@ func (e *expander) setupFilesNeedPrepare(c *Node, build bool) {
 	if sf := c.Get("setup_files"); sf != nil && build && !c.Has("prepare") {
 		e.d.errAt(sf, "V-SETUP-FILES", "a case with a starter repo gets its setup files at /setup only while its prepare runs, and this case has no prepare",
 			"add a prepare that copies what the run needs from /setup, or put the files in the repo")
+	}
+}
+
+// caseReady copies a case's ready to its v1 case: false (no readiness), or the declaration, whose
+// parts the v1 loader checks (ready.Expect.Validate). It needs a key the agent holds: readiness
+// reads a key's refusal.
+func (e *expander) caseReady(rd *Node, cc *caseCtx, out *obj, ptr string) {
+	if rd == nil {
+		return
+	}
+	switch {
+	case !cc.keyed:
+		e.d.errAt(rd, "V-READY", "ready is for a case that gives the agent a key, and this case gives none", "remove ready, or give the case a key")
+	case rd.Kind == Bool && !rd.Bool:
+		out.set("ready", false)
+		e.mark(ptr+"/ready", rd)
+	case rd.Kind == Map:
+		if !e.checkObject(rd, "ready_expect") {
+			return
+		}
+		if cc.local {
+			e.d.warnAt(rd, "W-READY-LOCAL", "a local case gets no readiness, so its ready declaration is never read", "remove ready")
+		}
+		if len(rd.Keys) == 0 {
+			e.d.errAt(rd, "V-READY", "ready: {} declares nothing", "write ready: false for no readiness, or declare docs, request, sdk or discovery")
+			return
+		}
+		out.set("ready", typed(rd, "@ready_expect"))
+		e.markTree(ptr+"/ready", rd)
+	default:
+		e.d.errAt(rd, "V-TYPE", "ready is false (no readiness for this task) or a map of what it declares", "write ready: false, or ready: {docs: [...]}")
 	}
 }
