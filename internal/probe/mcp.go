@@ -94,7 +94,7 @@ func (r *run) post(to string, body []byte, proto, session string, maxBody int64)
 }
 
 // classify reads an answer's kind and, for a result, the result.
-func classify(resp *Response, id int) (kind string, msg *rpcMsg) {
+func classify(resp *Response, id int) (k string, msg *rpcMsg) {
 	msg = rpcResponse(resp.Body, strconv.Itoa(id))
 	switch {
 	case !resp.OK():
@@ -107,9 +107,19 @@ func classify(resp *Response, id int) (kind string, msg *rpcMsg) {
 		// A 307 or 308 the probe didn't follow (to another origin than the URL's www. pair, or
 		// past its hops), or any redirect to a sign-in page (an access gateway): where the server is isn't settled, and the answer says nothing of MCP.
 		return "redirect", msg
+	case (resp.Status == 401 || resp.Status == 403) && kind(resp) == "challenge",
+		resp.Status == 403 && resp.Header["www-authenticate"] == "" && msg == nil && !jsonType(resp.Header["content-type"]):
+		// A bot wall's page, or a 403 that names no way to sign in (an edge's "Access denied", a
+		// plain "error code: 1020"): the request was stopped before the MCP server, which says
+		// nothing of how it signs in.
+		return "blocked", msg
 	case resp.Status == 401 || resp.Status == 403 ||
 		resp.Status == 400 && strings.Contains(strings.ToLower(resp.Header["www-authenticate"]), "bearer"):
 		return "auth", msg
+	case (resp.Status == 429 || resp.Status >= 500) && msg == nil:
+		// A rate limit, or a server error with no JSON-RPC answer (a maintenance page, a load
+		// balancer's 503): the server is unavailable now, which says nothing of whether it's MCP.
+		return "unavailable", msg
 	case looksHTML(resp.Body, resp.Header["content-type"]) || resp.Status == 404 || resp.Status == 405 || resp.Status == 410:
 		return "not_mcp", msg
 	case msg != nil && msg.Error != nil:
@@ -201,7 +211,7 @@ func (r *run) mcpConnect() {
 	hs.Evidence = appendN(hs.Evidence, oldA.resp.N)
 	desc := fmt.Sprintf("%s: %s; %s", r.t.MCP, newDesc, describe(oldA))
 	refused := func(a mcpAnswer) bool {
-		return a.kind != "ok" && a.kind != "auth" && a.kind != "no_response" && a.kind != "redirect"
+		return a.kind != "ok" && a.kind != "auth" && a.kind != "no_response" && a.kind != "redirect" && a.kind != "unavailable" && a.kind != "blocked"
 	}
 	switch {
 	case newA.kind == "ok" && oldA.kind == "ok", newA.kind == "auth" && oldA.kind == "auth", newA.kind == "ok" && oldA.kind == "auth":
@@ -232,6 +242,10 @@ func (r *run) mcpConnect() {
 		// It completes the older handshake and refuses the newer one: a handshake-era server must
 		// answer a version it doesn't support with one it does.
 		hs.Status, hs.Summary = Fail, desc+fmt.Sprintf(": a server must answer a version it doesn't support (%s) with one it does", MCPFallback)
+	case newA.kind == "blocked" || oldA.kind == "blocked":
+		// Stopped before the MCP server (a bot wall, an edge's refusal): neither a sign-in nor a
+		// handshake can be read.
+		hs.Status, hs.Summary = NotSettled, desc+": the requests were blocked before the MCP server (a bot wall or an edge's refusal), so the handshake can't be read from here"
 	case newA.kind == "not_mcp" && oldA.kind == "not_mcp":
 		hs.Status, hs.Summary = Fail, desc+": the configured URL isn't an MCP endpoint"
 	case refused(newA) && oldA.kind == "auth":
@@ -298,6 +312,12 @@ func describe(a mcpAnswer) string {
 		return what + fmt.Sprintf("an error (%d): %s", a.resp.Status, mcptool.Clean(excerpt(a.resp.Body, 160)))
 	case "not_mcp":
 		return what + fmt.Sprintf("not MCP (%d %s)", a.resp.Status, mcptool.Clean(a.resp.Header["content-type"]))
+	case "unavailable", "blocked":
+		ct := ""
+		if t := mcptool.Clean(a.resp.Header["content-type"]); t != "" {
+			ct = " " + t
+		}
+		return what + fmt.Sprintf("%s (%d%s)", a.kind, a.resp.Status, ct)
 	case "redirect", "post_redirect":
 		return what + fmt.Sprintf("redirects (%d) to %s", a.resp.Status, redirectTarget(a.resp))
 	}
@@ -438,4 +458,11 @@ func strs(v any) []string {
 		}
 	}
 	return out
+}
+
+// jsonType reports whether a Content-Type is JSON's (application/json, or a +json type).
+func jsonType(ct string) bool {
+	media, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(ct)), ";")
+	media = strings.TrimSpace(media)
+	return media == "application/json" || strings.HasSuffix(media, "+json")
 }

@@ -1,0 +1,79 @@
+package probe
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+// wrapHandler answers what fn takes, and passes the rest to inner.
+type wrapHandler struct {
+	inner http.Handler
+	fn    func(w http.ResponseWriter, r *http.Request) bool
+}
+
+func (h wrapHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if h.fn(w, r) {
+		return
+	}
+	h.inner.ServeHTTP(w, r)
+}
+
+// probeMCPAnswering runs the probe against a site whose MCP host answers every POST with fn.
+func probeMCPAnswering(t *testing.T, status int, contentType, body string) map[string]Result {
+	t.Helper()
+	srv := httptest.NewServer(wrapHandler{inner: &site{mcp: "ok"}, fn: func(w http.ResponseWriter, r *http.Request) bool {
+		if !strings.HasPrefix(r.Host, "mcp.vendor.test") || r.Method != "POST" {
+			return false
+		}
+		if contentType != "" {
+			w.Header().Set("Content-Type", contentType)
+		}
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+		return true
+	}})
+	t.Cleanup(srv.Close)
+	rep := Run(context.Background(), testClient(srv), Target{Main: "http://vendor.test/", Docs: []string{"http://docs.vendor.test/"},
+		API: "http://api.vendor.test/v1", APIProbe: "http://api.vendor.test/v1/widgets", OpenAPI: "http://docs.vendor.test/openapi.json",
+		MCP: "http://mcp.vendor.test/mcp"})
+	out := map[string]Result{}
+	for _, r := range rep.Results {
+		out[r.ID] = r
+	}
+	return out
+}
+
+// A 429 or 5xx (a maintenance page, a load balancer's) says the server is unavailable, not that the
+// URL isn't an MCP endpoint: the handshake isn't settled.
+func TestMCPUnavailableHandshakeIsNotSettled(t *testing.T) {
+	for name, a := range map[string]struct {
+		status   int
+		ct, body string
+	}{
+		"HTML 503":  {503, "text/html", "<html><body>Service Unavailable, back soon</body></html>"},
+		"empty 503": {503, "", ""},
+		"JSON 502":  {502, "application/json", `{"error": "bad gateway"}`},
+		"HTML 429":  {429, "text/html", "<html><body>Too many requests</body></html>"},
+	} {
+		rs := probeMCPAnswering(t, a.status, a.ct, a.body)
+		hs := rs["mcp-handshake"]
+		if hs.Status != NotSettled || strings.Contains(hs.Summary, "isn't an MCP endpoint") {
+			t.Errorf("%s: handshake %v: %s", name, hs.Status, hs.Summary)
+		}
+	}
+}
+
+// A bot wall's 403 page isn't the server asking for sign-in: the handshake isn't settled, and the
+// listing doesn't say the server asks for sign-in.
+func TestMCPBotWallIsntSignIn(t *testing.T) {
+	rs := probeMCPAnswering(t, 403, "text/html", "<html><body>Access denied. Reference #18.abc</body></html>")
+	if hs := rs["mcp-handshake"]; hs.Status != NotSettled || strings.Contains(hs.Summary, "asks for sign-in") {
+		t.Errorf("handshake %v: %s", hs.Status, hs.Summary)
+	}
+	if l := rs["listing_keyless"]; strings.Contains(l.Summary, "sign-in") {
+		t.Errorf("listing: %s", l.Summary)
+	}
+}
