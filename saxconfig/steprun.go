@@ -802,12 +802,19 @@ func (rs *runState) save(st *step, body any, item string) error {
 	for _, s := range st.saves {
 		var vals []string
 		if s.path != "" {
-			got, _ := query.Get(body, s.path)
+			got, _ := query.GetNamed(body, s.path)
 			if len(got) == 0 && !emptyAt(body, s.path) {
 				// Not an empty answer: a shape that changed. A guard reading the list would hide nothing.
 				return fmt.Errorf("save %s %q: the response has nothing at %q", s.into, s.key, s.path)
 			}
-			for _, v := range got {
+			for _, n := range got {
+				// The load refuses a path naming a secret's place; a * over an object takes names
+				// the path doesn't spell, so they're checked here (and never quoted: they're the
+				// response's).
+				if slices.ContainsFunc(n.Keys, secretName) {
+					return fmt.Errorf("save %s %q: a value at %q is in a secret's place; state and lists are visible to the agent and the record (use issue)", s.into, s.key, s.path)
+				}
+				v := n.Value
 				switch v.(type) {
 				case string, float64, json.Number, bool:
 				default:
@@ -831,7 +838,7 @@ func (rs *runState) save(st *step, body any, item string) error {
 			if len(v) > maxSaved || hasControl(v) {
 				return fmt.Errorf("save %s %q: a value longer than %d characters or holding a control character", s.into, s.key, maxSaved)
 			}
-			if rs.secretLike(v) {
+			if rs.secretLike(v) || s.secretFormat != nil && s.secretFormat(v) {
 				return fmt.Errorf("save %s %q: a value looks like a secret; state and lists are visible to the agent and the record (use issue)", s.into, s.key)
 			}
 		}
@@ -921,6 +928,9 @@ func (rs *runState) issue(st *step, body any, item string) error {
 			}
 			if len(v) > maxIssuedValue || hasControl(v) {
 				return fmt.Errorf("issue %s: part %s is longer than %d characters or holds a control character", is.cred.Name, name, maxIssuedValue)
+			}
+			if strings.TrimSpace(v) != v {
+				return fmt.Errorf("issue %s: part %s starts or ends with whitespace", is.cred.Name, name)
 			}
 			if rs.holdsToken(v) {
 				return fmt.Errorf("issue %s: part %s holds a client-credentials token the steps obtained: it stays with sax", is.cred.Name, name)

@@ -476,7 +476,8 @@ func (r *Resolver) fetchClaimed(ctx context.Context, claimed map[string][]string
 }
 
 // fetch asks each scheme's source for its keys, in scheme order, and sets every reference given
-// for a key (refsOf) in out; values of every source but the environment are cached.
+// for a key (refsOf) in out, trimmed of edge whitespace; values of every source but the
+// environment are cached.
 func (r *Resolver) fetch(ctx context.Context, byScheme map[string][]string, out map[string]string, refsOf func(string) []string) error {
 	schemes := make([]string, 0, len(byScheme))
 	for s := range byScheme {
@@ -496,7 +497,10 @@ func (r *Resolver) fetch(ctx context.Context, byScheme map[string][]string, out 
 			return err
 		}
 		for k, v := range vals {
-			if v == "" {
+			// Edge whitespace is never part of a key: a value stored with echo ends in "\n", and
+			// the proxy's shield would search for the value with it while a vendor echoes it
+			// without, handing the agent the real key. Interior newlines (a PEM key's) stay.
+			if v = strings.TrimSpace(v); v == "" {
 				continue
 			}
 			for _, ref := range refsOf(k) {

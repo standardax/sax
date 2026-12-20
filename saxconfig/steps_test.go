@@ -95,6 +95,11 @@ func (v *vendor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // steps loads a config whose one case has these setup steps, against the vendor at base.
 func steps(t *testing.T, base, setup string) (*Config, error) {
 	t.Helper()
+	return Parse([]byte(stepsSrc(base, setup)), "/suite/vendor.json", nil)
+}
+
+// stepsSrc is steps' config source.
+func stepsSrc(base, setup string) string {
 	host := strings.TrimPrefix(base, "http://")
 	src := `{
 	  "product": "Acme Mail", "domains": ["mail.example"], "home": "https://mail.example/", "docs": ["https://docs.mail.example/"],
@@ -106,7 +111,7 @@ func steps(t *testing.T, base, setup string) (*Config, error) {
 	  "cases": [{"id": "use/x", "wordings": [{"id": "t", "text": "x"}], "world": {"setup": ` + setup + `},
 	    "checks": [{"require": {"exists": {"requests": {}}}}]}]
 	}`
-	return Parse([]byte(src), "/suite/vendor.json", nil)
+	return src
 }
 
 // run runs the case's setup steps against a fake Setup.

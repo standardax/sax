@@ -96,7 +96,7 @@ func main() {
 		if name = strings.TrimSpace(name); name == "" {
 			continue
 		}
-		v := os.Getenv(name)
+		v := strings.TrimSpace(os.Getenv(name)) // a trailing newline would hide the bare key
 		if len(v) < 8 {
 			fmt.Fprintf(os.Stderr, "secretscan: %s is unset or too short to search for\n", name)
 			os.Exit(2)
