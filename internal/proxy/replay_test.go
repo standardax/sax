@@ -681,7 +681,15 @@ func TestCassetteKeyDigest(t *testing.T) {
 	if got, ok := f.read(nk); !ok || string(got.Body) != "new" {
 		t.Errorf("read back: %v", ok)
 	}
-	if _, ok := f.read("GET https://d.test/other default"); ok {
-		t.Error("another key read the entry")
+	// An entry at a key's file whose key (digest or clear) is another's isn't that key's.
+	other := "GET https://d.test/other default"
+	for _, k := range []string{keyDigest(nk), nk} {
+		b, _ := json.Marshal(cassetteEntry{Key: k, Status: 200, Body: []byte("wrong")})
+		if err := os.WriteFile(f.file(other), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := f.read(other); ok {
+			t.Errorf("an entry keyed %q read as another key's", k)
+		}
 	}
 }
