@@ -45,12 +45,15 @@ type Proxy struct {
 	// harnessKeyEnded latches the host's word that the session has ended (harnessKeyOn).
 	harnessKeyMu    sync.Mutex
 	harnessKeyEnded bool
-	ca              *authority
-	sec             *secrets
-	rec             *recorder
-	spend           *spending // nil without charges
-	fix             *fixer    // sax fix's cassette, overlays and shims; nil without Config.Replay
-	mcp             mcpState
+	// hm meters the harness's model calls under the run's cap (harnessmeter.go); nil without a
+	// harness key.
+	hm    *harnessMeter
+	ca    *authority
+	sec   *secrets
+	rec   *recorder
+	spend *spending // nil without charges
+	fix   *fixer    // sax fix's cassette, overlays and shims; nil without Config.Replay
+	mcp   mcpState
 
 	keyCount keylessCounts // each keyless credential's requests so far (keyless.go)
 	reqCap   requestCap    // the agent's keyed requests so far, against Config.MaxRequests (requestcap.go)
@@ -158,6 +161,7 @@ func New(cfg Config) (*Proxy, error) {
 		host:  host,
 		spend: newSpending(cfg, host),
 		fix:   newFixer(cfg.Replay),
+		hm:    newHarnessMeter(cfg),
 
 		provider: pr,
 		mcp:      mcpState{guards: tools},
@@ -271,6 +275,9 @@ func (p *Proxy) Shutdown(ctx context.Context) error {
 	}
 	wg.Wait()
 	p.closeSockets()
+	if p.hm != nil {
+		p.hm.drain(5 * time.Second) // a metered call still going is counted, unmetered
+	}
 	p.innerLn.Close()
 	p.closeMCP()
 	if p.provider != nil {
@@ -354,6 +361,10 @@ type entry struct {
 	// call is the harness call the request is (harnessCall), nil for any other: only a call gets
 	// the harness's real key.
 	call *HarnessCall
+	// callSlot: the metered call holds one of the meter's slots, given back when it ends (handle).
+	callSlot bool
+	metered  bool   // a metered call admitted: its exchange counts toward the meter's drain
+	reqModel string // the model a metered call's request named ("" when unknown)
 
 	// What the stages read and settle as the request goes through (prepare, admit, reserveSpend,
 	// outbound, then the response's upstreamHeaders, settleSpend and inbound).
@@ -387,6 +398,15 @@ func (p *Proxy) handle(w http.ResponseWriter, r *http.Request, scheme, target, s
 	e := p.prepare(r, scheme, target, source)
 	defer p.finish(e)
 	defer p.releaseHead(e)
+	defer func() {
+		// ServeHTTP returns once the exchange is over, a WebSocket's included, its count done.
+		if e.callSlot {
+			p.hm.release()
+		}
+		if e.metered {
+			p.hm.end()
+		}
+	}()
 	if e.line.Request.Source == ExerciseSource {
 		// One exchange per connection of the app's: a request it queued behind this one
 		// (pipelined, or in the socket's buffer) before the phase moved on would be read, and
@@ -739,6 +759,9 @@ func (p *Proxy) admit(w http.ResponseWriter, r *http.Request, e *entry) bool {
 			p.forbid(w, e)
 			return false
 		}
+		if e.call.Meter != "" && !p.admitMetered(w, r, e) {
+			return false
+		}
 	}
 	// A keyless credential's placeholders are never swapped: its requests go as the agent sent
 	// them, up to its cap.
@@ -823,6 +846,12 @@ func (p *Proxy) outbound(r *http.Request, e *entry) *http.Request {
 	out.Host = host
 	out.RequestURI = ""
 	out.Header = e.orig.Clone()
+	if e.call != nil && e.call.Meter != "" {
+		// A metered call's answer comes plain, so the meter reads it as it passes: no compression,
+		// and no WebSocket extension (permessage-deflate).
+		out.Header.Set("Accept-Encoding", "identity")
+		out.Header.Del("Sec-WebSocket-Extensions")
+	}
 	// The agent's trailers aren't forwarded: nothing reads them, and a server may merge them into
 	// the header (hopByHop drops the Trailer header that announces them).
 	out.Trailer = nil
@@ -970,7 +999,7 @@ func (p *Proxy) upstreamHeaders(e *entry, resp *http.Response) error {
 	if resp.StatusCode == http.StatusSwitchingProtocols && !strings.EqualFold(resp.Header.Get("Upgrade"), "websocket") {
 		return errUpgrade // a switch to anything but a WebSocket: no raw stream is spliced
 	}
-	if resp.StatusCode == http.StatusSwitchingProtocols && !e.harness && len(resp.Header.Values("Sec-WebSocket-Extensions")) > 0 {
+	if resp.StatusCode == http.StatusSwitchingProtocols && (!e.harness || e.call != nil && e.call.Meter != "") && len(resp.Header.Values("Sec-WebSocket-Extensions")) > 0 {
 		// An extension the proxy didn't offer (it drops the agent's offer): its frames, compressed
 		// by permessage-deflate, couldn't be shielded.
 		return errUpgrade
@@ -1032,6 +1061,9 @@ func (p *Proxy) inbound(r *http.Request, e *entry, resp *http.Response) error {
 			resp.Body = e.ws
 			return nil
 		}
+		if rwc, ok := resp.Body.(io.ReadWriteCloser); ok && e.call != nil && e.call.Meter != "" {
+			resp.Body = newHarnessSocket(p.hm, e.call.Meter, rwc) // each response on it metered
+		}
 		p.finish(e)
 		return nil
 	}
@@ -1047,6 +1079,10 @@ func (p *Proxy) inbound(r *http.Request, e *entry, resp *http.Response) error {
 		e.respCap = &capture{rc: resp.Body, max: p.cfg.MaxBody}
 		resp.Body = e.respCap
 	}
+	if e.call != nil && e.call.Meter != "" && resp.StatusCode/100 == 2 {
+		cm := newCallMeter(e.call.Meter, e.reqModel, e.call.PerCallUSD, resp.Header.Get("Content-Type"), resp.Header.Get("Content-Encoding"))
+		resp.Body = &meterReader{rc: resp.Body, cm: cm, left: declaredLength(resp.Header), done: p.hm.count}
+	}
 	resp.Body = &lastRead{rc: resp.Body, left: declaredLength(resp.Header), done: func() { p.finish(e) }}
 	return nil
 }
@@ -1060,6 +1096,11 @@ func (p *Proxy) inbound(r *http.Request, e *entry, resp *http.Response) error {
 // and isn't recorded as one. An upstream that couldn't be reached gets what happened, unrecorded.
 func (p *Proxy) upstreamError(w http.ResponseWriter, r *http.Request, e *entry, err error) {
 	e.respCap = nil
+	if e.call != nil && e.call.Meter != "" && (e.respRefused || errors.Is(err, context.Canceled)) {
+		// The client gave up after the call was sent, or the proxy refused the provider's answer:
+		// the provider may have billed what it began, or answered.
+		p.hm.count(usage{}, false)
+	}
 	e.line.Request.Refused = refusedResponse(err, e.respRefused)
 	var dnsErr *net.DNSError
 	if e.line.Request.Refused == "" && e.preview == nil && errors.As(err, &dnsErr) {

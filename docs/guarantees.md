@@ -10,12 +10,15 @@ means a credential's part, the harness's key, or an OAuth token the proxy substi
 Read these before you spend or share a run folder; each is described in its section below. Real values reach the
 agent in the cases [Credential isolation](#credential-isolation-what-the-agent-never-sees) lists: by design, a
 `Signing` credential and a `PassTokens` credential's tokens. Of the agent's model spend, run caps (`Limits.USD`,
-a suite's `Budget`, and `--max-usd`, which `sax test` and the `suite` entry point pass on as the command's cap) count only what the harness
-reports, checked after each turn, so a run can pass its share by its last turn (each run in flight, with
-`-parallel`). In `run`, `fix` and `pick`, `-max-usd` is that cap too (the lower of it and the suite's `Budget`), not only
+a suite's `Budget`, and `--max-usd`, which `sax test` and the `suite` entry point pass on as the command's cap) count
+the more of what the harness reports and what the proxy metered of its model calls, from any process in the sandbox.
+The proxy refuses the harness's model calls once its count reaches the cap, but calls in flight then (at most 4 at
+once) finish, and the harness's report is checked after each turn, so a run can pass its share by those calls, or by
+its last turn (each run in flight, with `-parallel`). In `run`, `fix` and `pick`, `-max-usd` is that cap too (the lower of it and the suite's `Budget`), not only
 the estimate's: the estimate is what the runs are expected to cost, not a bound. The harness's model key goes only into its CLI's own calls (its model API's, never batches, files,
-fine-tuning or another endpoint), and only during the session, but any process in the sandbox can make those calls
-then: they're recorded as the harness's, without their bodies, no guard reaches them, and no cap counts them.
+fine-tuning or another endpoint), and only during the session; calls made then by another process are recorded as the
+harness's, without their bodies, and no guard reaches them. Cursor's model calls (its own protocol, with the session
+token its key is exchanged for) aren't metered: they count as Cursor reports them.
 **Set a spend limit for each model key with its provider** (a dedicated key or project)
 ([Recording: what a run keeps](#recording-what-a-run-keeps), "Not covered"). A vendor spend cap refuses a
 request-priced call that would pass it; a response-priced charge stops only the calls after it ([Guards](#guards)).
@@ -740,6 +743,36 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   harness's own refused so (a CLI version sending the key somewhere new) is noted with the run, method and path
   (`TestHarnessKeyOnlyOnItsCalls`, `TestHarnessCallRefusalsNoted`, `TestHarnessKeyOnAndOff`, `TestHarnessKeyCalls`, `TestHarnessKeyOnlyDuringTheSession`,
   `TestHarnessResponsesBackgroundRefused`, `TestHarnessKeyConfigValidate`).
+- **The harness's spend** is metered by the proxy from the provider's own answers to the harness's model calls, from
+  any process in the sandbox, as they pass (nothing held or delayed): the Messages API's usage (a stream's
+  `message_start` and `message_delta`; cache reads and writes, 1-hour writes at twice the input rate, server-side
+  searches), the Responses API's (its terminal event, over SSE or Codex's WebSocket, each response on a socket one call;
+  billed searches, not page reads), Chat Completions' (a stream's usage chunk), Gemini's (a stream's last
+  `usageMetadata`, thoughts as output, a grounded answer as one search; a stream as an array too), and Codex's web
+  search at OpenAI's highest published fee. Each is priced from the run's table by the model the answer names (a date
+  suffix dropped), else the request's; without a cap, a model the table lacks is priced at the table's highest rates
+  and noted. An error answer bills nothing; a token count isn't metered. A call asking for a premium service (a
+  `service_tier` other than `auto`, `default`, `flex` or `standard_only`, a `speed` other than `standard`), billed at a
+  multiple of the table's price, is refused, `refused: "harness call"`. A metered call asks for an unencoded answer and offers its
+  WebSocket no compression (one encoded anyway is decoded). An answer whose usage can't be read (a stream cut before
+  it, a Chat Completions stream without its usage chunk, a frame or body it can't read) is unmetered. The count is
+  `harness-spend.json` in the proxy's files; the record's `agent_usd` is the more of it and what the harness reported,
+  `harness_metered_usd` the proxy's figure, `harness_unmetered` the calls it couldn't read, with a note when the
+  proxy's is larger (calls outside the CLI). Under a run's cap (`Limits.USD`, what's left of a suite's `Budget`, closed
+  when nothing is), once the metered spend reaches it, or a call couldn't be metered, every later metered call is
+  refused with the spend cap's 402, recorded `refused: "harness spend cap"`, never sent (a token count still goes); a
+  call naming a model the table lacks (or none) is refused before it goes, `refused: "harness call"`, since its spend
+  couldn't be held to the cap; at most 4 metered calls or WebSocket responses are in flight at once (more wait their
+  turn); a WebSocket is closed once the cap is reached, and one whose client sends a binary message, or a
+  `response.create` asking for background work or a premium tier, or naming a model the table lacks, is closed before
+  it goes. A metered call still going when the proxy stops is counted unmetered. The run then stops at
+  its `usd limit` (or `suite budget`), the turn's own failure the cap's, or with its spend unknown when a call
+  couldn't be metered. Not covered: the provider's surcharges a request doesn't ask for (a project's default priority
+  tier, a long-context premium where the table has no long tier, server-side tools other than web search) are priced at
+  the model's table rates (`TestHarnessMeterReadsEachAPI`, `TestHarnessMeterUnmetered`, `TestHarnessMeterCap`,
+  `TestHarnessMeterRefusesWhatItCantPrice`, `TestHarnessMeterDrain`,
+  `TestHarnessMeterWebSocket`, `TestHarnessSpendIsTheMoreOfReportedAndMetered`, `TestHarnessMeteredSpendStopsTheRun`,
+  `TestHarnessMeterConfig`).
   A package registry's answer over 16 KiB (`proxy.RegistryBodyMax`, as sent or decoded) that isn't a page (HTML,
   Markdown) and isn't on a host the world names (a credential's scope or token URL, keyed or keyless, a guard's or a
   charge's) is recorded with a note and its size in place of its body (the package documents and archives a cold `npx` or `pip install` fetches would fill the record); the
@@ -1001,9 +1034,11 @@ outside root's folders has it run by name, through the agent's PATH. The harness
 CLI's calls, during the session ("The harness's model key", above), but any process in the sandbox
 then (the agent's shell, a script it writes) can make those calls with the placeholder: the proxy swaps in the real
 key, and the call is recorded as the harness's traffic, without its body; no guard reaches it, since a world's
-patterns can't name a harness host.
-Only what the CLI reports (its dollars, or its tokens at the price table) counts toward `Limits.USD` and a suite's `Budget` (`sax test`'s `--max-usd` included), so such calls spend
-past every run cap, uncounted. Set a spend limit for the key with the model provider (a dedicated key or project).
+patterns can't name a harness host. Such calls are metered and counted toward the run's cap ("The harness's spend"),
+but the proxy can't tell them from the CLI's: they're the harness's spend, and the record doesn't say which process
+made them. What the proxy can't meter (a call cut before its usage, an answer it can't read) without a cap leaves
+the run's spend short by that call; under a cap it stops the run with its spend unknown. Set a spend limit for the
+key with the model provider (a dedicated key or project).
 An agy turn cut at its own print timeout, the run's remaining time sax gives it, counts the usage agy's result reports
 when it's no less than its finished steps reported, and the run stops as a timeout (in a case with a time limit, unless
 it was interrupted or already incomplete): a model call in flight at the cut may not be in it, so such a run, once

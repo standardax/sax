@@ -469,7 +469,8 @@ func (r *run) proxyConfig(tc TemplateContext) ([]byte, []proxy.Guard, error) {
 		}
 		// Its key is on only during the session (beginSession, harnessKeyOff): Prepare's, the
 		// exercise's and Grade's commands run no harness, so nothing of theirs gets it.
-		cfg.Harness = &proxy.HarnessKey{Calls: harnessKeyCalls(r.h, r.spec), Phased: true}
+		cfg.Harness = &proxy.HarnessKey{Calls: harnessKeyCalls(r.h, r.spec), Phased: true, CapUSD: r.harnessCapUSD()}
+		cfg.Harness.Prices, cfg.Harness.Ceiling = r.meterPrices()
 		cfg.HostSpendFile = sandbox.HostSpendFile
 	}
 	b, err := json.Marshal(cfg)

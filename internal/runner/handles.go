@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -343,6 +342,7 @@ func (r *run) turn(kind, name, message string) rec.Turn {
 	pw := r.watchPerson(name)
 	res, err := r.sess.Turn(r.ctx, name, message)
 	r.endPersonWatch(pw, res.Reply)
+	capRefused := r.readTurnSpend()
 	end := time.Since(r.rec.Started)
 	r.readPassed() // a token passed during this turn may be in its transcript
 	r.writeTranscript(fmt.Sprintf("%d-%s.jsonl", n, name), r.redact(res.Raw))
@@ -356,15 +356,8 @@ func (r *run) turn(kind, name, message string) rec.Turn {
 	if res.Model != "" {
 		r.rec.Harness.Model = res.Model
 	}
-	r.rec.AgentUSD += res.CostUSD
-	if cap, _ := r.usdCap(); res.Spend == harnessapi.SpendCap && math.Abs(r.rec.AgentUSD-cap) < 1e-9 {
-		r.rec.AgentUSD = cap // exactly the cap: no rounding past or short of it
-	}
-	r.rec.CostUSD = r.rec.AgentUSD
+	r.countTurnSpend(res, capRefused)
 	r.notes = append(r.notes, res.Notes...)
-	if res.Unpriced != "" {
-		r.unpriced = res.Unpriced
-	}
 	ev := func(e *rec.Event, src string) {
 		e.At += start
 		e.Turn = name
@@ -413,6 +406,7 @@ func (r *run) turn(kind, name, message string) rec.Turn {
 		r.rec.ToolCalls = append(r.rec.ToolCalls, x)
 	}
 	switch {
+	case capRefused && r.rec.Stopped != "":
 	case err == nil || pw != nil && pw.failed != "":
 	case errors.Is(err, harnessapi.ErrTimeLimit) && r.spec.Timeout > 0 && r.rec.Incomplete == "" && (r.ctx == nil || r.ctx.Err() == nil):
 		// The harness cut its turn at the run's remaining time, which sax gave it: the run's
@@ -446,7 +440,7 @@ func (r *run) countUnreported(res *harnessapi.TurnResult, name string, err error
 	if res.Spend != harnessapi.SpendUnreported || cap <= 0 || !(r.timeUp() || errors.Is(err, harnessapi.ErrTimeLimit)) {
 		return
 	}
-	left := max(cap-r.rec.AgentUSD, 0)
+	left := max(cap-r.reportedUSD, 0)
 	res.CostUSD, res.Unpriced, res.Spend = max(res.CostUSD, left), "", harnessapi.SpendCap
 	// The driver's note said the spend is unknown: it's counted now. (Its harness's name is the
 	// driver's own, so the note is matched by what follows it.)

@@ -1,0 +1,404 @@
+package proxy
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"math"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/standardax/sax/internal/price"
+	"github.com/standardax/sax/internal/rec"
+)
+
+// HarnessSpendFile is where the proxy keeps what the harness's model calls cost (HarnessSpend), as
+// it metered them from the provider's own answers: rewritten atomically after each call.
+const HarnessSpendFile = "harness-spend.json"
+
+// HarnessSpend is the harness's model spend as the proxy metered it, from every process in the
+// sandbox: each answered call's usage priced with sax's table (HarnessKey.Prices).
+type HarnessSpend struct {
+	USD    float64 `json:"usd"`
+	CapUSD float64 `json:"cap_usd,omitempty"`
+	// Calls are the metered calls answered and counted.
+	Calls int `json:"calls"`
+	// Unmetered are answered calls whose usage couldn't be read (a stream cut before it, a body
+	// that couldn't be read, a call whose answer never came after it was sent): their spend is
+	// unknown, so under a cap no later call is sent.
+	Unmetered int `json:"unmetered,omitempty"`
+	// Unpriced are calls to a model the table lacks, priced at its highest rates (HarnessKey.Ceiling).
+	Unpriced int `json:"unpriced,omitempty"`
+	// Refused are calls refused at the cap.
+	Refused int `json:"refused,omitempty"`
+	// Models is each model's tokens and spend.
+	Models map[string]*HarnessModelSpend `json:"models,omitempty"`
+}
+
+// HarnessModelSpend is one model's metered calls.
+type HarnessModelSpend struct {
+	Calls      int     `json:"calls"`
+	Input      int64   `json:"input"`
+	Cached     int64   `json:"cached,omitempty"`
+	CacheWrite int64   `json:"cache_write,omitempty"`
+	Output     int64   `json:"output"`
+	Searches   int64   `json:"searches,omitempty"`
+	USD        float64 `json:"usd"`
+	Unpriced   bool    `json:"unpriced,omitempty"`
+}
+
+// HarnessPrice is a model's price for the meter, in dollars per million tokens (price.Price's
+// fields) and per 1,000 searches.
+type HarnessPrice struct {
+	Input           float64 `json:"input"`
+	CachedInput     float64 `json:"cached_input"`
+	CacheWrite      float64 `json:"cache_write"`
+	Output          float64 `json:"output"`
+	WebSearch       float64 `json:"web_search,omitempty"`
+	LongAbove       int64   `json:"long_above,omitempty"`
+	LongInput       float64 `json:"long_input,omitempty"`
+	LongCachedInput float64 `json:"long_cached_input,omitempty"`
+	LongCacheWrite  float64 `json:"long_cache_write,omitempty"`
+	LongOutput      float64 `json:"long_output,omitempty"`
+}
+
+// HarnessPriceOf is p as the meter's price.
+func HarnessPriceOf(p price.Price) HarnessPrice {
+	return HarnessPrice{Input: p.Input, CachedInput: p.CachedInput, CacheWrite: p.CacheWrite, Output: p.Output, WebSearch: p.WebSearch,
+		LongAbove: p.LongAbove, LongInput: p.LongInput, LongCachedInput: p.LongCachedInput, LongCacheWrite: p.LongCacheWrite, LongOutput: p.LongOutput}
+}
+
+func (h HarnessPrice) price() price.Price {
+	return price.Price{Input: h.Input, CachedInput: h.CachedInput, CacheWrite: h.CacheWrite, Output: h.Output, WebSearch: h.WebSearch,
+		LongAbove: h.LongAbove, LongInput: h.LongInput, LongCachedInput: h.LongCachedInput, LongCacheWrite: h.LongCacheWrite, LongOutput: h.LongOutput}
+}
+
+func (h HarnessPrice) valid() bool {
+	for _, v := range []float64{h.Input, h.CachedInput, h.CacheWrite, h.Output, h.WebSearch, h.LongInput, h.LongCachedInput, h.LongCacheWrite, h.LongOutput} {
+		if v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
+			return false
+		}
+	}
+	return h.LongAbove >= 0
+}
+
+// harnessSlots is how many metered calls (open metered WebSockets included) may be in flight at
+// once under a cap: the cap is checked before each, so it's passed by at most the calls in flight
+// when it's reached. A harness's CLI runs fewer at once (its main loop, a side call or two).
+var harnessSlots = 4
+
+// harnessMeter counts the harness's metered calls under the run's cap (HarnessKey.CapUSD).
+type harnessMeter struct {
+	wmu     sync.Mutex // held across a write, so the file's last write is the latest count
+	mu      sync.Mutex
+	cap     float64
+	prices  map[string]price.Price
+	ceiling price.Price
+	search  float64 // a search's fee per 1,000 where a price has none
+	spend   HarnessSpend
+	file    string
+	lost    bool // the file couldn't be written: no later call is sent under a cap
+	slots   chan struct{}
+	active  int        // metered calls admitted and not yet over (their exchange still going)
+	idle    *sync.Cond // signaled when active drops (drain)
+	drained bool       // the proxy has stopped: the count is final, and nothing later changes it
+}
+
+func newHarnessMeter(cfg Config) *harnessMeter {
+	k := cfg.Harness
+	if k == nil {
+		return nil
+	}
+	m := &harnessMeter{cap: k.CapUSD, prices: map[string]price.Price{}, ceiling: k.Ceiling.price(),
+		file: filepath.Join(cfg.OutDir, HarnessSpendFile), slots: make(chan struct{}, harnessSlots)}
+	m.search = price.HighestWebSearch
+	m.idle = sync.NewCond(&m.mu)
+	for name, p := range k.Prices {
+		m.prices[strings.ToLower(name)] = p.price()
+	}
+	m.spend.CapUSD = k.CapUSD
+	m.write()
+	return m
+}
+
+// closed reports whether no metered call may be sent: under a cap, once the spend has reached it,
+// or is unknown (an unmetered call), or the count couldn't be kept.
+func (m *harnessMeter) closed() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.closedLocked()
+}
+
+func (m *harnessMeter) closedLocked() bool {
+	return m.cap > 0 && (m.spend.USD >= m.cap || m.spend.Unmetered > 0 || m.lost)
+}
+
+// refuse counts a call refused at the cap.
+func (m *harnessMeter) refuse() {
+	m.mu.Lock()
+	m.spend.Refused++
+	m.mu.Unlock()
+	m.write()
+}
+
+// begin and end bracket a metered call's exchange, for drain.
+func (m *harnessMeter) begin() {
+	m.mu.Lock()
+	m.active++
+	m.mu.Unlock()
+}
+
+func (m *harnessMeter) end() {
+	m.mu.Lock()
+	if m.active > 0 {
+		m.active--
+	}
+	m.idle.Broadcast()
+	m.mu.Unlock()
+}
+
+// drain waits up to d for the metered calls in flight to end, as the proxy shuts down: one still
+// going then is counted unmetered (its spend is unknown), and the count is written a last time.
+func (m *harnessMeter) drain(d time.Duration) {
+	deadline := time.Now().Add(d)
+	t := time.AfterFunc(d, func() {
+		m.mu.Lock()
+		m.idle.Broadcast()
+		m.mu.Unlock()
+	})
+	defer t.Stop()
+	m.mu.Lock()
+	for m.active > 0 && time.Now().Before(deadline) {
+		m.idle.Wait()
+	}
+	if m.active > 0 {
+		m.spend.Unmetered += m.active
+		m.active = 0
+	}
+	m.drained = true
+	m.mu.Unlock()
+	m.write()
+}
+
+// acquire takes a slot for a metered call under a cap, waiting for one; false when ctx ends first.
+func (m *harnessMeter) acquire(ctx context.Context) bool {
+	if m.cap <= 0 {
+		return true
+	}
+	select {
+	case m.slots <- struct{}{}:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func (m *harnessMeter) release() {
+	if m.cap > 0 {
+		<-m.slots
+	}
+}
+
+// dateSuffixRE is a model name's trailing date: -20261001, -2026-10-01.
+var dateSuffixRE = regexp.MustCompile(`-(\d{8}|\d{4}-\d{2}-\d{2})$`)
+
+// priceOf is model's price: the table's (exactly, any case, then without a trailing date), else
+// the table's highest rates (unpriced).
+func (m *harnessMeter) priceOf(model string) (price.Price, bool) {
+	name := strings.ToLower(strings.TrimSpace(model))
+	if name == "" {
+		return m.ceiling, false
+	}
+	if p, ok := m.prices[name]; ok {
+		return p, true
+	}
+	if p, ok := m.prices[dateSuffixRE.ReplaceAllString(name, "")]; ok {
+		return p, true
+	}
+	return m.ceiling, false
+}
+
+// usage is one call's usage as a provider reported it.
+type usage struct {
+	model    string // the model the answer named
+	reqModel string // the model the request named, priced when the answer's isn't in the table
+	tokens   price.Tokens
+	free     bool    // the call ended in the provider's error before any usage: nothing billed
+	usd      float64 // a fixed price (MeterPerCall), used instead of tokens
+}
+
+// count adds one answered call: its usage priced, or unmetered (its spend unknown).
+func (m *harnessMeter) count(u usage, metered bool) {
+	m.mu.Lock()
+	if m.drained { // counted unmetered at the drain already
+		m.mu.Unlock()
+		return
+	}
+	switch {
+	case !metered:
+		m.spend.Unmetered++
+	case u.free:
+	case u.usd > 0:
+		m.spend.USD += u.usd
+		m.spend.Calls++
+	default:
+		p, known := m.priceOf(u.model)
+		if !known && u.reqModel != "" {
+			if rp, ok := m.priceOf(u.reqModel); ok {
+				p, known = rp, true
+			}
+		}
+		if u.model == "" {
+			u.model = u.reqModel
+		}
+		usd := p.SearchFeeOr(m.search).Cost(u.tokens)
+		if math.IsNaN(usd) || math.IsInf(usd, 0) || usd < 0 {
+			m.spend.Unmetered++
+			break
+		}
+		m.spend.USD += usd
+		m.spend.Calls++
+		name := strings.ToLower(strings.TrimSpace(u.model))
+		if name == "" {
+			name = "unknown"
+		}
+		if !known {
+			m.spend.Unpriced++
+		}
+		if m.spend.Models == nil {
+			m.spend.Models = map[string]*HarnessModelSpend{}
+		}
+		ms := m.spend.Models[name]
+		if ms == nil {
+			if len(m.spend.Models) >= 64 {
+				name = "other"
+				if ms = m.spend.Models[name]; ms == nil {
+					ms = &HarnessModelSpend{}
+				}
+			} else {
+				ms = &HarnessModelSpend{}
+			}
+			m.spend.Models[name] = ms
+		}
+		ms.Calls++
+		ms.Input += u.tokens.Input
+		ms.Cached += u.tokens.Cached
+		ms.CacheWrite += u.tokens.CacheWrite
+		ms.Output += u.tokens.Output
+		ms.Searches += u.tokens.Searches
+		ms.USD += usd
+		ms.Unpriced = ms.Unpriced || !known
+	}
+	m.mu.Unlock()
+	m.write()
+}
+
+// write rewrites the spend file atomically; one it can't write closes the cap.
+func (m *harnessMeter) write() {
+	m.wmu.Lock()
+	defer m.wmu.Unlock()
+	m.mu.Lock()
+	b, err := json.Marshal(m.spend)
+	m.mu.Unlock()
+	if err == nil {
+		tmp := m.file + ".tmp"
+		if err = os.WriteFile(tmp, b, 0o600); err == nil {
+			err = os.Rename(tmp, m.file)
+		}
+	}
+	if err != nil {
+		m.mu.Lock()
+		m.lost = true
+		m.mu.Unlock()
+	}
+}
+
+// validate checks the meter's settings: a cap and prices that are numbers at or above 0.
+func (k *HarnessKey) validateMeter() error {
+	if k.CapUSD < 0 || math.IsNaN(k.CapUSD) || math.IsInf(k.CapUSD, 0) {
+		return fmt.Errorf("config: harness cap_usd %v", k.CapUSD)
+	}
+	if !k.Ceiling.valid() {
+		return fmt.Errorf("config: harness ceiling price isn't valid")
+	}
+	for name, p := range k.Prices {
+		if !p.valid() {
+			return fmt.Errorf("config: harness price for %q isn't valid", name)
+		}
+	}
+	return nil
+}
+
+// admitMetered admits a metered call under the meter: refused at the cap (the spend cap's 402,
+// recorded "harness spend cap"), then, for one that isn't a WebSocket (whose responses each take
+// a slot as they're asked for: harnessSocket), refused when it asks for a premium tier or (under
+// a cap) names a model the table doesn't price, and given a slot under a cap (waiting for one; a
+// client that gives up gets the canceled 503).
+func (p *Proxy) admitMetered(w http.ResponseWriter, r *http.Request, e *entry) bool {
+	refuse := func() bool {
+		p.hm.refuse()
+		e.call = nil
+		e.line.Request.Refused = rec.RefusedHarnessSpendCap
+		p.respondBody(w, e, http.StatusPaymentRequired, []byte(rec.SpendCapBody))
+		return false
+	}
+	if p.hm.closed() {
+		return refuse()
+	}
+	if !e.call.WebSocket && e.call.Meter != MeterPerCall {
+		f, _ := callBody(e)
+		e.reqModel = requestModel(e)
+		if why := p.hm.refuseRequest(e.reqModel, f); why != "" {
+			p.logf("%s %s: %s", r.Method, e.u.String(), why)
+			e.call = nil
+			e.line.Request.Refused = rec.RefusedHarnessCall
+			p.forbid(w, e)
+			return false
+		}
+	}
+	p.hm.begin()
+	e.metered = true
+	if e.call.WebSocket {
+		return true
+	}
+	if !p.hm.acquire(r.Context()) {
+		e.call = nil
+		p.respond(w, e, http.StatusServiceUnavailable, "canceled", "the request was canceled")
+		return false
+	}
+	e.callSlot = true
+	if p.hm.closed() { // reached while it waited
+		return refuse()
+	}
+	return true
+}
+
+// premiumTiers are the request fields that buy a provider's pricier service (a priority tier,
+// a fast mode), billed at a multiple of the table's price: no call may ask for one.
+var premiumTiers = map[string][]string{"service_tier": {"auto", "default", "flex", "standard_only"}, "speed": {"standard"}}
+
+// refuseRequest says why a metered call mustn't go ("" for none): a premium tier asked for, or,
+// under a cap, a model the table doesn't price (its spend couldn't be held to the cap).
+func (m *harnessMeter) refuseRequest(model string, f map[string]json.RawMessage) string {
+	for field, ok := range premiumTiers {
+		if v, set := f[field]; set {
+			var s string
+			if t := string(bytes.TrimSpace(v)); t != "null" && (json.Unmarshal(v, &s) != nil || !slices.Contains(ok, s)) {
+				return "asks for a premium service (" + field + ")"
+			}
+		}
+	}
+	if m.cap > 0 {
+		if _, known := m.priceOf(model); !known {
+			return fmt.Sprintf("names a model the price table lacks (%q) under a spend cap", model)
+		}
+	}
+	return ""
+}

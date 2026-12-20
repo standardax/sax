@@ -206,17 +206,19 @@ refused, since the spend is unknown. More than one of `per_item`, `per_body` and
   and its kill, and a timed-out run's agent is always killed before it.
 - **`Limits.Turns`** counts Start, Say and Hint turns (Ask turns don't count). A Drive that asks for one more gets
   none: Drive is unwound (a `stopRun` panic recovered by the runner), `Stopped` "turn limit".
-- **`Limits.USD`** is checked after each turn against the agent's spend so far (`AgentUSD`, Claude Code's reported
-  cost; Codex's, agy's, OpenCode's, Pi's, Cursor's and chat's from the price table). Past it, no more turns, `Stopped` "usd limit".
+- **`Limits.USD`** is checked after each turn against the agent's spend so far (`AgentUSD`: the more of what the
+  harness reported, Claude Code's cost or Codex's, agy's, OpenCode's, Pi's, Cursor's and chat's tokens at the price
+  table, and what the proxy metered of the harness's model calls, `harness_metered_usd`, from any process in the
+  sandbox). Past it, no more turns, `Stopped` "usd limit".
   A run stopped after every deciding requirement held is decided on what was recorded before the stop (passed, or
   failed on a never check broken by then), not incomplete ([results](../run/results.md#a-runs-outcome-cost-and-stop),
-  "Cut after passing"). It's a soft
-  cap: nothing stops a turn in the middle, so the turn that passes it runs to its end, and a one-turn run is checked
-  only once it's spent everything. A run can spend more than `Limits.USD` by up to its costliest turn, and judge spend
-  comes on top: set it below the most a run may spend. It counts only what the harness's CLI reports: a process in the
-  sandbox that calls the model provider with the harness's key (the agent's shell, a script it writes) spends
-  uncounted ([guarantees](../guarantees.md#recording-what-a-run-keeps), "Not covered"). Set a spend limit for the key
-  with the model provider (a dedicated key or project).
+  "Cut after passing"). The proxy also holds it during a turn: once its metered count reaches the cap (or a call
+  couldn't be metered), it refuses the harness's later model calls with the spend cap's 402, and the run stops at
+  the limit ([guarantees](../guarantees.md#recording-what-a-run-keeps), "The harness's spend"). Calls in flight then
+  (at most 4) finish, and what the harness reports is checked only after the turn, so a run can spend more than
+  `Limits.USD` by those calls (Cursor's, which the proxy doesn't meter: up to its costliest turn), and judge spend
+  comes on top: set it below the most a run may spend. Set a spend limit for the key with the model provider too (a
+  dedicated key or project).
 - **`Limits.MaxRequests`** caps the agent's requests in a run that carry one of its credentials (0: none; `sax test`
   and configs default to 200, `proxy.DefaultMaxRequests`, which `limits.max_requests` raises, at most 100,000).
   The proxy counts those sent to a credential's scope, from the session's start until grading's (`proxy.HostSpend.Session` and `Grading`, which the

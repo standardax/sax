@@ -945,6 +945,8 @@ type Record (not comparable) struct
 	JudgeUSD float64 `json:"judge_usd"`
 	JudgeUnpriced string `json:"judge_unpriced,omitempty"`
 	AgentUnpriced string `json:"agent_unpriced,omitempty"`
+	HarnessMeteredUSD float64 `json:"harness_metered_usd,omitempty"`
+	HarnessUnmetered int `json:"harness_unmetered,omitempty"`
 	CustomPrices []CustomPrice `json:"custom_prices,omitempty"`
 	Image string `json:"image,omitempty"`
 	SandboxRuntime string `json:"sandbox_runtime,omitempty"`

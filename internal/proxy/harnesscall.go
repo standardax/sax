@@ -22,6 +22,14 @@ type HarnessKey struct {
 	// Phased: the key is used only while the host's file (HostSpendFile) says the session is on
 	// (HostSpend.HarnessKey), never before it (Prepare) or after it (the exercise, Grade).
 	Phased bool `json:"phased,omitempty"`
+	// CapUSD caps the harness's model spend as the proxy meters it (harnessmeter.go), from every
+	// process in the sandbox: once its metered calls have spent it (or one couldn't be metered),
+	// every later metered call is refused. 0: metered, no cap.
+	CapUSD float64 `json:"cap_usd,omitempty"`
+	// Prices are the models' prices by the names the provider's API uses (sax's table), and
+	// Ceiling the price of a model they lack: the table's highest rates.
+	Prices  map[string]HarnessPrice `json:"prices,omitempty"`
+	Ceiling HarnessPrice            `json:"ceiling"`
 }
 
 // The values of HostSpend.HarnessKey.
@@ -72,6 +80,9 @@ func (c *Config) validateHarness() error {
 		return fmt.Errorf("config: the %s credential has no calls: its key would go anywhere in its scope", HarnessCredential)
 	case c.Harness.Phased && c.HostSpendFile == "":
 		return fmt.Errorf("config: a phased harness key needs host_spend_file")
+	}
+	if err := c.Harness.validateMeter(); err != nil {
+		return err
 	}
 	for _, hc := range c.Harness.Calls {
 		what := fmt.Sprintf("config: harness call %s %s%s", hc.Method, hc.Host, hc.Path)

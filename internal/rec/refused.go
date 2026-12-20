@@ -43,12 +43,16 @@ const (
 	// RefusedHarnessKeyOff: one of the harness's calls carrying its key outside the agent's session
 	// (Prepare's, the exercise's or Grade's commands, which run no harness): never sent.
 	RefusedHarnessKeyOff = "harness key off"
+	// RefusedHarnessSpendCap: one of the harness's model calls once the run's spend cap is reached
+	// as the proxy metered the harness's calls (or one couldn't be metered): the spend cap's 402,
+	// never sent.
+	RefusedHarnessSpendCap = "harness spend cap"
 )
 
 // RefusedKinds are every Refused kind, in a fixed order.
 var RefusedKinds = []string{RefusedPath, RefusedQuery, RefusedBody, RefusedHeader, RefusedWebSocket,
 	RefusedKeylessCap, RefusedSpendCap, RefusedUnreadableGrant, RefusedResponse, RefusedTokenResponse, RefusedUpgrade,
-	RefusedAddress, RefusedRequestCap, RefusedHarnessCall, RefusedHarnessKeyOff}
+	RefusedAddress, RefusedRequestCap, RefusedHarnessCall, RefusedHarnessKeyOff, RefusedHarnessSpendCap}
 
 // RefusedResponseKind reports whether kind is a response's refusal (a 502): the request reached
 // the upstream, and the proxy refused its answer.

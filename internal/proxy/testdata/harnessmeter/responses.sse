@@ -1,0 +1,9 @@
+event: response.created
+data: {"type":"response.created","sequence_number":0,"response":{"id":"resp_1","object":"response","status":"in_progress","model":"gpt-6.2-sol","usage":null,"output":[]}}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","sequence_number":1,"item_id":"msg_1","output_index":0,"content_index":0,"delta":"Hi"}
+
+event: response.completed
+data: {"type":"response.completed","sequence_number":2,"response":{"id":"resp_1","object":"response","status":"completed","model":"gpt-6.2-sol-2026-11-01","output":[{"type":"web_search_call","status":"completed","action":{"type":"search","query":"x"}},{"type":"web_search_call","status":"completed","action":{"type":"open_page","url":"https://x"}},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Hi"}]}],"usage":{"input_tokens":20000,"input_tokens_details":{"cached_tokens":15000},"output_tokens":500,"output_tokens_details":{"reasoning_tokens":300},"total_tokens":20500}}}
+
