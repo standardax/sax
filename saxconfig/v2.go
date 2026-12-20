@@ -7,6 +7,7 @@ package saxconfig
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"github.com/standardax/sax/internal/appfile"
@@ -14,6 +15,7 @@ import (
 	"math/big"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -91,12 +93,12 @@ func (l *loader) readCaseV2(n *node, c *sax.Case) {
 		}
 		switch k {
 		case "exercise":
-			before := len(l.problems)
+			before := l.faulted()
 			l.readExercise(v)
-			if len(l.problems) == before && v.get("prompt") != nil {
+			if l.faulted() == before && v.get("prompt") != nil {
 				text, _ := l.str(v.get("prompt"))
 				c.ExercisePrompt = &sax.ExercisePrompt{Text: text}
-			} else if len(l.problems) == before {
+			} else if l.faulted() == before {
 				c.Exercise = l.lowerExercise(v.get("run"))
 				l.appStateNames = map[string]bool{}
 				for _, p := range c.Exercise.AppState {
@@ -108,11 +110,11 @@ func (l *loader) readCaseV2(n *node, c *sax.Case) {
 				}
 			}
 		case "verify":
-			before := len(l.problems)
+			before := l.faulted()
 			// The run's token is made only for an app's exercise (exercise: run), never a prompt's.
 			runEx := n.get("exercise").get("run") != nil
 			l.readVerify(v, c.World, runEx)
-			if len(l.problems) == before {
+			if l.faulted() == before {
 				c.VerifyRun = l.compileVerify(v, c.World, runEx)
 			}
 			l.verifyNames = map[string]bool{}
@@ -670,10 +672,7 @@ func canonNumbers(x any) any {
 	case string:
 		return "s:" + v
 	case json.Number:
-		if r, ok := new(big.Rat).SetString(string(v)); ok {
-			return "n:" + r.RatString()
-		}
-		return "n:" + string(v)
+		return "n:" + canonNumber(string(v))
 	case map[string]any:
 		for k, e := range v {
 			v[k] = canonNumbers(e)
@@ -684,6 +683,114 @@ func canonNumbers(x any) any {
 		}
 	}
 	return x
+}
+
+// canonNumber is a JSON number's exact value as text, worked out from the text alone, in one pass
+// (big.Rat writes 1e999999 out as a million digits). A number of at most 64 significant digits
+// within 10^±64 is written as big.Rat writes it (1, 1/10, -5/2), as before; any other is written
+// as its significant digits and the power of ten they're multiplied by (12e99999), which big.Rat
+// never writes. Which form a number gets depends on its value alone, so equal numbers always read
+// alike.
+func canonNumber(s string) string {
+	neg := strings.HasPrefix(s, "-")
+	s = strings.TrimPrefix(s, "-")
+	mant, expText := s, ""
+	if i := strings.IndexAny(s, "eE"); i >= 0 {
+		mant, expText = s[:i], s[i+1:]
+	}
+	intPart, frac, _ := strings.Cut(mant, ".")
+	expNeg := strings.HasPrefix(expText, "-")
+	expDigits := strings.TrimLeft(strings.TrimLeft(expText, "+-"), "0")
+	if !allDigits(intPart+frac) || !allDigits(expDigits) {
+		return s // not a JSON number: canonJSON's decoder never gives one
+	}
+	digits := strings.TrimLeft(intPart+frac, "0")
+	if digits == "" {
+		return "0" // zero, whatever its sign and exponent
+	}
+	trimmed := strings.TrimRight(digits, "0")
+	// The value is trimmed x 10^(exponent + shift).
+	shift := int64(len(digits)-len(trimmed)) - int64(len(frac))
+	digits = trimmed
+	sign := ""
+	if neg {
+		sign = "-"
+	}
+	if len(expDigits) > 18 {
+		// At least 10^18 in size: shift (at most the text's length) never changes the
+		// exponent's sign, and the value is far outside big.Rat's range here.
+		if expNeg == (shift < 0) {
+			expDigits = decimalAdd(expDigits, abs64(shift))
+		} else {
+			expDigits = decimalSub(expDigits, abs64(shift))
+		}
+		if expNeg {
+			expDigits = "-" + expDigits
+		}
+		return sign + digits + "e" + expDigits
+	}
+	exp, _ := strconv.ParseInt(cmp.Or(expDigits, "0"), 10, 64)
+	if expNeg {
+		exp = -exp
+	}
+	exp += shift
+	if lead := exp + int64(len(digits)) - 1; len(digits) <= 64 && lead >= -64 && lead <= 64 {
+		if r, ok := new(big.Rat).SetString(sign + digits + "e" + strconv.FormatInt(exp, 10)); ok {
+			return r.RatString()
+		}
+	}
+	return sign + digits + "e" + strconv.FormatInt(exp, 10)
+}
+
+func allDigits(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func abs64(x int64) int64 {
+	if x < 0 {
+		return -x
+	}
+	return x
+}
+
+// decimalAdd is d + k, d a decimal without leading zeros and k at least 0.
+func decimalAdd(d string, k int64) string {
+	b := []byte(d)
+	for i := len(b) - 1; i >= 0 && k > 0; i-- {
+		v := int64(b[i]-'0') + k%10
+		k /= 10
+		if v >= 10 {
+			v -= 10
+			k++
+		}
+		b[i] = byte('0' + v)
+	}
+	if k > 0 {
+		return strconv.FormatInt(k, 10) + string(b)
+	}
+	return string(b)
+}
+
+// decimalSub is d - k, d a decimal without leading zeros larger than k, k at least 0.
+func decimalSub(d string, k int64) string {
+	b := []byte(d)
+	borrow := int64(0)
+	for i := len(b) - 1; i >= 0 && (k > 0 || borrow > 0); i-- {
+		v := int64(b[i]-'0') - k%10 - borrow
+		k /= 10
+		borrow = 0
+		if v < 0 {
+			v += 10
+			borrow = 1
+		}
+		b[i] = byte('0' + v)
+	}
+	return strings.TrimLeft(string(b), "0")
 }
 
 // testRecordV2 reads a test record's version-2 parts: "run_token", "exercise" (what the exercise

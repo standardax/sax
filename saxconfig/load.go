@@ -137,7 +137,8 @@ type Config struct {
 }
 
 // Open is Load, keeping the config: its tests (RunTests) and steps in words.
-func Open(path string, hooks Hooks) (*Config, error) {
+func Open(path string, hooks Hooks) (cfg *Config, err error) {
+	defer recoverLoad(&cfg, &err, "")
 	// A regular file only, read to at most its format's cap (4 MiB for JSON, 512 KiB for YAML).
 	b, err := configv2.ReadFile(path)
 	if err != nil {
@@ -152,7 +153,7 @@ func Open(path string, hooks Hooks) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfg, err := parseIn(doc, abs, hooks, filepath.Dir(abs))
+	cfg, err = parseIn(doc, abs, hooks, filepath.Dir(abs))
 	if exp == nil {
 		return cfg, err
 	}
@@ -208,18 +209,38 @@ func Parse(b []byte, path string, hooks Hooks) (*Config, error) {
 }
 
 // parseIn is Parse; dir is the folder vendor.json is in, read for the folders it names ("": not read).
-func parseIn(b []byte, path string, hooks Hooks, dir string) (*Config, error) {
+func parseIn(b []byte, path string, hooks Hooks, dir string) (cfg *Config, err error) {
+	defer recoverLoad(&cfg, &err, "")
 	root, err := parseTree(b)
 	if err != nil {
 		return nil, Problems{{Path: "", Message: err.Error()}}
 	}
 	l := newLoader(root, path, hooks)
 	l.dir = dir
-	cfg := l.load()
+	cfg = l.load()
 	if ps := l.result(); len(ps) > 0 {
 		return nil, ps
 	}
 	return cfg, nil
+}
+
+// InternalError is the problem a load that hit a bug in sax reports in place of crashing: a
+// service validating configs keeps serving, and the fuzz tests fail on it.
+const InternalError = "sax couldn't read this config: it hit an internal error (a bug in sax; please report it with the config)"
+
+// recoverPanics is off in this package's tests, so a bug panics there (and in the fuzz tests).
+var recoverPanics = true
+
+// recoverLoad turns a panic in a load into its one problem, at at, the load returning nothing.
+func recoverLoad[T any](v *T, err *error, at string) {
+	if !recoverPanics {
+		return
+	}
+	if r := recover(); r != nil {
+		var zero T
+		*v = zero
+		*err = Problems{{Path: at, Message: InternalError}}
+	}
 }
 
 // outcomeProblems adds a task outcome's problems (compileOutcomeIn's error) to the load's, but the
@@ -286,6 +307,8 @@ type loader struct {
 	defSizes    map[*node]int
 	problemSeen map[string]int
 	canonMemo   map[canonKey]string   // followcheck.go
+	patWords    map[string][]string   // each named pattern's words (runobjects.go patternWords)
+	faults      int                   // every problem met, reported or not (faulted)
 	compiled    map[string][2][]*step // each case's setup and cleanup steps
 	sc          *scope                // the defines of the case being read
 	warnings    Problems              // what validate warns about
@@ -337,11 +360,17 @@ func newLoader(root *node, path string, hooks Hooks) *loader {
 		creds: map[string]sax.Credential{}, guards: map[string]sax.Guard{}, guardCases: map[string][]string{}, guardCasesAt: map[string]string{},
 		preflights:  map[string][]preflight.Check{},
 		verifySteps: map[string][]*step{}, tokenSteps: map[string][]string{}, verifySpecs: map[string]map[string]string{}, suiteDef: map[string]*node{}, stepSets: map[string]*node{}, badTokenURL: map[string]bool{}, runObjs: map[string]*runObjectKind{}, guardInfo: map[string]guardInfo{}, steps: map[string][]string{}, setupLines: map[string]int{}, compiled: map[string][2][]*step{}}
-	l.work = newWorkBudget(size(root))
+	l.work = newWorkBudget(weight(root))
 	return l
 }
 
+// faulted is how many problems the load has met so far, counting those it didn't report (past the
+// budget, or reported already from another expansion of the same define): "nothing failed since"
+// is faults unchanged, never the problem list's length, which a suppressed problem leaves alone.
+func (l *loader) faulted() int { return l.faults }
+
 func (l *loader) bad(path, format string, a ...any) {
+	l.faults++
 	if l.work.over {
 		return // past the expansion budget: its one problem stands for what's left (budget.go)
 	}
@@ -523,7 +552,7 @@ func (l *loader) load() *Config {
 		return nil
 	}
 	for i, t := range vc.Tasks {
-		if !t.HasOutcome() {
+		if !t.HasOutcome() || l.overWork() {
 			continue
 		}
 		o, err := compileOutcomeIn(t.Outcome, fmt.Sprintf("/tasks/%d/outcome", i), l.work)
@@ -533,15 +562,31 @@ func (l *loader) load() *Config {
 		}
 		l.warnings = append(l.warnings, o.Warnings...)
 	}
-	l.readShared()
+	// Past the expansion budget, nothing more is read: what's left would be read in part, and
+	// code that reads what an earlier part made would find it missing.
+	if l.overWork() {
+		return nil
+	}
+	if l.readShared(); l.overWork() {
+		return nil
+	}
 	cfg := &Config{Path: l.path, Vendor: vc, cases: map[string]sax.Case{}, stubbed: map[string]bool{}, version: l.version}
 	cases, followUps := l.readCases(cfg)
+	if l.overWork() {
+		return nil
+	}
 	l.checkGuardCases(cfg)
 	opts := l.suiteOptions(vc)
 	if len(cases) > 0 {
 		opts = append([]sax.Option{sax.Cases(cases...)}, opts...)
 	}
+	if l.overWork() {
+		return nil
+	}
 	cfg.tests = l.readTests(l.root.get("tests"), cfg.cases)
+	if l.overWork() {
+		return nil
+	}
 	l.testProofs = map[string]sax.Proof{}
 	for _, tc := range cfg.tests {
 		l.testProofs[tc.name] = tc.proof
@@ -747,10 +792,18 @@ func (l *loader) readShared() {
 		}
 	}
 	l.sc = &scope{defs: []map[string]*node{l.suiteDef}}
-	l.readPatterns(root.get("patterns"))
-	l.readCredentials(root.get("credentials"))
-	l.readGuards(root.get("guards"))
-	l.readRunObjects(root.get("run_objects"))
+	defer func() { l.sc = nil }()
+	// Each part after the patterns reads them: once the budget trips, nothing more is read.
+	for _, read := range []func(){
+		func() { l.readPatterns(root.get("patterns")) },
+		func() { l.readCredentials(root.get("credentials")) },
+		func() { l.readGuards(root.get("guards")) },
+		func() { l.readRunObjects(root.get("run_objects")) },
+	} {
+		if read(); l.overWork() {
+			return
+		}
+	}
 	l.sc = nil
 	if s := root.get("step_sets"); s != nil {
 		if s.kind != 'o' {
@@ -793,6 +846,9 @@ func (l *loader) readCases(cfg *Config) ([]sax.Case, map[string][]srcscan.Follow
 	}
 	seen := map[string]string{}
 	for _, cn := range cs.arr {
+		if l.overWork() {
+			return nil, followUps // past the budget: no case after it is read
+		}
 		c, ups := l.readCase(cn)
 		if c.ID == "" {
 			continue

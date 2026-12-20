@@ -31,7 +31,9 @@ func (l *loader) readPatterns(n *node) {
 			l.bad(n.at(k), "pattern name %q: letters, digits, _ and -, starting with a letter", k)
 			continue
 		}
-		l.patterns[k], l.patternW[k] = l.patternListW(n.obj[k])
+		if l.patterns[k], l.patternW[k] = l.patternListW(n.obj[k]); l.overWork() {
+			return
+		}
 	}
 }
 
@@ -41,8 +43,8 @@ func (l *loader) patternList(n *node) []sax.Pattern {
 	return ps
 }
 
-// patternListW is patternList and the size of what it returns: one per pattern, plus one per
-// query condition and every except pattern's own size, as each pattern carries copies of them.
+// patternListW is patternList and the weight of what it returns: each pattern's text, plus its query
+// conditions' weight and every except pattern's own, as each pattern carries copies of them.
 // Everything a list gets is charged as it's made or copied, so a pattern naming an earlier one
 // twice, or excepting it, is charged the whole of what it copies (patternW keeps named ones').
 func (l *loader) patternListW(n *node) ([]sax.Pattern, int) {
@@ -75,7 +77,7 @@ func (l *loader) patternListW(n *node) ([]sax.Pattern, int) {
 		if !ok {
 			return nil, 0
 		}
-		return []sax.Pattern{p}, 1
+		return []sax.Pattern{p}, textCost(len(n.str)) // copied with its text wherever it's named
 	}
 	if !l.object(n, "pattern") {
 		return nil, 0
@@ -92,7 +94,7 @@ func (l *loader) patternListW(n *node) ([]sax.Pattern, int) {
 	if u.kind == 's' && strings.HasPrefix(u.str, "@") {
 		bases, bw = l.patternListW(u)
 	} else if p, ok := l.hostPath(u); ok {
-		bases, bw = []sax.Pattern{p}, 1
+		bases, bw = []sax.Pattern{p}, textCost(len(u.str))
 	}
 	if len(bases) == 0 {
 		return nil, 0
@@ -102,6 +104,7 @@ func (l *loader) patternListW(n *node) ([]sax.Pattern, int) {
 		m sax.Matcher
 	}
 	var qs []qm
+	qw := 0 // what the query conditions weigh: each base carries a copy
 	if q := n.get("query"); q != nil {
 		if q.kind != 'o' {
 			l.bad(q.path, "want an object of query keys and matchers, not %s", q.what())
@@ -109,6 +112,7 @@ func (l *loader) patternListW(n *node) ([]sax.Pattern, int) {
 			for _, k := range q.keys {
 				if m := l.matcher(q.obj[k], ctxGuard); m != nil {
 					qs = append(qs, qm{k, m(env{})})
+					qw = satAdd(qw, textCost(len(k))+l.defSize(q.obj[k]))
 				}
 			}
 		}
@@ -119,7 +123,7 @@ func (l *loader) patternListW(n *node) ([]sax.Pattern, int) {
 		except, ew = l.patternListW(e)
 	}
 	// Each base gets the query and a copy of every except pattern (their own excepts included).
-	added := satMul(len(bases), satAdd(len(qs), ew))
+	added := satMul(len(bases), satAdd(qw, ew))
 	if l.overWork() || !l.spend(n.path, added) {
 		return nil, 0
 	}
@@ -273,10 +277,10 @@ func (l *loader) flow(n *node) sax.Flow {
 		return nil
 	}
 	f := sax.ClientCredentials{}
-	before := len(l.problems)
+	before := l.faulted()
 	if ps := l.patternList(cc.get("token_url")); len(ps) == 1 {
 		f.TokenURL = ps[0]
-	} else if len(l.problems) == before { // a pattern that didn't read is reported already
+	} else if l.faulted() == before { // a pattern that didn't read is reported already
 		l.bad(cc.path, "client_credentials needs one token_url pattern")
 		l.tokenURLBad = true
 	} else {

@@ -149,12 +149,14 @@ func placeholders(n *Node, d *diags) {
 
 // expander is one expansion: the tree, what it has written, and the findings.
 type expander struct {
-	src     *Source
-	root    *Node
-	d       *diags
-	smap    map[string]Pos
-	origins map[string]string
-	quoted  map[*Node]bool // scalars W-QUOTE has looked at
+	src  *Source
+	root *Node
+	d    *diags
+	smap map[string]Pos
+	// smapBytes is the source map's pointers' bytes (mark).
+	smapBytes int
+	origins   map[string]string
+	quoted    map[*Node]bool // scalars W-QUOTE has looked at
 
 	product string
 	domains []string // bare hosts
@@ -240,9 +242,17 @@ func (o *obj) MarshalJSON() ([]byte, error) {
 // mark records that the expansion's ptr came from n.
 func (e *expander) mark(ptr string, n *Node) {
 	if n != nil {
+		if _, ok := e.smap[ptr]; !ok {
+			e.smapBytes += len(ptr)
+		}
 		e.smap[ptr] = n.Pos
 	}
 }
+
+// smapFull reports whether the source map's pointers add up to MaxExpansionBytes: markTree then
+// marks no deeper (Where names the nearest pointer above, which is marked). A long key over many
+// values would otherwise make one long pointer a value (1.3 GB from 121 KB).
+func (e *expander) smapFull() bool { return e.smapBytes >= MaxExpansionBytes }
 
 // value is a node as plain JSON, keeping key order.
 func value(n *Node) any {
@@ -513,10 +523,16 @@ func (e *expander) markTree(ptr string, n *Node) {
 	switch n.Kind {
 	case Map:
 		for _, k := range n.Keys {
+			if e.smapFull() || e.smapBytes+len(ptr)+1+len(k) > MaxExpansionBytes {
+				return
+			}
 			e.markTree(ptr+"/"+k, n.Fields[k])
 		}
 	case List:
 		for i, it := range n.Items {
+			if e.smapFull() || e.smapBytes+len(ptr)+12 > MaxExpansionBytes {
+				return
+			}
 			e.markTree(fmt.Sprintf("%s/%d", ptr, i), it)
 		}
 	}

@@ -191,6 +191,14 @@ jobs:
           restore-keys: go-full-test-${{ runner.os }}-
       - name: every test, under the race detector
         run: go test -race -count=1 ./...
+      # Every run above reads the fuzz tests' seeds; the nightly also fuzzes the config loaders a
+      # little, one target at a time (go test takes one -fuzz target per package).
+      - name: fuzz the config loaders (nightly)
+        if: github.event_name == 'schedule'
+        run: |
+          go test -run='^$' -fuzz='^FuzzParse$' -fuzztime=60s ./saxconfig
+          go test -run='^$' -fuzz='^FuzzCompileOutcome$' -fuzztime=60s ./saxconfig
+          go test -run='^$' -fuzz='^FuzzLoad$' -fuzztime=60s ./internal/configv2
       - name: govulncheck
         # Pinned. No finding is accepted: an accepted one would be listed here, with its reason.
         run: |

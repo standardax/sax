@@ -340,7 +340,7 @@ func Join(parts ...any) Val {
 	if hasOrigin {
 		org = &origin{kind: "join", parts: append([]any(nil), parts...)}
 	}
-	desc := strings.Join(descs, " + ")
+	desc := capDesc(strings.Join(descs, " + "))
 	if !ok {
 		return absentVal(desc, org)
 	}
@@ -377,7 +377,7 @@ func Format(format string, args ...any) Val {
 	}
 	desc := strconv.Quote(format)
 	if len(descs) > 0 {
-		desc += " with " + strings.Join(descs, ", ")
+		desc = capDesc(desc + " with " + strings.Join(descs, ", "))
 	}
 	if !ok {
 		return absentVal(desc, org)
