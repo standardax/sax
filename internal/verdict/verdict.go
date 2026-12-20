@@ -86,6 +86,10 @@ type Run struct {
 	Pick bool `json:"pick,omitempty"`
 	// Keyless marks a keyless run (sax run -keyless): not graded in this version.
 	Keyless bool `json:"keyless,omitempty"`
+	// ReadyUpToAuth is a keyless use attempt's readiness: what it did before a working key would
+	// have mattered (Readiness). Beside the state, never part of it; nil for every other run, a
+	// void one, and verdicts from before it.
+	ReadyUpToAuth *Readiness `json:"ready_up_to_auth,omitempty"`
 
 	// ProcessBasis is where the deciding assertions that read the agent's processes (the
 	// deliverable's runs, a processes selector) read them from: BasisObserved when every one read a

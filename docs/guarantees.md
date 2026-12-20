@@ -1769,6 +1769,11 @@ The proxy adds no `Via`, `Forwarded` or `X-Forwarded-*` header to a request or a
 
 ## Judging
 
+- A keyless use attempt's readiness (`ready_up_to_auth`) never changes its state, never voids a run and is never a
+  pass; without a judge it is never `ready`; settling drops it from a void run and a pick and limits it by a failure of
+  the agent's (`TestSettleReady`, `TestSettleReadyCopies`, `TestSettleReadyOldFiles`, `TestAssessWallAndReadAsKey`). Its
+  docs part fails only when no read could be missing from the record, and the key's wall is never an edge's block, a
+  page, sax's own refusal or an answer to a request that carried no key (`TestAssessDocsRead`, `TestWallFixtures`).
 - The agent can't hide a file change from file checks or the judge by git-ignoring it: which files are git-ignored
   is read from the starting snapshot's `.gitignore` files and `.git/info/exclude`; the end state's can only
   un-ignore a file (one the agent drops from `.gitignore` counts), never hide one, for

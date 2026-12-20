@@ -80,7 +80,8 @@ type RecordFacts struct {
 }
 
 // Settle sets v's state from its assertions, the judge's facts (Faults, NoKeyedCall, AskedForKey,
-// Pick, Keyless) and the record's (rf), and with it RunPassed and CutAfterPass. It's the one rule
+// Pick, Keyless) and the record's (rf), and with it RunPassed and CutAfterPass, and limits its
+// readiness by the state (settleReady). It's the one rule
 // every writer (the run, sax judge) and reader (package results) applies, so a file and its
 // reader agree; settling again gives the same result. A verdict read from a file written before
 // states existed (schema version 4) settles by the old rule (Legacy).
@@ -92,6 +93,7 @@ func Settle(v *Run, rf RecordFacts) {
 	v.State, v.StateWhy = state, why
 	passed := state == StatePass
 	v.RunPassed = &passed
+	settleReady(v, state)
 }
 
 // legacy reports whether v was read from a file written before states existed.

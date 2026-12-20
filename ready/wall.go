@@ -37,6 +37,9 @@ type Scope struct {
 	TokenURL     string    // a client-credentials flow's token URL, "" for none
 	Placeholders []string  // the credential's placeholders as the agent got them
 	Refusals     []Refusal // the credential's declared refusals
+	// Placement is where the credential takes its key (its Placement: header:<Name>, basic:user,
+	// basic:password, query:<key>, body:<field>); empty for any. Assess reads it; Wall doesn't.
+	Placement []string
 }
 
 // answerMax is how much of an answer's body the body rules read: what a judge reads of it too.
