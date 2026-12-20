@@ -753,8 +753,14 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   the harness's model calls, except the ones its CLI was recorded using: Claude Code's WebSearch (Anthropic's web
   search, `web_search_20250305`) and agy's search (Grounding with Google Search); none for a run with web search off.
   Codex's web search is its own call (`/v1/alpha/search`), which the proxy sees and meters. Every metered call's body
-  is read for them: the Messages API's typed `tools` and its `mcp_servers` and `container`, the Responses API's `tools`
-  (on Codex's WebSocket, each create's and any other message's) and a stored `prompt`, Chat Completions' tool types,
+  is read for them: the Messages API's typed `tools` and its `mcp_servers` and `container`; the Responses API's `tools`
+  and the tools an `input` item declares (Codex declares its own in an `additional_tools` item, namespaces of functions
+  and custom tools), a provider tool's call replayed as input or an item reference, a stored `prompt` or
+  `conversation`, an input item type, field, `client_metadata` key or `tool_choice` the proxy doesn't vouch for, and a
+  `previous_response_id` naming a response the proxy didn't see answered (its tools would be inherited); on Codex's
+  WebSocket only creates may be sent, and a response the provider reports with a provider-side tool closes the socket;
+  in every API, a content part the provider would fetch itself (an image or file by URL, a file by ID, Anthropic's
+  `url` or `file` sources, Gemini's `fileData`) is refused too (`remote_input`); Chat Completions' tool types,
   `web_search_options`, `plugins` and an `:online` model, and Gemini's `tools` and `cachedContent`. A call declaring
   any other (web fetch, code execution, MCP connectors, file search, image generation, URL context, computer use, an
   advisor, a type the proxy doesn't know, a tools list it can't read) is refused before it goes, `refused: "harness
@@ -763,7 +769,9 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   outside the session, background work, a premium tier, a body it can't read, the spend cap, an unmetered call) is
   summed in the record's `harness_blocked`, and `sax` prints a `warning:` line for the run, which `--format json`
   carries in its warnings (`TestProviderToolsClassified`, `TestHarnessProviderToolRefused`,
-  `TestHarnessSocketProviderToolRefused`, `TestHarnessProviderToolsValidated`, `TestHarnessBlockedSummed`,
+  `TestHarnessSocketProviderToolRefused`, `TestHarnessSocketCodexToolsGo`, `TestHarnessPreviousResponseSeen`,
+  `TestHarnessSocketServerToolBackstop`, `TestResponsesFieldShapes`, `TestRemoteInputRefused`,
+  `TestHarnessProviderToolsValidated`, `TestHarnessBlockedSummed`,
   `TestWarnHarnessBlocked`).
 - **The harness's spend** is metered by the proxy from the provider's own answers to the harness's model calls, from
   any process in the sandbox, as they pass (nothing held or delayed): the Messages API's usage (a stream's

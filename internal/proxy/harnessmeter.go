@@ -117,6 +117,9 @@ type harnessMeter struct {
 	idle    *sync.Cond // signaled when active drops (drain)
 	drained bool       // the proxy has stopped: the count is final, and nothing later changes it
 	key     *HarnessKey
+	// seen and seenOrder are the IDs of the responses the proxy saw answered (markSeen).
+	seen      map[string]bool
+	seenOrder []string
 }
 
 func newHarnessMeter(cfg Config) *harnessMeter {
@@ -154,6 +157,37 @@ func (m *harnessMeter) refuse() {
 	m.spend.Refused++
 	m.mu.Unlock()
 	m.write()
+}
+
+// markSeen keeps a response's ID as one the provider answered on a call the proxy checked
+// (seenResponse): over HTTP from the stream's first event naming it, or the whole answer; on a
+// socket from the response's first event. The last 4,096 are kept.
+func (m *harnessMeter) markSeen(id string) {
+	if id == "" {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.seen == nil {
+		m.seen = map[string]bool{}
+	}
+	if !m.seen[id] {
+		m.seen[id] = true
+		if m.seenOrder = append(m.seenOrder, id); len(m.seenOrder) > 4096 {
+			delete(m.seen, m.seenOrder[0])
+			m.seenOrder[0] = ""
+			m.seenOrder = m.seenOrder[1:]
+		}
+	}
+}
+
+// seenResponse reports whether the proxy saw the response id answered on one of the harness's
+// calls: a request may continue only one of those (previous_response_id), which carries the tools
+// it was made with, all read when it was asked for.
+func (m *harnessMeter) seenResponse(id string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.seen[id]
 }
 
 // refuseTool counts a call refused for a provider-side tool; refuseSocket a socket message refused
@@ -266,11 +300,13 @@ type usage struct {
 	tokens   price.Tokens
 	free     bool    // the call ended in the provider's error before any usage: nothing billed
 	usd      float64 // a fixed price (MeterPerCall), used instead of tokens
+	id       string  // the response's ID (the Responses API's), "" when it named none
 }
 
 // count adds one answered call: its usage priced, or unmetered (its spend unknown, what usage it
 // read still priced and added).
 func (m *harnessMeter) count(u usage, metered bool) {
+	m.markSeen(u.id)
 	m.mu.Lock()
 	if m.drained { // counted unmetered at the drain already
 		m.mu.Unlock()
@@ -410,7 +446,11 @@ func (p *Proxy) admitMetered(w http.ResponseWriter, r *http.Request, e *entry) b
 		e.reqModel = requestModel(e)
 		reason, why := rec.HarnessRefusedUnreadableBody, "its body can't be read for its model, service tier and tools"
 		if ok {
-			if tool := p.cfg.Harness.refusedTool(e.call.Meter, f); tool != "" {
+			tool := p.cfg.Harness.refusedTool(e.call.Meter, f)
+			if tool == "" && e.call.Meter == MeterOpenAIResponses {
+				tool = p.hm.unseenPrevious(f)
+			}
+			if tool != "" {
 				p.logf("%s %s: declares the provider-side tool %s, which its harness isn't allowed", r.Method, e.u.String(), tool)
 				p.hm.refuseTool(tool)
 				e.call = nil

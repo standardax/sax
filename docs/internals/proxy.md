@@ -181,9 +181,11 @@ the socket. The socket pairs each response's end with its create by the response
 starts the oldest create not yet started; one starting with no create waiting is unmetered at once); a terminal event
 it can't pair is counted, its usage priced, as unmetered; an `error` naming a started response ends it unmetered
 (its usage, if any, still priced), one naming none (or a response not seen to start) ends the oldest create not yet
-started, free (rejected before it began),
-unless the client has sent a message other than a create (then it's unmetered and ends nothing), and otherwise ends
-nothing. A control frame that isn't whole or is over 125 bytes closes the socket. The client's creates each take
+started, free (rejected before it began): the client may send nothing but creates (any other message type closes the
+socket, `socket_refused` "socket message"), and otherwise ends nothing. Every response ID the proxy sees answered, on
+a socket or over HTTP, is kept (`markSeen`, the last 4,096): a Responses request may continue only one of those
+(`previous_response_id`), since it inherits that response's tools, which were read when it was asked for
+(`unseenPrevious`, harnesstools.go). A control frame that isn't whole or is over 125 bytes closes the socket. The client's creates each take
 their slot as they go, in order, so one waits only on creates already sent; a binary message is refused at its first
 frame, and a message past 4,096 frames or 16 MiB of frames closes the socket. The call is counted
 when its body ends, before the client has its last bytes (at its declared length, EOF, an error or close): priced

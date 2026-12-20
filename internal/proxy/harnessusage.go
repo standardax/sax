@@ -34,6 +34,8 @@ type callMeter struct {
 	seen     bool // some usage was read
 	terminal bool // the provider said the answer is complete
 	failed   bool // the provider ended the answer with an error
+	// onID, when set, is told a response's ID as soon as the stream names it (harnessMeter.markSeen).
+	onID func(string)
 }
 
 func newCallMeter(kind, reqModel string, perCall float64, contentType, enc string) *callMeter {
@@ -244,6 +246,15 @@ func (cm *callMeter) responses(v map[string]json.RawMessage) {
 	var typ string
 	json.Unmarshal(v["type"], &typ)
 	switch typ {
+	case "response.created", "response.in_progress":
+		// The response's ID, kept as one the proxy saw answered as soon as it's known: a client may
+		// chain the next request on it before this one ends.
+		var r struct {
+			ID string `json:"id"`
+		}
+		if json.Unmarshal(v["response"], &r) == nil && r.ID != "" && cm.onID != nil {
+			cm.onID(r.ID)
+		}
 	case "response.completed", "response.incomplete", "response.failed", "response.cancelled", "response.done":
 		var r map[string]json.RawMessage
 		if json.Unmarshal(v["response"], &r) == nil {
@@ -267,6 +278,10 @@ func (cm *callMeter) responses(v map[string]json.RawMessage) {
 // response reads a response object: its model, usage and billed web searches; a failed one, or one
 // carrying an error, is the provider's failure (billed only by its usage).
 func (cm *callMeter) response(r map[string]json.RawMessage) {
+	var id string
+	if json.Unmarshal(r["id"], &id) == nil && id != "" {
+		cm.u.id = id
+	}
 	var status string
 	json.Unmarshal(r["status"], &status)
 	if status == "failed" || len(r["error"]) > 0 && string(r["error"]) != "null" {

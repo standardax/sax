@@ -44,11 +44,11 @@ type harnessSocket struct {
 	// ended are the IDs of responses ended lately (up to socketMaxPending), so an event naming
 	// one again starts nothing.
 	ended []string
-	// otherSent: the client sent a data message other than a create, which the server may answer
-	// with an error naming no response: such an error can't then be read as a create's rejection.
-	otherSent bool
-	closed    bool
-	once      sync.Once
+	// serverTool is a provider-side tool the server says a response has (its response.tools), which
+	// no request should have brought: the socket closes (Read).
+	serverTool string
+	closed     bool
+	once       sync.Once
 }
 
 // startedResponse is a response started on the socket: the model its create named, and whether it
@@ -99,6 +99,20 @@ func (s *harnessSocket) Read(b []byte) (int, error) {
 				s.hm.release()
 			}
 		}
+		s.mu.Lock()
+		tool := s.serverTool
+		if tool != "" {
+			s.serverTool = "-" // counted once
+		}
+		s.mu.Unlock()
+		if tool != "" && tool != "-" {
+			// The provider says a response has a tool no request should have brought it: a route the
+			// proxy doesn't read. Nothing more goes on the socket.
+			s.hm.refuseTool(tool)
+			s.hm.refuseSocket(rec.HarnessRefusedProviderTool)
+			s.Close()
+			return n, err
+		}
 		end := !ok
 		if !end && s.hm.closed() {
 			s.mu.Lock()
@@ -142,9 +156,8 @@ func responseID(v map[string]json.RawMessage) string {
 // pair with (naming no ID, or one no create started) is counted unmetered, its usage still priced.
 // An error naming a started response ends it, unmetered (what usage it carries still priced). One
 // naming none, or a response not seen to start, ends the oldest create not yet started, free
-// (rejected before it began), unless the client has sent other messages it could answer: then it's
-// counted unmetered, and ends nothing. An event naming a response ended lately starts or ends
-// nothing.
+// (rejected before it began): the client sends nothing but creates. An event naming a response
+// ended lately starts or ends nothing.
 func (s *harnessSocket) serverMessage(m []byte) []socketEnd {
 	var v map[string]json.RawMessage
 	if json.Unmarshal(m, &v) != nil {
@@ -153,9 +166,13 @@ func (s *harnessSocket) serverMessage(m []byte) []socketEnd {
 	var typ string
 	json.Unmarshal(v["type"], &typ)
 	id := responseID(v)
+	if s.serverTool == "" {
+		s.serverTool = s.hm.key.serverTool(v["response"])
+	}
 	var ends []socketEnd
 	if _, known := s.started[id]; typ != "error" && id != "" && !known && !slices.Contains(s.ended, id) {
 		if len(s.unstarted) > 0 {
+			s.hm.markSeen(id) // a response to a create the proxy read
 			s.started[id] = startedResponse{model: s.unstarted[0], slot: true}
 			s.unstarted = s.unstarted[1:]
 		} else {
@@ -194,10 +211,8 @@ func (s *harnessSocket) serverMessage(m []byte) []socketEnd {
 		}
 		// One naming no response, or one the socket hasn't seen start: a create rejected before
 		// it began.
+		// The client sends nothing but creates (checkMessage), so it's one of theirs.
 		if len(s.unstarted) > 0 {
-			if s.otherSent {
-				return append(ends, socketEnd{}) // a create's rejection, or another message's answer
-			}
 			s.unstarted = s.unstarted[1:]
 			return append(ends, socketEnd{u: usage{free: true}, metered: true, release: true})
 		}
@@ -231,11 +246,6 @@ func (s *harnessSocket) Write(b []byte) (int, error) {
 				s.hm.refuseSocket(reason)
 				s.Close()
 				return 0, net.ErrClosed
-			}
-			if !create {
-				s.mu.Lock()
-				s.otherSent = true
-				s.mu.Unlock()
 			}
 			if create && !s.admit(model) {
 				s.Close()
@@ -316,22 +326,9 @@ func (s *harnessSocket) checkMessage(m []byte) (create bool, model, reason, tool
 	var typ string
 	json.Unmarshal(f["type"], &typ)
 	if typ != "response.create" {
-		// Another message declaring tools (a session's settings), at its top level or in a
-		// "response" object, is read as a create's would be.
-		levels := []map[string]json.RawMessage{f}
-		if r, ok := f["response"]; ok && string(bytes.TrimSpace(r)) != "null" {
-			inner, ok := callFields(r)
-			if !ok {
-				return false, "", rec.HarnessRefusedUnreadableBody, ""
-			}
-			levels = append(levels, inner)
-		}
-		for _, l := range levels {
-			if t := s.hm.key.refusedTool(s.kind, l); t != "" {
-				return false, "", rec.HarnessRefusedProviderTool, t
-			}
-		}
-		return false, "", "", ""
+		// Codex sends nothing else on the socket; another message (a session's settings, which
+		// could bring tools by a route the proxy doesn't read) isn't sent.
+		return false, "", rec.HarnessRefusedSocketMessage, ""
 	}
 	settings := map[string]json.RawMessage{}
 	for k, v := range f {
@@ -358,6 +355,9 @@ func (s *harnessSocket) checkMessage(m []byte) (create bool, model, reason, tool
 	}
 	json.Unmarshal(settings["model"], &model)
 	if t := s.hm.key.refusedTool(s.kind, settings); t != "" {
+		return true, model, rec.HarnessRefusedProviderTool, t
+	}
+	if t := s.hm.unseenPrevious(settings); t != "" {
 		return true, model, rec.HarnessRefusedProviderTool, t
 	}
 	if reason, _ := s.hm.refuseRequest(model, settings); reason != "" {
