@@ -60,8 +60,9 @@ type Config struct {
 	GradeVendorUSD float64 `json:"grade_vendor_usd,omitempty"`
 	// MaxRequests caps the attempt's requests that carry one of its credentials (0: none): past
 	// it, each gets the neutral refusal (rec.ForbiddenBody), recorded as rec.RefusedRequestCap, and
-	// isn't sent. The harness's own traffic, the simulated person's, the static probe's, keyless
-	// credentials' (under their own cap) and requests a guard refused don't count; with
+	// isn't sent. The harness's own traffic, the simulated person's, keyless credentials' (under
+	// their own cap) and requests a guard refused don't count (the static probe's carry no run
+	// credential; the egress-policy header exempts nothing); with
 	// HostSpendFile, the agent's container's count only from the session's start
 	// (HostSpend.Session) until grading's (HostSpend.Grading).
 	MaxRequests int `json:"max_requests,omitempty"`
