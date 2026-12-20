@@ -693,11 +693,14 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `TestZombieLeaderSurvivesKill`, Modal's `TestKillScriptReachesAZombieLeadersThreads`): the sandbox's own processes are never the agent's user's (on
   Docker the container's init and its sleep run as root with every capability dropped, so the agent can't trace or
   signal them to live past the kill; Modal's kill stops every process of the agent's user, keeping none), so no process the agent left running acts
-  after the session unrecorded (a request still in flight when the session's were taken is placed by its arrival,
-  in the session's record when there's no grading command, or when it arrived before the first one started by more
-  than a second, the clocks' margin, on the sandbox clock's skew as read (one closer is the command's, so a grading
-  request is never filed as the agent's; with the sandbox's clock unread, a line read once a command started is the
-  command's): `TestInFlightRequestsAreTheSessions`),
+  after the session unrecorded (a request still in flight when the session's were taken is in the session's record:
+  the lines read before the first grading command starts, or after the sandbox stops when there's none, are the
+  session's; what reaches the proxy while a command runs is that command's own, whatever the clocks say; a line read
+  after a command ended and before the next starts, or after the sandbox stops, is placed by its arrival on the skew
+  read at collect: one that arrived after a command started, or less than 3 seconds (maxSkew and the reading's error) before its
+  start is that command's, so a grading request is never filed as the agent's; with the sandbox's clock unread such
+  a line goes with the last command started, and a note says so: `TestInFlightRequestsAreTheSessions`,
+  `TestDriftNeverFilesAGradingRequestAsTheSessions`),
   nor forges or reads grading's files (`TestLeftoverProcessesStopped`,
   `TestKillProcessesDocker`, `TestContainerProcessesArentTheAgents`), even with the agent at its process
   limit, where Docker's backend kills from a helper container sharing the agent's processes (`TestResourceLimitsDocker`,
@@ -785,9 +788,10 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `record-status.json`, overwritten in place so a full disk still records it, and every request arriving after it is
   refused before it leaves (`TestRecordFailureIsSticky`, `TestRecordStatusWithoutFreeSpace`,
   `TestToolCallWriteErrorIsSticky`).
-- A record missing requests isn't judged as whole: a `requests.jsonl` that can't be read, has lines that aren't whole
-  JSON, or is gone though the proxy started (its `issued.json` is there) makes the run incomplete
-  (`TestUnreadableRequestsIsIncomplete`, `TestProxyFileTroubleIsNoted`). So does a failed read (not a file never
+- A record missing requests isn't judged as whole: a `requests.jsonl` that can't be read (at collect, during Grade,
+  or the last read after the sandbox stops), has lines that aren't whole JSON, holds fewer lines than were already
+  read from it, or is gone though the proxy started (its `issued.json` is there) makes the run incomplete
+  (`TestUnreadableRequestsIsIncomplete`, `TestProxyFileTroubleIsNoted`, `TestShrunkRequestsFileIsIncomplete`). So does a failed read (not a file never
   written) of `record-error.json`, of the MCP servers' tool calls, of the proxy's requests during Grade, or of a
   grading command's checks file. An offline command's checks file that is there but can't be read is noted, and
   that command's `Passed` and `Check` never hold, whatever its exit code (`TestReadErrorsAfterTheSessionAreIncomplete`,

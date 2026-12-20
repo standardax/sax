@@ -107,8 +107,14 @@ func TestProxyFileTroubleIsNoted(t *testing.T) {
 	notes, inc, n := runCut(t, "x/stopfail", &cutInstance{stopErr: errors.New("sandbox: saving the proxy's files: no data for too long (1m0s)"),
 		readErr: errors.New("sandbox: the proxy's requests.jsonl may not have been saved")})
 	all := strings.Join(notes, "\n")
-	if inc != "" || n != 1 {
+	// The read after the sandbox stopped failed: a request still in flight at collect may be
+	// missing, so the run isn't graded as complete.
+	if !strings.Contains(inc, "the proxy's requests after the session couldn't be read") || n != 1 {
 		t.Errorf("incomplete %q, %d requests", inc, n)
+	}
+	// The same with the sandbox stopping cleanly: only the late read failed.
+	if _, inc2, _ := runCut(t, "x/latefail", &cutInstance{readErr: errors.New("sandbox: the proxy's requests.jsonl may not have been saved")}); !strings.Contains(inc2, "the proxy's requests after the session couldn't be read") {
+		t.Errorf("late read failed alone: incomplete %q", inc2)
 	}
 	for _, want := range []string{"stopping the sandbox: sandbox: saving the proxy's files: no data", "the proxy's requests after the session's couldn't be read"} {
 		if !strings.Contains(all, want) {

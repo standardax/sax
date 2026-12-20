@@ -257,7 +257,11 @@ type run struct {
 	skewStart, skewEnd     time.Duration
 	skewStartAt, skewEndAt time.Time
 	skewRead, skewDrift    bool
-	sess                   Session
+	// skewCollect is the skew read at collect (remeasureSkew), whether or not it was corrected:
+	// the clocks' offset closest to grading, which placeLate's arrivals are read by.
+	skewCollect     time.Duration
+	skewCollectRead bool
+	sess            Session
 	// proxyRead is how many of the proxy's lines readProxy last read; proxySeen how many the
 	// record has taken (collect, then each grading command: newRequests), once collected.
 	proxyRead, proxySeen int
