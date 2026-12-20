@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -252,36 +253,49 @@ func TestCassetteKeepsTheRestLive(t *testing.T) {
 	}
 }
 
-// What the cassette stores is redacted: a real value a page echoes is never written to disk.
+// What the cassette stores is redacted: a real value a page echoes, or that the agent put in the
+// URL (a Signing value it holds), is never written to disk: not in the body, the headers, the
+// Vary or the entry's key (its digest).
 func TestCassetteIsRedacted(t *testing.T) {
 	cas := t.TempDir()
 	cfg := replayCfg(cas, false)
 	cfg.Credentials = append(cfg.Credentials, Credential{Name: "hook", Flow: FlowSigning, Parts: map[string]Part{"s": {Real: realSign}}})
 	e := newEnv(t, cfg, map[string]http.HandlerFunc{"docs.vendor.test": func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Echo", realSign)
+		w.Header().Set("Vary", "Accept, X-"+realSign)
+		w.Header().Set("X-Echo-"+realSign, "1")
 		io.WriteString(w, "your secret is "+realSign)
 	}})
-	e.get("https://docs.vendor.test/echo")
+	u := "https://docs.vendor.test/echo?sig=" + realSign
+	e.get(u)
 	files, _ := filepath.Glob(filepath.Join(cas, "*.json"))
-	for _, f := range files {
-		b, _ := os.ReadFile(f)
-		if strings.Contains(string(b), realSign) {
-			t.Fatal("the cassette holds a real value")
-		}
-	}
 	if len(files) != 1 {
 		t.Fatalf("files %v", files)
+	}
+	b, _ := os.ReadFile(files[0])
+	var ent cassetteEntry
+	if err := json.Unmarshal(b, &ent); err != nil {
+		t.Fatal(err)
+	}
+	stored := string(b) + string(ent.Body) + fmt.Sprint(ent.Header) + ent.Vary + ent.Key
+	if strings.Contains(stored, realSign) || strings.Contains(strings.ToLower(stored), strings.ToLower(realSign)) {
+		t.Fatalf("the cassette holds a real value: %s", stored)
+	}
+	pu, _ := url.Parse(u)
+	if ent.Key != keyDigest(cassetteKey("GET", pu, "")) || !strings.Contains(string(ent.Body), "your secret is sax-redacted.hook.s") ||
+		ent.Vary != "Accept, X-sax-redacted.hook.s" || ent.Header.Get("X-Echo") != "sax-redacted.hook.s" {
+		t.Errorf("stored key %q body %q vary %q echo %q", ent.Key, ent.Body, ent.Vary, ent.Header.Get("X-Echo"))
 	}
 }
 
 // The first run to store a key wins; a later store of the same key gets the stored entry.
 func TestCassetteFirstWriterWins(t *testing.T) {
 	f := newFixer(&Replay{Cassette: t.TempDir()})
-	a, err := f.store(&cassetteEntry{Key: "GET https://d.test/ default", Status: 200, Body: []byte("first")})
+	a, err := f.store("GET https://d.test/ default", &cassetteEntry{Status: 200, Body: []byte("first")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := f.store(&cassetteEntry{Key: "GET https://d.test/ default", Status: 200, Body: []byte("second")})
+	b, _ := f.store("GET https://d.test/ default", &cassetteEntry{Status: 200, Body: []byte("second")})
 	if string(a.Body) != "first" || string(b.Body) != "first" {
 		t.Fatalf("%q %q", a.Body, b.Body)
 	}
@@ -651,5 +665,42 @@ func TestPageURLOverlayValidate(t *testing.T) {
 	}
 	if err := (&Replay{PageURLs: []URLOverlay{{Prefix: "https://d.test/g/", Target: "https://p.test/pr-1/"}}}).validate(nil); err != nil {
 		t.Error(err)
+	}
+}
+
+// An entry an older sax stored with its key in clear is still read; a new one stores the key's
+// digest.
+func TestCassetteKeyDigest(t *testing.T) {
+	dir := t.TempDir()
+	f := newFixer(&Replay{Cassette: dir})
+	key := "GET https://d.test/old default"
+	old, _ := json.Marshal(cassetteEntry{Key: key, Status: 200, Body: []byte("old")})
+	if err := os.WriteFile(f.file(key), old, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := f.read(key); !ok || string(got.Body) != "old" {
+		t.Fatalf("an old entry: %v %+v", ok, got)
+	}
+	nk := "GET https://d.test/new?sig=s3cret default"
+	if _, err := f.store(nk, &cassetteEntry{Status: 200, Body: []byte("new")}); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(f.file(nk))
+	if strings.Contains(string(b), "s3cret") || !strings.Contains(string(b), keyDigest(nk)) {
+		t.Errorf("stored %s", b)
+	}
+	if got, ok := f.read(nk); !ok || string(got.Body) != "new" {
+		t.Errorf("read back: %v", ok)
+	}
+	// An entry at a key's file whose key (digest or clear) is another's isn't that key's.
+	other := "GET https://d.test/other default"
+	for _, k := range []string{keyDigest(nk), nk} {
+		b, _ := json.Marshal(cassetteEntry{Key: k, Status: 200, Body: []byte("wrong")})
+		if err := os.WriteFile(f.file(other), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := f.read(other); ok {
+			t.Errorf("an entry keyed %q read as another key's", k)
+		}
 	}
 }
