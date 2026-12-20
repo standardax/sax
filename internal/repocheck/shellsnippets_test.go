@@ -9,9 +9,9 @@ import (
 )
 
 // shellPlaceholderRE is a placeholder such as <the branch in this skill's URL, or main> or <cap> in a shell block:
-// "<", a letter, then no shell metacharacter, and no space before the closing ">". It never starts right after
+// "<", a letter, then no shell metacharacter or quote, and no space before the closing ">". It never starts right after
 // another "<" (a here-doc) and can't span a redirect or a control operator, so it can't hide a real syntax error.
-var shellPlaceholderRE = regexp.MustCompile("(^|[^<])<[A-Za-z](?:[^<>\n;|&$(){}`\"\\\\]*[^<>\n;|&$(){}`\"\\\\ \t])?>")
+var shellPlaceholderRE = regexp.MustCompile("(^|[^<])<[A-Za-z](?:[^<>\n;|&$(){}`'\"\\\\]*[^<>\n;|&$(){}`'\"\\\\ \t])?>")
 
 // shellBlock is a fenced block in a Markdown file: its info string (language) and body.
 type shellBlock struct {
@@ -19,6 +19,8 @@ type shellBlock struct {
 	line int
 	lang string
 	body string
+	// unclosed: the file ended inside the block.
+	unclosed bool
 }
 
 // fencedBlocks are the fenced code blocks in a Markdown text, parsed line by line: a fence closes only on the same
@@ -37,7 +39,7 @@ func fencedBlocks(file, text string) []shellBlock {
 					fence = s[:n]
 					lang := ""
 					if f := strings.Fields(s[n:]); len(f) > 0 {
-						lang = f[0] // the info string's first word ("bash title=x" is bash)
+						lang = strings.ToLower(f[0]) // the info string's first word ("bash title=x" is bash)
 					}
 					cur = &shellBlock{file: file, line: i + 1, lang: lang}
 					body = nil
@@ -54,6 +56,11 @@ func fencedBlocks(file, text string) []shellBlock {
 		}
 		body = append(body, ln)
 	}
+	if cur != nil {
+		cur.body = strings.Join(body, "\n") + "\n"
+		cur.unclosed = true
+		out = append(out, *cur)
+	}
 	return out
 }
 
@@ -64,13 +71,32 @@ func shellParses(body string, shells []string) map[string]string {
 	src := shellPlaceholderRE.ReplaceAllString(shellPlaceholderRE.ReplaceAllString(body, "${1}PLACEHOLDER"), "${1}PLACEHOLDER")
 	bad := map[string]string{}
 	for _, sh := range shells {
-		cmd := exec.Command(sh, "-n")
+		args := []string{"-n"}
+		switch sh {
+		case "bash":
+			args = []string{"--norc", "--noprofile", "-n"}
+		case "zsh":
+			args = []string{"-f", "-n"} // no startup files
+		}
+		cmd := exec.Command(sh, args...)
+		cmd.Env = shellEnv()
 		cmd.Stdin = strings.NewReader(src)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			bad[sh] = strings.TrimSpace(string(out))
 		}
 	}
 	return bad
+}
+
+// shellEnv is the test's environment without the variables that make a shell read a startup file.
+func shellEnv() []string {
+	var env []string
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "BASH_ENV=") && !strings.HasPrefix(kv, "ENV=") && !strings.HasPrefix(kv, "ZDOTDIR=") {
+			env = append(env, kv)
+		}
+	}
+	return env
 }
 
 // availableShells: sh always (go test needs it, CONTRIBUTING.md), then bash, dash and zsh where installed.
@@ -103,11 +129,14 @@ func TestShellSnippetsParse(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, blk := range fencedBlocks(p, string(b)) {
+			if blk.unclosed {
+				t.Errorf("%s:%d: a fenced block that never closes", p, blk.line)
+			}
 			if blk.lang == "" && strings.HasPrefix(p, "skills/") {
 				t.Errorf("%s:%d: a fenced block with no language: tag it (bash, json, text...)", p, blk.line)
 			}
 			switch blk.lang {
-			case "bash", "sh", "shell":
+			case "bash", "sh", "shell", "zsh":
 			default:
 				continue
 			}
@@ -132,11 +161,12 @@ func TestShellSnippetsParseCatches(t *testing.T) {
 	}{
 		{`[ -z "$(git status --porcelain)" ] || { echo "dirty" >&2; exit 1 ;; }` + "\n", false},
 		{`[ -z "$(git status --porcelain)" ] || { echo "dirty" >&2; exit 1; }` + "\n", true},
-		{"BRANCH=<the branch in this skill's URL, or main>; echo \"$BRANCH\"\n", true},
+		{"BRANCH=<the branch from the skill URL, or main>; echo \"$BRANCH\"\n", true},
 		{"./.bin/sax fix <case> <change flags> --max-usd <cap>\n", true},
 		{"./.bin/sax fix <case><flags> --max-usd <cap>\n", true},
 		{"cat <in; fi ;; >out\n", false},
 		{"cat <<EOF >out\nhello\nEOF\n", true},
+		{"echo <it's>\n", false},
 	} {
 		bad := shellParses(c.body, shells)
 		if c.ok && len(bad) > 0 {
@@ -153,5 +183,8 @@ func TestFencedBlocks(t *testing.T) {
 	got := fencedBlocks("x.md", "a\n````markdown\n```bash\nnot a block\n```\n````\n~~~sh title=x\necho hi\n~~~\n")
 	if len(got) != 2 || got[0].lang != "markdown" || got[1].lang != "sh" || got[1].body != "echo hi\n" || got[1].line != 7 {
 		t.Fatalf("got %+v", got)
+	}
+	if open := fencedBlocks("y.md", "```bash\necho hi\n"); len(open) != 1 || !open[0].unclosed {
+		t.Fatalf("an unclosed fence: got %+v", open)
 	}
 }
