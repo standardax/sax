@@ -234,7 +234,8 @@ type usage struct {
 	usd      float64 // a fixed price (MeterPerCall), used instead of tokens
 }
 
-// count adds one answered call: its usage priced, or unmetered (its spend unknown).
+// count adds one answered call: its usage priced, or unmetered (its spend unknown, what usage it
+// read still priced and added).
 func (m *harnessMeter) count(u usage, metered bool) {
 	m.mu.Lock()
 	if m.drained { // counted unmetered at the drain already
@@ -243,61 +244,78 @@ func (m *harnessMeter) count(u usage, metered bool) {
 	}
 	switch {
 	case !metered:
+		// Its spend is unknown past what it read: that counts, priced as a metered call's is.
 		m.spend.Unmetered++
+		if u.usd > 0 {
+			m.spend.USD += u.usd
+		} else if t := u.tokens; !u.free && t.Input+t.Cached+t.CacheWrite+t.Output+t.Searches > 0 {
+			m.price(u, false)
+		}
 	case u.free:
 	case u.usd > 0:
 		m.spend.USD += u.usd
 		m.spend.Calls++
 	default:
-		p, known := m.priceOf(u.model)
-		if !known && u.reqModel != "" {
-			if rp, ok := m.priceOf(u.reqModel); ok {
-				p, known = rp, true
-			}
-		}
-		if u.model == "" {
-			u.model = u.reqModel
-		}
-		usd := p.SearchFeeOr(m.search).Cost(u.tokens)
-		if math.IsNaN(usd) || math.IsInf(usd, 0) || usd < 0 {
+		if m.price(u, true) {
+			m.spend.Calls++
+		} else {
 			m.spend.Unmetered++
-			break
 		}
-		m.spend.USD += usd
-		m.spend.Calls++
-		name := strings.ToLower(strings.TrimSpace(u.model))
-		if name == "" {
-			name = "unknown"
-		}
-		if !known {
-			m.spend.Unpriced++
-		}
-		if m.spend.Models == nil {
-			m.spend.Models = map[string]*HarnessModelSpend{}
-		}
-		ms := m.spend.Models[name]
-		if ms == nil {
-			if len(m.spend.Models) >= 64 {
-				name = "other"
-				if ms = m.spend.Models[name]; ms == nil {
-					ms = &HarnessModelSpend{}
-				}
-			} else {
-				ms = &HarnessModelSpend{}
-			}
-			m.spend.Models[name] = ms
-		}
-		ms.Calls++
-		ms.Input += u.tokens.Input
-		ms.Cached += u.tokens.Cached
-		ms.CacheWrite += u.tokens.CacheWrite
-		ms.Output += u.tokens.Output
-		ms.Searches += u.tokens.Searches
-		ms.USD += usd
-		ms.Unpriced = ms.Unpriced || !known
 	}
 	m.mu.Unlock()
 	m.write()
+}
+
+// price adds a call's usage, priced from the table, to the spend and its model's (under m.mu);
+// call says it's a metered call answered. False when it can't be priced (a number out of range).
+func (m *harnessMeter) price(u usage, call bool) bool {
+	p, known := m.priceOf(u.model)
+	if !known && u.reqModel != "" {
+		if rp, ok := m.priceOf(u.reqModel); ok {
+			p, known = rp, true
+		}
+	}
+	if u.model == "" {
+		u.model = u.reqModel
+	}
+	usd := p.SearchFeeOr(m.search).Cost(u.tokens)
+	if math.IsNaN(usd) || math.IsInf(usd, 0) || usd < 0 {
+		return false
+	}
+	m.spend.USD += usd
+	name := strings.ToLower(strings.TrimSpace(u.model))
+	if name == "" {
+		name = "unknown"
+	}
+	if !known {
+		m.spend.Unpriced++
+	}
+	if m.spend.Models == nil {
+		m.spend.Models = map[string]*HarnessModelSpend{}
+	}
+	ms := m.spend.Models[name]
+	if ms == nil {
+		if len(m.spend.Models) >= 64 {
+			name = "other"
+			if ms = m.spend.Models[name]; ms == nil {
+				ms = &HarnessModelSpend{}
+			}
+		} else {
+			ms = &HarnessModelSpend{}
+		}
+		m.spend.Models[name] = ms
+	}
+	if call {
+		ms.Calls++
+	}
+	ms.Input += u.tokens.Input
+	ms.Cached += u.tokens.Cached
+	ms.CacheWrite += u.tokens.CacheWrite
+	ms.Output += u.tokens.Output
+	ms.Searches += u.tokens.Searches
+	ms.USD += usd
+	ms.Unpriced = ms.Unpriced || !known
+	return true
 }
 
 // write rewrites the spend file atomically; one it can't write closes the cap.
@@ -338,8 +356,9 @@ func (k *HarnessKey) validateMeter() error {
 
 // admitMetered admits a metered call under the meter: refused at the cap (the spend cap's 402,
 // recorded "harness spend cap"), then, for one that isn't a WebSocket (whose responses each take
-// a slot as they're asked for: harnessSocket), refused when it asks for a premium tier or (under
-// a cap) names a model the table doesn't price, and given a slot under a cap (waiting for one; a
+// a slot as they're asked for: harnessSocket), refused when its body can't be read (callBody: a
+// field named twice could hide a tier), asks for a premium tier or (under a cap) names a model the
+// table doesn't price, and given a slot under a cap (waiting for one; a
 // client that gives up gets the canceled 503).
 func (p *Proxy) admitMetered(w http.ResponseWriter, r *http.Request, e *entry) bool {
 	refuse := func() bool {
@@ -353,9 +372,13 @@ func (p *Proxy) admitMetered(w http.ResponseWriter, r *http.Request, e *entry) b
 		return refuse()
 	}
 	if !e.call.WebSocket && e.call.Meter != MeterPerCall {
-		f, _ := callBody(e)
+		f, ok := callBody(e)
 		e.reqModel = requestModel(e)
-		if why := p.hm.refuseRequest(e.reqModel, f); why != "" {
+		why := "its body can't be read for its model and service tier"
+		if ok {
+			why = p.hm.refuseRequest(e.reqModel, f)
+		}
+		if why != "" {
 			p.logf("%s %s: %s", r.Method, e.u.String(), why)
 			e.call = nil
 			e.line.Request.Refused = rec.RefusedHarnessCall

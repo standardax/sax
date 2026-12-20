@@ -207,6 +207,7 @@ func (t *providerTransport) RoundTrip(req *http.Request) (*http.Response, error)
 			p.writeWait(ProviderWait{T: now.UTC(), Host: bareHost(e.host), Call: call, Status: resp.StatusCode, GaveUp: true})
 			return resp, nil
 		}
+		e.callSent.Store(false) // refused: a cancel during the wait leaves nothing billed
 		io.Copy(io.Discard, io.LimitReader(resp.Body, providerDrain))
 		resp.Body.Close()
 		p.writeWait(ProviderWait{T: now.UTC(), Host: bareHost(e.host), Call: call, Status: resp.StatusCode, Attempt: attempt, WaitMS: wait.Milliseconds()})

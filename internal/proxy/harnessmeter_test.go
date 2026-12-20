@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"io"
 	"math"
@@ -33,6 +34,10 @@ var meterPrices = map[string]HarnessPrice{
 // says, under cap, answered by serve.
 func meterEnv(t *testing.T, cap float64, serve http.HandlerFunc) *testEnv {
 	t.Helper()
+	return newEnv(t, meterConfig(cap), map[string]http.HandlerFunc{"api.model.test": serve})
+}
+
+func meterConfig(cap float64) Config {
 	calls := []HarnessCall{
 		{Method: "POST", Host: "api.model.test", Path: "/v1/messages", Meter: MeterAnthropic},
 		{Method: "POST", Host: "api.model.test", Path: "/v1/responses", Meter: MeterOpenAIResponses},
@@ -50,7 +55,7 @@ func meterEnv(t *testing.T, cap float64, serve http.HandlerFunc) *testEnv {
 		Harness: &HarnessKey{Calls: calls, CapUSD: cap, Prices: meterPrices,
 			Ceiling: HarnessPrice{Input: 3, CachedInput: 0.3, CacheWrite: 3.75, Output: 15, WebSearch: 35}},
 	}
-	return newEnv(t, cfg, map[string]http.HandlerFunc{"api.model.test": serve})
+	return cfg
 }
 
 // fixture serves testdata/harnessmeter/<name> with its content type.
@@ -238,20 +243,24 @@ func TestHarnessMeterUnmetered(t *testing.T) {
 	e.harnessCall("/v1/chat/completions", `{"model":"qwen/qwen3-coder-next","stream":true}`)
 	check("a stream with no usage", 0, 1, 0)
 	e.harnessCall("/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse", `{}`)
-	check("a Gemini stream without its finish", 0, 2, 0)
+	// What a cut call read is counted (S2-SA4-3): the first chunk's usage and its search.
+	gem := meterPrices["gemini-4-neon"].price().Cost(price.Tokens{Input: 3000, Output: 5, Searches: 1})
+	check("a Gemini stream without its finish", 0, 2, gem)
 	req, _ := http.NewRequest("POST", "https://api.model.test/v1/messages", strings.NewReader(`{"model":"claude-sonnet-5-5","stream":true}`))
 	req.Header.Set("X-Api-Key", phHKey)
 	if resp, err := e.client.Do(req); err == nil {
 		io.Copy(io.Discard, resp.Body)
 		resp.Body.Close()
 	}
-	check("a cut stream", 0, 3, 0)
+	// Cut after message_start: what it read is counted (S2-SA4-3), and the call is unmetered.
+	cut := meterPrices["claude-sonnet-5-5"].price().Cost(price.Tokens{Input: 32012, Cached: 30000, CacheWrite: 2000, CacheWrite1h: 1000, Output: 1})
+	check("a cut stream", 0, 3, gem+cut)
 	e.harnessCall("/v1/messages", `{"model":"claude-sonnet-5-5","stream":true,"x":"notrail"}`)
-	check("a stream with no blank line at its end", 1, 3, 0.044036)
+	check("a stream with no blank line at its end", 1, 3, gem+cut+0.044036)
 	e.harnessCall("/v1/responses", `{"model":"gpt-6.2-sol"}`)
-	check("a compressed answer", 2, 3, 0.044036+0.003)
+	check("a compressed answer", 2, 3, gem+cut+0.044036+0.003)
 	e.harnessCall("/v1/responses?stream=1", `{"model":"gpt-6.2-sol","stream":true}`)
-	check("a compressed stream", 3, 3, 0.044036+0.003+0.043)
+	check("a compressed stream", 3, 3, gem+cut+0.044036+0.003+0.043)
 }
 
 // Under a cap, metered calls from any client (two processes at once) stop once their spend reaches
@@ -513,5 +522,98 @@ func TestHarnessMeterFailureIsFree(t *testing.T) {
 		if u, ok := cm.result(); !ok || !u.free {
 			t.Errorf("%s %s: metered %v, free %v", c.kind, c.body, ok, u.free)
 		}
+	}
+}
+
+// S2-SA4-16: a metered call's body the proxy can't read for its tier and model (a field named
+// twice, which servers read differently) is refused before it goes, cap or not.
+func TestHarnessMeterUnreadableBodyRefused(t *testing.T) {
+	var mu sync.Mutex
+	sent := 0
+	e := meterEnv(t, 0, func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		sent++
+		mu.Unlock()
+		fixture(t, w, "anthropic.json")
+	})
+	for _, body := range []string{
+		`{"model":"claude-haiku-5-5","speed":"fast","speed":"fast"}`,
+		`{"model":"claude-haiku-5-5","speed":"standard","Speed":"fast"}`,
+		`[{"model":"claude-haiku-5-5"}]`,
+		`{"model":"claude-haiku-5-5"`,
+	} {
+		resp, _ := e.harnessCall("/v1/messages", body)
+		if resp.StatusCode != http.StatusForbidden {
+			t.Errorf("%s: %d, want 403", body, resp.StatusCode)
+		}
+	}
+	if resp, _ := e.harnessCall("/v1/messages", `{"model":"claude-haiku-5-5"}`); resp.StatusCode != 200 {
+		t.Errorf("a readable call: %d", resp.StatusCode)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if sent != 1 {
+		t.Errorf("the provider got %d calls, want 1", sent)
+	}
+	for _, l := range e.lines(5)[:4] {
+		if l.Request.Refused != rec.RefusedHarnessCall {
+			t.Errorf("refused %q", l.Request.Refused)
+		}
+	}
+}
+
+// S2-SA4-18: an answer whose "error" is null is no failure: a Chat Completions stream or Gemini
+// answer with "error": null and no usage is unmetered, not free.
+func TestHarnessMeterNullErrorIsNoFailure(t *testing.T) {
+	for _, c := range []struct{ kind, ct, body string }{
+		{MeterOpenAIChat, "text/event-stream", "data: {\"model\":\"qwen/qwen3-coder-next\",\"error\":null,\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\ndata: [DONE]\n\n"},
+		{MeterOpenAIChat, "application/json", `{"model":"qwen/qwen3-coder-next","error":null,"choices":[]}`},
+		{MeterGemini, "application/json", `{"error":null,"candidates":[{"finishReason":"STOP"}]}`},
+	} {
+		cm := newCallMeter(c.kind, "m", 0, c.ct, "")
+		cm.Write([]byte(c.body))
+		cm.eof = true
+		if u, ok := cm.result(); ok || u.free {
+			t.Errorf("%s %s: metered %v, free %v; want unmetered", c.kind, c.body, ok, u.free)
+		}
+	}
+}
+
+// S2-SA4-4: a metered call is unmetered when the provider had its whole request and no answer
+// came (the connection reset), whatever the error; one refused with a 429 that the client gave up
+// on while the proxy held it billed nothing, and doesn't close the cap.
+func TestHarnessMeterUnansweredCall(t *testing.T) {
+	e := meterEnv(t, 10, func(w http.ResponseWriter, r *http.Request) {
+		io.ReadAll(r.Body)
+		panic(http.ErrAbortHandler) // the connection breaks after the whole request came
+	})
+	e.harnessCall("/v1/messages", `{"model":"claude-haiku-5-5"}`)
+	if hs := e.harnessSpend(); hs.Unmetered != 1 {
+		t.Errorf("a call sent and never answered: %+v, want unmetered", hs)
+	}
+
+	cfg := meterConfig(10)
+	cfg.ProviderHosts = []string{"api.model.test"}
+	var count sync.Mutex
+	n := 0
+	p := newEnv(t, cfg, map[string]http.HandlerFunc{"api.model.test": func(w http.ResponseWriter, r *http.Request) {
+		count.Lock()
+		n++
+		count.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusTooManyRequests)
+		io.WriteString(w, `{"type":"error","error":{"type":"rate_limit_error"}}`)
+	}})
+	p.p.provider.base, p.p.provider.max, p.p.provider.window = 10*time.Second, 10*time.Second, time.Minute
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "POST", "https://api.model.test/v1/messages", strings.NewReader(`{"model":"claude-haiku-5-5"}`))
+	req.Header.Set("X-Api-Key", phHKey)
+	if _, err := p.client.Do(req); err == nil {
+		t.Fatal("the held call answered")
+	}
+	p.lines(1) // its line is written once upstreamError has run
+	if hs := p.p.hm.snapshot(); hs.Unmetered != 0 || p.p.hm.closed() {
+		t.Errorf("a call refused with a 429 and given up on: %+v (closed %v)", hs, p.p.hm.closed())
 	}
 }

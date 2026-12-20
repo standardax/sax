@@ -365,6 +365,9 @@ type entry struct {
 	callSlot bool
 	metered  bool   // a metered call admitted: its exchange counts toward the meter's drain
 	reqModel string // the model a metered call's request named ("" when unknown)
+	// callSent: the provider had a metered call's whole request, and hasn't refused it with a 429
+	// or 503 since (providerTransport): with no answer, its spend is unknown (upstreamError).
+	callSent atomic.Bool
 
 	// What the stages read and settle as the request goes through (prepare, admit, reserveSpend,
 	// outbound, then the response's upstreamHeaders, settleSpend and inbound).
@@ -841,6 +844,11 @@ func (p *Proxy) outbound(r *http.Request, e *entry) *http.Request {
 	if e.settle != nil {
 		out = out.WithContext(httptrace.WithClientTrace(out.Context(), wroteTrace(&e.sent, e.rest != nil)))
 	}
+	if e.call != nil && e.call.Meter != "" && !e.call.WebSocket {
+		// Sent once its headers are written (HTTP/2 reports the whole request's write late, or not
+		// at all when the client gives up just after).
+		out = out.WithContext(httptrace.WithClientTrace(out.Context(), wroteTrace(&e.callSent, true)))
+	}
 	ou := *u
 	out.URL = &ou
 	out.Host = host
@@ -1096,9 +1104,11 @@ func (p *Proxy) inbound(r *http.Request, e *entry, resp *http.Response) error {
 // and isn't recorded as one. An upstream that couldn't be reached gets what happened, unrecorded.
 func (p *Proxy) upstreamError(w http.ResponseWriter, r *http.Request, e *entry, err error) {
 	e.respCap = nil
-	if e.call != nil && e.call.Meter != "" && (e.respRefused || errors.Is(err, context.Canceled)) {
-		// The client gave up after the call was sent, or the proxy refused the provider's answer:
-		// the provider may have billed what it began, or answered.
+	if e.call != nil && e.call.Meter != "" && !e.call.WebSocket && (e.respRefused || e.callSent.Load()) {
+		// The proxy refused the provider's answer, or the provider had the whole call and no answer
+		// came (the client gave up, the connection broke): it may have billed what it began, or
+		// answered. One never sent, or last refused with a 429 or 503, billed nothing; a WebSocket's
+		// upgrade carries no call (its responses are each metered on the socket).
 		p.hm.count(usage{}, false)
 	}
 	e.line.Request.Refused = refusedResponse(err, e.respRefused)
