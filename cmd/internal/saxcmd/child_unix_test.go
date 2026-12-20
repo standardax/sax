@@ -334,6 +334,15 @@ func TestMaxUSDReachedWarns(t *testing.T) {
 	if !b.refused || !strings.Contains(strings.Join(b.rep.Warnings, " "), "-max-usd reached") {
 		t.Errorf("refused %v, warnings %v", b.refused, b.rep.Warnings)
 	}
+	// report.json says which step didn't run, and why, as its "not run" line did.
+	if len(b.rep.StepsNotRun) == 0 || !strings.HasPrefix(b.rep.StepsNotRun[0].Step, "keyless ") {
+		t.Errorf("steps_not_run %+v", b.rep.StepsNotRun)
+	}
+	for _, s := range b.rep.StepsNotRun {
+		if !strings.HasPrefix(s.Reason, "-max-usd reached ($") {
+			t.Errorf("steps_not_run %+v", s)
+		}
+	}
 }
 
 // Runs already in a reused -run-dir don't count against this invocation's -max-usd.

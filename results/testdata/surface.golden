@@ -980,6 +980,7 @@ type Report (not comparable) struct
 	Product string `json:"product"`
 	Mode string `json:"mode"`
 	Ran []string `json:"ran,omitempty"`
+	StepsNotRun []StepNotRun `json:"steps_not_run,omitempty"`
 	Date string `json:"date"`
 	RunDir string `json:"run_dir"`
 	Summary *Summary `json:"summary,omitempty"`
@@ -1152,6 +1153,7 @@ type SelSkip (comparable) struct
 	Harness string `json:"harness,omitempty"`
 	Kind string `json:"kind"`
 	Reason string `json:"reason"`
+	NotRun int `json:"not_run,omitempty"`
 type SelStop (comparable) struct
 	Case string `json:"case"`
 	Harness string `json:"harness,omitempty"`
@@ -1187,6 +1189,9 @@ type Stage (not comparable) struct
 	Summary string `json:"summary"`
 	Findings []Finding `json:"findings"`
 	method (T) MarshalJSON() ([]byte, error)
+type StepNotRun (comparable) struct
+	Step string `json:"step"`
+	Reason string `json:"reason"`
 type SucceededCell (not comparable) struct
 	Task string `json:"task,omitempty"`
 	Harness string `json:"harness"`

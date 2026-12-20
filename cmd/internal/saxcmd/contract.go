@@ -65,6 +65,7 @@ func emitContract(o clicontract.Output, format string, verbose bool, term contra
 		}
 		return 1
 	}
+	saveEnvelope(o) // --json-file: the first envelope the command makes
 	mode := clicontract.Compact
 	switch {
 	case format == "json":

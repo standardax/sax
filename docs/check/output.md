@@ -226,6 +226,15 @@ error, a missing key) leaves stdout empty and writes one `sax.error.v1` object, 
 
 A list a command has is present, empty rather than null; a table a command doesn't have (a doctor has no `cases`) is left out.
 
+`--json-file <path>` writes that same object to a file as well, whatever `--format` says: the command's envelope, or
+the `sax.error.v1` of a failure before it had data. So a script or service can keep the text (a run's progress on
+stderr as it runs) and still read the typed result. The file is written whole, owner-only, once the command ends,
+replacing a file already at the path (a symbolic link there is replaced, never followed); no folder is made, and a
+write that fails is a warning on stderr that changes no exit code. If sax can't build the command's result (a bug in
+sax: the text says so and prints the command's earlier output), the file holds a `sax.error.v1` saying that. Only
+the commands that print this output take it (`sax version` and `sax help` don't); the file's `command` leaves the
+flag out.
+
 ### data
 
 - `header`: `{subject, stages, harnesses, saved, spent_usd, est, cap_usd, elapsed_s}`; `saved` and `cap_usd` are null
@@ -262,5 +271,11 @@ A list a command has is present, empty rather than null; a table a command doesn
   refusal makes it yet); `notice` is the text the command printed; the error's code is
   `R-LIVE` for a live notice and `R-APPROVAL` for the others. A hard cap, or the spend question answered no at a
   terminal, is no approval: `R-CAP`, exit 3.
+- `not_tested[]`: `{what, why}`, what the command didn't test and why. A row about runs a run planned and didn't make
+  (a cap or an interruption stopped them: the run's `NOT RUN` lines) also has `case`, `harness` and `runs` (how
+  many); a row about a step of a check it didn't run has `step` (`keyed codex`, `pick`). In text, those rows read
+  `use: <case> on <harness>: <n> runs (<why>)` and `<step> (<why>)`.
+- `sax validate`'s error is its one error finding when exactly one failed it (`-require-samples: 2 cases have no
+  recorded sample`, a file beside vendor.json it needs); with several, it says to read the findings.
 - `plan` (`--dry-run`), `checks` (`sax doctor`), `findings` and `references` (`sax validate`), `commands`
   (`sax help`), `build` (`sax version`) and `brief` (`sax test <domain>`) are those commands' own.

@@ -3,11 +3,13 @@ package measure
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -240,6 +242,28 @@ func TestRepeatInterrupted(t *testing.T) {
 	sel, rerr := os.ReadFile(filepath.Join(dir, "selection.json"))
 	if rerr != nil || !strings.Contains(string(sel), `"kind": "interrupted"`) || !strings.Contains(b.String(), "NOT RUN  a codex: 2 runs (interrupted)") {
 		t.Fatalf("selection.json:\n%s\noutput:\n%s", sel, b.String())
+	}
+	// The NOT RUN row's count is in selection.json too: one entry for each row, with its count.
+	var sf SelectionFile
+	if err := json.Unmarshal(sel, &sf); err != nil || len(sf.Skipped)+len(sf.Stopped) != strings.Count(b.String(), "NOT RUN  ") {
+		t.Fatalf("selection.json entries vs NOT RUN rows: %v\n%s\n%s", err, sel, b.String())
+	}
+	n := 0
+	for _, sk := range sf.Skipped {
+		n += sk.NotRun
+	}
+	for _, st := range sf.Stopped {
+		if st.Dir == "" {
+			n += st.NotRun
+		}
+	}
+	want := 0
+	for _, m := range regexp.MustCompile(`(?m)^NOT RUN  \S+ \S+: (\d+) runs`).FindAllStringSubmatch(b.String(), -1) {
+		k, _ := strconv.Atoi(m[1])
+		want += k
+	}
+	if n != want || want != 5 {
+		t.Errorf("not_run %d, want %d (the rows' counts):\n%s\n%s", n, want, sel, b.String())
 	}
 
 	clash := suiteOf(0, "x/y", "x_y")

@@ -197,6 +197,7 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 		if asJSON {
 			return preflight(contractUsage(oerr))
 		}
+		saveErrorEnvelope(line.shown, contractUsage(oerr))
 		fmt.Fprintln(stderr, oerr)
 		return 2
 	}
@@ -205,6 +206,7 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 		if asJSON {
 			return preflight(clicontract.RunError(err.Error()))
 		}
+		saveErrorEnvelope(line.shown, clicontract.RunError(err.Error()))
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
@@ -248,6 +250,7 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 			if asJSON {
 				return preflight(contractErrorOf(2, errCap.String()))
 			}
+			saveErrorEnvelope(line.shown, contractErrorOf(2, errCap.String()))
 			io.WriteString(stdout, unnamedFolder(fout.String(), findDir))
 			return 2
 		}
@@ -292,6 +295,8 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 	case berr == nil:
 		if asJSON {
 			res.Warnings = append(contractWarnings(notes, errCap.String()), res.Warnings...)
+		} else {
+			saveWithWarnings(res, contractWarnings(notes, errCap.String()))
 		}
 		return emitContract(res, format, line.verbose, entryTerm, os.Getenv, stdout, stderr)
 	case errors.Is(berr, errNoData) && r.exit != 0:
@@ -300,10 +305,12 @@ func runContract(ctx context.Context, cc contractCommand, line contractLine, o o
 		if asJSON {
 			return preflight(refusalErrorOf(rec, r.exit, errCap.String()))
 		}
+		saveErrorEnvelope(line.shown, refusalErrorOf(rec, r.exit, errCap.String()))
 		io.WriteString(stdout, out.String())
 		return r.exit
 	}
 	warn := fmt.Sprintf("warning: sax couldn't build this command's result (%v): its output is printed as before", berr)
+	saveErrorEnvelope(line.shown, runFailure(max(r.exit, 1), strings.TrimPrefix(warn, "warning: "), nil)) // a run error exits nonzero
 	if asJSON {
 		warns := slices.Clone(notes)
 		if r.judged != nil {
@@ -340,6 +347,8 @@ func runDirect(cc contractCommand, line contractLine, notes []string, format str
 	}
 	if format == "json" {
 		res.Warnings = append(contractWarnings(notes, ""), res.Warnings...)
+	} else {
+		saveWithWarnings(res, contractWarnings(notes, ""))
 	}
 	return emitContract(res, format, line.verbose, entryTerm, os.Getenv, stdout, stderr)
 }

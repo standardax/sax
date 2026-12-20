@@ -231,6 +231,8 @@ func readFile(path string) ([]byte, error) {
 type checkReport struct {
 	Summary      *runfiles.Summary       `json:"summary"`
 	PickCoverage []runfiles.PickCoverage `json:"pick_coverage"`
+	Gate         []runfiles.Gate         `json:"env_precheck"`
+	StepsNotRun  []runfiles.StepNotRun   `json:"steps_not_run"`
 }
 
 // readMetrics reads what the finished operation o wrote in dir: a check's report.json (only one

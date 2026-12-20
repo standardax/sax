@@ -374,7 +374,7 @@ func (p *repeatSource) summarize(w io.Writer, file *SelectionDraft, refused map[
 				if c.interrupted {
 					kind = SkipInterrupted
 				}
-				file.Skipped = append(file.Skipped, SelSkip{Case: c.c.ID, Harness: c.harness, Kind: kind, Reason: c.stopped})
+				file.Skipped = append(file.Skipped, SelSkip{Case: c.c.ID, Harness: c.harness, Kind: kind, Reason: c.stopped, NotRun: c.notRun})
 			} else {
 				file.Stopped = append(file.Stopped, SelStop{Case: c.c.ID, Harness: c.harness, NotRun: c.notRun, Reason: c.stopped})
 			}

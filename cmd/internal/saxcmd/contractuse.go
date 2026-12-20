@@ -459,23 +459,7 @@ func (u *useRun) attemptRows(c string) []clicontract.AttemptRow {
 // notTested are the attempts the run planned and didn't make: each the selection says why, and
 // the rest counted.
 func (u *useRun) notTested(keep func(string) bool) []clicontract.NotTested {
-	var out []clicontract.NotTested
-	explained := 0
-	if u.sel != nil {
-		for _, s := range u.sel.Skipped {
-			if !keep(s.Case) {
-				continue
-			}
-			what := "use: " + s.Case
-			if s.Harness != "" {
-				what += " on " + s.Harness
-			}
-			out = append(out, clicontract.NotTested{What: what, Why: cmpOr(s.Reason, s.Kind)})
-			if s.Kind != runfiles.SkipCase {
-				explained++
-			}
-		}
-	}
+	out, explained := selectionNotRun(u.sel, keep)
 	tot := u.sumCells(func(c runfiles.SucceededCell) bool { return keep(c.Task) })
 	if tot.NotRun > 0 && explained == 0 {
 		out = append(out, clicontract.NotTested{What: fmt.Sprintf("use: %d of %d planned attempts", tot.NotRun, tot.Planned),
@@ -492,6 +476,44 @@ func (u *useRun) notTested(keep func(string) bool) []clicontract.NotTested {
 		out = append(out, clicontract.NotTested{What: "the other cases, harnesses and repeats", Why: "a quick run is a sample: sax test --full runs them"})
 	}
 	return out
+}
+
+// selectionNotRun are a selection's cases that didn't run: each skip (its reason), and each case
+// and harness a cap or an interruption left runs of unmade after some ran (a stop with NotRun),
+// with how many when the selection says (the run's NOT RUN rows). keep picks the cases shown.
+// explained counts the rows that account for planned runs not made (every one but a case's own
+// skip).
+func selectionNotRun(sel *runfiles.SelectionFile, keep func(string) bool) (out []clicontract.NotTested, explained int) {
+	if sel == nil {
+		return nil, 0
+	}
+	row := func(c, h string, n int, why string) clicontract.NotTested {
+		what := "use: " + c
+		if h != "" {
+			what += " on " + h
+		}
+		if n > 0 {
+			what += ": " + plural(n, "run", "runs")
+		}
+		return clicontract.NotTested{What: what, Why: why, Case: c, Harness: h, Runs: n}
+	}
+	for _, s := range sel.Skipped {
+		if !keep(s.Case) {
+			continue
+		}
+		out = append(out, row(s.Case, s.Harness, s.NotRun, cmpOr(s.Reason, s.Kind)))
+		if s.Kind != runfiles.SkipCase {
+			explained++
+		}
+	}
+	for _, s := range sel.Stopped {
+		if s.NotRun <= 0 || s.Dir != "" || !keep(s.Case) {
+			continue // a run a limit stopped is an attempt (its row says so), not a run not made
+		}
+		out = append(out, row(s.Case, s.Harness, s.NotRun, cmpOr(s.Reason, "not run")))
+		explained++
+	}
+	return out, explained
 }
 
 // failing are the cases and harnesses with a failed attempt, in order.

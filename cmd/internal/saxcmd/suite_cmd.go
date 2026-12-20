@@ -756,9 +756,7 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, l cmdLine
 		c.ProveWithPassingTests(results)
 		// What a run needs beside vendor.json (a grading folder, its files) fails validate, not
 		// loading: test, manifest and plan work before the files exist.
-		for _, f := range c.Findings {
-			fmt.Fprintf(stdout, "%s: %s\n", f.Path, f.Message)
-		}
+		printFileFindings(stdout, c.Findings)
 		unsampled = printSamples(stdout, c.Samples(results), c.Expansion != nil)
 		printGenerated(stdout, c, results)
 	}
@@ -785,12 +783,28 @@ func runCasesCmd(ctx context.Context, f casesFlags, configPath string, l cmdLine
 		}
 	}
 	if requireSamples && unsampled > 0 {
-		fmt.Fprintf(stdout, "-require-samples: %d cases have no recorded sample\n", unsampled)
+		sayUnsampled(stdout, unsampled)
 		if code == 0 {
 			return 1
 		}
 	}
 	return code
+}
+
+// printFileFindings prints validate's findings in the files beside vendor.json, one a line (the
+// new forms' output reads them from config check's diagnostics, V-FOLDER).
+func printFileFindings(stdout io.Writer, fs saxconfig.Problems) {
+	for _, f := range fs {
+		fmt.Fprintf(stdout, "%s: %s\n", f.Path, f.Message)
+	}
+}
+
+// sayUnsampled is -require-samples' refusal: its line, and the same as an error finding for the
+// new forms' output.
+func sayUnsampled(stdout io.Writer, unsampled int) {
+	msg := fmt.Sprintf("-require-samples: %d cases have no recorded sample", unsampled)
+	fmt.Fprintln(stdout, msg)
+	measure.WriteRecord(outrec.Record{Kind: outrec.KindFinding, Item: &outrec.Item{State: "error", Message: msg}})
 }
 
 // casesCheckSaxDir refuses, before the approval and the live notice, the -sax-dir of a config

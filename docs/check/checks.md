@@ -22,7 +22,9 @@ from what ran. `report.json`'s `checks` holds one entry per check: its `check` I
 (`probe+agents` for `auth-error-clarity`), `result`, `reason`, `counts`, `detail`, `likely_cause` and `findings` (its
 rows, as indexes into the stages' findings read in order). `harnesses` names each column: the harness, its mode,
 model, runs and what its agents spent. The title lists what ran, as `ran` does: `probe`, each mode's tasks (`keyless tasks`,
-`keyed tasks`, `accountless tasks`) and `pick`; `mode` stays the runs' mode.
+`keyed tasks`, `accountless tasks`) and `pick`; `mode` stays the runs' mode. `steps_not_run` lists each step the
+check didn't run, `{step, reason}` (`keyed codex`, `pick`; `-max-usd reached ($6.17 spent)`, or the stop before it),
+one for each `<step> not run` line it printed; it's absent when every step ran.
 
 | Result | Means |
 |---|---|

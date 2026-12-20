@@ -46,7 +46,7 @@ var pillarWords = map[string]string{
 // globalValued and globalBools are the flags every command takes (agentmode.go, failon.go): a
 // valued one's value is never a positional argument.
 var (
-	globalValued = []string{"format", "fail-on", "min-graded"}
+	globalValued = []string{"format", "fail-on", "min-graded", jsonFileFlag}
 	globalBools  = []string{"quick", "non-interactive"}
 )
 
