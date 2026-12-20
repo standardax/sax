@@ -268,9 +268,21 @@ func IsDate(s string) bool {
 // AgentSpendUnknown reports whether the agent's spend is more than AgentUSD by an unknown amount:
 // a model it lacks a price for, a turn that didn't report its spend (AgentUnpriced), or a model
 // call with the harness's key the proxy couldn't meter (HarnessUnmetered; a record written before
-// the runner noted those in AgentUnpriced too).
+// the runner noted those in AgentUnpriced too), unless a turn was counted at what was left of the
+// run's cap (Turn.Spend "cap": a turn its time limit cut, its spend bounded there).
 func (r *Record) AgentSpendUnknown() bool {
-	return r.AgentUnpriced != "" || r.HarnessUnmetered > 0
+	if r.AgentUnpriced != "" {
+		return true
+	}
+	if r.HarnessUnmetered == 0 {
+		return false
+	}
+	for _, t := range r.Turns {
+		if t.Spend == "cap" {
+			return false
+		}
+	}
+	return true
 }
 
 // SpendEstimated reports whether a turn's spend was counted from what it streamed or at the run's

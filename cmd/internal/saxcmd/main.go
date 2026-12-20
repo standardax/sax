@@ -2171,7 +2171,7 @@ func spentOf(rs []results.Run) (float64, error) {
 		case !ok:
 			continue
 		case !s.Known() && r.Classification != nil:
-			return 0, fmt.Errorf("%s: a model it used has no price, so what it spent is unknown", r.Dir)
+			return 0, fmt.Errorf("%s: a model it used has no price, or a model call the proxy couldn't meter, so what it spent is unknown", r.Dir)
 		case !s.Known():
 			return 0, fmt.Errorf("%s: what it spent is unknown (a model without a price, a turn that didn't report its spend, or a model call the proxy couldn't meter)", r.Dir)
 		}

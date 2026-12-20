@@ -400,7 +400,7 @@ func unpricedWhy(caseID string, res Result) string {
 	if res.Unpriced != "" {
 		why = append(why, fmt.Sprintf("case %s's agent spend is unknown (model %s: no price for it, a turn that didn't report it, or a model call the proxy couldn't meter)", caseID, res.Unpriced))
 	}
-	if r := res.Record; res.Unpriced == "" && r != nil && r.HarnessUnmetered > 0 {
+	if r := res.Record; res.Unpriced == "" && r != nil && r.AgentSpendUnknown() {
 		// A model call with the harness's key the proxy couldn't meter, in a record that doesn't
 		// name the agent's model for it (one written before the runner did).
 		why = append(why, fmt.Sprintf("case %s's agent spend is unknown (%d model call(s) the proxy couldn't meter)", caseID, r.HarnessUnmetered))

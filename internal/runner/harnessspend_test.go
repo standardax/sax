@@ -3,10 +3,12 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	harnessapi "github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/price"
@@ -193,8 +195,9 @@ func TestHarnessUnmeteredSpendIsUnknown(t *testing.T) {
 		sess := &meterSess{turn: turn}
 		res := runMetered(t, spec, &meterInstance{}, sess, loopN(5))
 		r := res.Record
+		want := map[string]string{"cap": "usd limit", "budget": "suite budget"}[c.name]
 		if r.AgentUnpriced == "" || res.Unpriced == "" || !r.AgentSpendUnknown() || sess.turns != 1 || r.HarnessUnmetered != 1 ||
-			!strings.Contains(r.Incomplete, "couldn't meter") {
+			r.Stopped != want || !strings.HasPrefix(r.Incomplete, want+": the spend of model") {
 			t.Errorf("%s: unpriced %q/%q after %d turns: %q", c.name, r.AgentUnpriced, res.Unpriced, sess.turns, r.Incomplete)
 		}
 	}
@@ -207,6 +210,25 @@ func TestHarnessUnmeteredSpendIsUnknown(t *testing.T) {
 	}
 	if notes := strings.Join(res.Verdict.Notes, "\n"); !strings.Contains(notes, "couldn't be metered") {
 		t.Errorf("notes %q", notes)
+	}
+}
+
+// A turn its time limit cut, counted at what was left of the cap (an upper bound the scheduler
+// held), keeps the run's spend known though the cut left the proxy's call unmetered: the runs
+// after it go on.
+func TestHarnessUnmeteredInATimeCutTurnStaysKnown(t *testing.T) {
+	spec := testSpec(t, "x/unmetered-timeout")
+	spec.Budget, spec.BudgetLeft, spec.BudgetSet, spec.Timeout = 5, 0.6, true, 10*time.Minute
+	sess := &meterSess{turn: func(n int, hs *proxy.HarnessSpend) (harnessapi.TurnResult, error) {
+		hs.USD, hs.Unmetered = 0.1, 1
+		res := harnessapi.TurnResult{Model: "gpt-x"}
+		res.Unreported("codex", "start")
+		return res, fmt.Errorf("cut: %w", harnessapi.ErrTimeLimit)
+	}}
+	res := runMetered(t, spec, &meterInstance{}, sess, loopN(1))
+	r := res.Record
+	if r.Stopped != "timeout" || r.AgentUnpriced != "" || res.Unpriced != "" || r.HarnessUnmetered != 1 || !near(r.AgentUSD, 0.6) || r.AgentSpendUnknown() {
+		t.Errorf("stopped %q, unpriced %q/%q, unmetered %d, agent $%v", r.Stopped, r.AgentUnpriced, res.Unpriced, r.HarnessUnmetered, r.AgentUSD)
 	}
 }
 
