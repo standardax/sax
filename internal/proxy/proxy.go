@@ -708,8 +708,10 @@ func (p *Proxy) admit(w http.ResponseWriter, r *http.Request, e *entry) bool {
 	// Whether it carries a run credential, read before the keyless ones join Using: the request
 	// cap counts those (the harness's own key alone doesn't make a request keyed).
 	// Only a request to a credential's scope counts: a placeholder sent elsewhere (a local MCP
-	// server's own start-up call, a typo'd host) isn't the product's API.
-	keyed := !e.harness && !e.strict && e.source != PersonSource &&
+	// server's own start-up call, a typo'd host) isn't the product's API. The egress-policy header
+	// only tightens: a request carrying it counts like any other (the static probe's carry no run
+	// credential, so they never do).
+	keyed := !e.harness && e.source != PersonSource &&
 		slices.ContainsFunc(e.line.Request.Using, func(n string) bool { return n != HarnessCredential }) &&
 		len(p.sec.scoped(e.scheme, e.host, e.u.Path, e.q, hostSource)) > 0
 	// A keyless credential's placeholders are never swapped: its requests go as the agent sent
