@@ -296,12 +296,15 @@ func Peek(ctx context.Context, req Request) (capUSD float64, line string, err er
 // Hold is a command's claim on its plan, from Reserve until Settle.
 type Hold struct {
 	path, id string
-	USD      float64 // what it holds: the command's cap
+	USD      float64 // what it holds: the command's cap, exactly (Reserve refuses a cap over what's left)
 }
 
-// Reserve checks req against its plan again, under its lock, and records capUSD (at most what's
-// left) as held by the command, creating the plan file for -plan-usd. est is the command's
-// estimate: refused when it's over what's left now (another command held some meanwhile).
+// Reserve checks req against its plan again, under its lock, and records capUSD as held by the
+// command, creating the plan file for -plan-usd. capUSD is the cap Peek gave the command, the one it
+// runs with: the hold is always exactly that cap (S3-SA3-1). est is the command's estimate: refused
+// when it's over what's left now; and a cap over what's left now (another command took some of the
+// plan since Peek) is refused too, so a command never runs with more than it holds. Both refusals
+// hold nothing: run the command again for what's left.
 func Reserve(ctx context.Context, req Request, capUSD, est float64) (*Hold, error) {
 	var h *Hold
 	err := locked(ctx, req.Path, func() error {
@@ -316,10 +319,13 @@ func Reserve(ctx context.Context, req Request, capUSD, est float64) (*Hold, erro
 		if est > left+1e-9 {
 			return &Refused{Cap: true, Msg: fmt.Sprintf("the estimate, about $%.2f, is over what's left of the plan, $%.2f", est, left)}
 		}
+		if left+1e-9 < capUSD {
+			return &Refused{Cap: true, Msg: fmt.Sprintf("what's left of the plan, $%.2f, is now under this command's cap, $%.2f (another command on the plan started meanwhile); nothing ran or was held: run it again to use what's left", left, capUSD)}
+		}
 		b := make([]byte, 8)
 		_, _ = rand.Read(b)
 		host, _ := os.Hostname()
-		h = &Hold{path: req.Path, id: hex.EncodeToString(b), USD: min(capUSD, left)}
+		h = &Hold{path: req.Path, id: hex.EncodeToString(b), USD: capUSD}
 		p.Commands = append(p.Commands, Command{ID: h.id, Summary: req.Summary, Started: time.Now().UTC(), Held: h.USD, PID: os.Getpid(), Host: host})
 		return write(req.Path, p)
 	})
