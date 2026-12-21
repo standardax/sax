@@ -1096,7 +1096,7 @@
             "number",
             "boolean"
           ],
-          "description": "test | live; required with secrets"
+          "description": "required: test | live (missing: V-CLASS)"
         },
         "role": {
           "type": [
@@ -1210,7 +1210,8 @@
       },
       "required": [
         "name",
-        "role"
+        "role",
+        "class"
       ],
       "additionalProperties": false
     },

@@ -161,7 +161,7 @@ var (
 	}})
 	_ = def(object{Name: "key", Desc: "a v1 credential, with its class and role", Fields: []field{
 		{"name", "text", true, "", "how cases and steps name it"},
-		{"class", "text", false, "", "test | live; required with secrets"},
+		{"class", "text", false, "", "required: test | live (missing: V-CLASS)"},
 		{"role", "text", true, "", "agent | host | exercise"},
 		{"secrets", "map:text", false, "", "v1"},
 		{"agent_env", "map:text", false, "", "v1"},

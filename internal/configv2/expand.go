@@ -826,16 +826,19 @@ func (e *expander) key(k *Node) *obj {
 		}
 		c.set(f, typed(k.Fields[f], fieldType("key", f)))
 	}
+	// Every key has a class, read whether or not it names secrets: a key with none is one setup
+	// steps issue, as live as whatever issued it, and -allow-live reads the credential's live.
+	switch cl := k.Get("class"); {
+	case cl == nil && k.Get("secrets") != nil:
+		e.d.errAt(k, "V-CLASS", fmt.Sprintf("the key %s has secrets and no class", name), "add class: test or live")
+	case cl == nil:
+		e.d.errAt(k, "V-CLASS", fmt.Sprintf("the key %s has no class: a key setup steps issue is test or live too", name), "add class: test or live")
+	case text(cl) == "live":
+		c.set("live", true)
+	case text(cl) != "test":
+		e.d.errAt(cl, "V-CLASS", fmt.Sprintf("class: %s isn't test or live", text(cl)), "use test or live")
+	}
 	if s := k.Get("secrets"); s != nil {
-		cl := k.Get("class")
-		switch {
-		case cl == nil:
-			e.d.errAt(k, "V-CLASS", fmt.Sprintf("the key %s has secrets and no class", name), "add class: test or live")
-		case text(cl) == "live":
-			c.set("live", true)
-		case text(cl) != "test":
-			e.d.errAt(cl, "V-CLASS", fmt.Sprintf("class: %s isn't test or live", text(cl)), "use test or live")
-		}
 		info.parts = s.Keys
 		for _, part := range s.Keys {
 			e.secretRef(s.Fields[part], fmt.Sprintf("the key %s's secret %s", name, part))
