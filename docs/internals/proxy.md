@@ -81,11 +81,14 @@ the proxy never swaps but redacts, in every form, from everything it records and
 `keyless` (a keyless run, `run -keyless`; `keyless.go`) lists credentials the proxy holds no real value for:
 `{"name", "scope", "token_url", "placeholders", "cap"}`. Their placeholders go upstream as the agent sent them, so the
 vendor answers unauthenticated; a request carrying one lists the credential in `using`. Each one's scope and token URL
-get `cap` requests (default 5) from anything but the harness, counted after the guards; later ones get the one
-generic 403 (below) and are recorded with `refused` `keyless request cap`. A
+get `cap` requests (default 5) from anything but the harness, counted after the guards: those that show a key (its
+placeholder, or a header or query parameter whose name holds `auth`, `token`, `secret` or `key`), write (any method
+but GET and HEAD) or upgrade to a WebSocket, and every request to the token URL; a page read showing none (the
+product's pages on a host its API shares, a crawler) counts only toward `KeylessReadCap` (200 of every kind). Later
+ones get the one generic 403 (below) and are recorded with `refused` `keyless request cap`. A
 name may not also be a credential's. Their placeholders are kept in the record like the others', never redacted when a
 format matches them (`TestKeylessNeverSwappedAndCapped`,
-`TestKeylessDefaultCapAndTokenURL`, `TestKeylessConfigValidate`, `TestKeylessPlaceholderKeptFromKeyPatterns`).
+`TestKeylessDefaultCapAndTokenURL`, `TestKeylessCapCountsKeysNotPageReads`, `TestKeylessConfigValidate`, `TestKeylessPlaceholderKeptFromKeyPatterns`).
 
 `max_requests` (`requestcap.go`) is the attempt's request cap: `admit` counts a request to a credential's scope
 that carries a run credential (its `using` before the keyless credentials join it, `harness` alone not counting),
