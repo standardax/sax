@@ -259,3 +259,34 @@ func TestSkillKeyUploadAndSummaryVisible(t *testing.T) {
 		}
 	}
 }
+
+// TestSkillReportCleanAndRanked: pins the A/B-derived guardrails in SKILL.md and findings.md:
+// agent quirks aren't numbered vendor findings, unreasoned pick shares don't outrank measured
+// find/use defects, reports stay jargon-free without zero-count soup, and polling gives progress
+// updates instead of sitting silent.
+func TestSkillReportCleanAndRanked(t *testing.T) {
+	chdirRoot(t)
+	read := func(f string) string {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(strings.Fields(string(b)), " ")
+	}
+	skill, findings := read("skills/sax/SKILL.md"), read("skills/sax/findings.md")
+	for _, c := range []struct{ file, text, want string }{
+		{"skills/sax/findings.md", findings, "is not a vendor-facing finding and never a top fix"},
+		{"skills/sax/findings.md", findings, "above a measured `find` or `use` defect"},
+		{"skills/sax/findings.md", findings, "No confirmed top fix from keyless checks"},
+		{"skills/sax/findings.md", findings, "Plain prose, no jargon:"},
+		{"skills/sax/findings.md", findings, "zero-count soup"},
+		{"skills/sax/findings.md", findings, "**Limits and next check**"},
+		{"skills/sax/SKILL.md", skill, "ask plainly in chat rather than putting a dummy option"},
+		{"skills/sax/SKILL.md", skill, "Print a short one-line progress update whenever `data.status` changes"},
+		{"skills/sax/SKILL.md", skill, `don't repeat "Say stop to end here" on every line`},
+	} {
+		if !strings.Contains(c.text, c.want) {
+			t.Errorf("%s doesn't say %q", c.file, c.want)
+		}
+	}
+}
