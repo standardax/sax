@@ -238,14 +238,17 @@ func (r Result) StateWhy() string {
 // Failed says why the result doesn't pass: "not judged" for a Result nothing was judged for;
 // else "incomplete: " and why, for a verdict that decided nothing, then the descriptions of
 // failed deciding assertions, a constraint's prefixed "never: " and an undecided judged one's
-// "undecided: ". Advising assertions aren't listed. When none failed but the run didn't settle
-// pass, the state and why ("not_graded: no check that proves the task was done ...").
+// "undecided: ". Advising assertions aren't listed. Last, when the run didn't settle pass, the
+// state and why ("not_graded: no check that proves the task was done ...", "void: ..."), unless
+// it's a fail the assertions listed already say.
 func (r Result) Failed() []string {
 	if !r.judged {
 		return []string{"not judged"}
 	}
 	out := r.failedAssertions()
-	if len(out) == 0 && r.run.State != "" && r.run.State != verdict.StatePass {
+	// The settled state when it adds to them: always unless it's a failure the assertions above
+	// already say (a void, a not graded run, or a fail none of them shows: a key rule, the cap).
+	if r.run.State != "" && r.run.State != verdict.StatePass && (len(out) == 0 || r.run.State != verdict.StateFail) {
 		out = append(out, r.run.State+": "+r.run.StateWhy)
 	}
 	return out

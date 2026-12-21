@@ -266,7 +266,8 @@ func TestStubJudge(t *testing.T) {
 		t.Require(sax.Judge("The reply names a total."))
 	}}
 	reply := func(f *sax.Fake) { f.Reply("start", "The total is $489.45.") }
-	if res := saxtest.Judge(t, nil, c, reply); res.Passed() || len(res.Failed()) != 1 || res.Failed()[0] != "undecided: The reply names a total." {
+	if res := saxtest.Judge(t, nil, c, reply); res.Passed() || len(res.Failed()) != 2 || res.Failed()[0] != "undecided: The reply names a total." ||
+		!strings.HasPrefix(res.Failed()[1], "not_graded: a deciding check wasn't judged") {
 		t.Fatalf("without a stub, a deciding judge is not judged: %v\n%s", res.Failed(), res)
 	}
 	var seen string
