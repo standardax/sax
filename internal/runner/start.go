@@ -903,6 +903,8 @@ func (r *run) stageOf(q rec.Request, residual time.Duration, known bool) (int, b
 				return i, true
 			}
 		}
+		// Stamped with a command that never started: its stage can't be placed.
+		return len(r.gradeStarts) - 1, false
 	}
 	if len(r.gradeStarts) == 0 {
 		return -1, true // nothing graded yet: the session's
