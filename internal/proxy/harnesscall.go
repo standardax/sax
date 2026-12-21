@@ -51,6 +51,11 @@ type HarnessCall struct {
 	WebSocket  bool    `json:"websocket,omitempty"`
 	Meter      string  `json:"meter,omitempty"`
 	PerCallUSD float64 `json:"per_call_usd,omitempty"`
+	// Body is the API whose request body an unmetered call carries (a Meter* name but
+	// MeterPerCall: a token count's), read before the key goes into it as a metered call's is for
+	// provider-side tools and content the provider would fetch itself; "" for a call whose body
+	// isn't a model API's.
+	Body string `json:"body,omitempty"`
 }
 
 // The meters a harness call may have (harness.Meter*).
@@ -63,6 +68,9 @@ const (
 )
 
 var meters = []string{"", MeterAnthropic, MeterOpenAIResponses, MeterOpenAIChat, MeterGemini, MeterPerCall}
+
+// bodyAPIs are the APIs an unmetered call's body may be read as (HarnessCall.Body).
+var bodyAPIs = []string{MeterAnthropic, MeterOpenAIResponses, MeterOpenAIChat, MeterGemini}
 
 // validateHarness checks the harness key's calls: a config with a harness credential needs at
 // least one, each a GET or POST on a host the credential's scope names, with a plain path and a
@@ -105,6 +113,9 @@ func (c *Config) validateHarness() error {
 		}
 		if !slices.Contains(meters, hc.Meter) || (hc.Meter == MeterPerCall) != (hc.PerCallUSD > 0) || hc.PerCallUSD < 0 {
 			return fmt.Errorf("%s: meter %q with a per-call price of %v", what, hc.Meter, hc.PerCallUSD)
+		}
+		if hc.Body != "" && (hc.Meter != "" || hc.WebSocket || hc.Method != "POST" || !slices.Contains(bodyAPIs, hc.Body)) {
+			return fmt.Errorf("%s: body %q: only an unmetered call's, one of %v", what, hc.Body, bodyAPIs)
 		}
 		in := false
 		probe := hc.Path

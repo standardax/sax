@@ -461,7 +461,7 @@ func harnessKeyCalls(h *harness, spec Spec, prices map[string]price.Price, model
 			perCall = p.WebSearch / 1000
 		}
 		out = append(out, proxy.HarnessCall{Method: c.Method, Host: c.Host, Path: c.Path, WebSocket: c.WebSocket,
-			Meter: c.Meter, PerCallUSD: perCall})
+			Meter: c.Meter, PerCallUSD: perCall, Body: c.Body})
 	}
 	return out
 }

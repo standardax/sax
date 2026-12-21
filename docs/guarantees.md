@@ -759,8 +759,13 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `conversation`, an input item type, field, `client_metadata` key or `tool_choice` the proxy doesn't vouch for, and a
   `previous_response_id` naming a response the proxy didn't see answered (its tools would be inherited); on Codex's
   WebSocket only creates may be sent, and a response the provider reports with a provider-side tool closes the socket;
-  in every API, a content part the provider would fetch itself (an image or file by URL, a file by ID, Anthropic's
-  `url` or `file` sources, Gemini's `fileData`) is refused too (`remote_input`); Chat Completions' tool types,
+  in every API, content the provider would fetch itself is refused too (`remote_input`), wherever the body holds it,
+  at any depth and in any case: an image, file, video, audio or document by a URL that isn't a `data:` one, a file by
+  ID or URI, file data that isn't a `data:` URL (Gemini's `fileData`), and a content source of any type but `base64`,
+  `text` or `content`; an object naming a key twice (in any case), or a body nested past 128 levels, can't be read and
+  is refused; a tool call's arguments, a function's output and the schemas aren't read for it, since the provider
+  never fetches them. The token counts (Claude Code's `count_tokens`, agy's `countTokens`), which bill nothing, are
+  read the same way before the key goes into them, and refused the same way; Chat Completions' tool types,
   `web_search_options`, `plugins` and an `:online` model, and Gemini's `tools` and `cachedContent`. A call declaring
   any other (web fetch, code execution, MCP connectors, file search, image generation, URL context, computer use, an
   advisor, a type the proxy doesn't know, a tools list it can't read) is refused before it goes, `refused: "harness
@@ -770,7 +775,8 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   summed in the record's `harness_blocked`, and `sax` prints a `warning:` line for the run, which `--format json`
   carries in its warnings (`TestProviderToolsClassified`, `TestHarnessProviderToolRefused`,
   `TestHarnessSocketProviderToolRefused`, `TestHarnessSocketCodexToolsGo`, `TestHarnessPreviousResponseSeen`,
-  `TestHarnessSocketServerToolBackstop`, `TestResponsesFieldShapes`, `TestRemoteInputRefused`,
+  `TestHarnessSocketServerToolBackstop`, `TestResponsesFieldShapes`, `TestRemoteInputRefused`, `TestRemoteInputAnyDepth`,
+  `TestHarnessDuplicateKeySourceRefused`, `TestHarnessTokenCountRead`,
   `TestHarnessProviderToolsValidated`, `TestHarnessBlockedSummed`,
   `TestWarnHarnessBlocked`).
 - **The harness's spend** is metered by the proxy from the provider's own answers to the harness's model calls, from
