@@ -74,9 +74,9 @@ func placeholdersOf(all map[string]string, name string) []string {
 	return out
 }
 
-// readyFileMax is the most of each changed file the readiness judge is given (ready.BuildPack cuts
-// each to less).
-const readyFileMax = 16 << 10
+// readyFileMax is the most of each changed file the readiness pack reads: all of any source file,
+// so an excerpt (ready.BuildPack) can reach the lines that matter wherever they are.
+const readyFileMax = 256 << 10
 
 // judgeReadiness asks the readiness judge about the parts of v's readiness the facts left open
 // (ready.OpenParts), with the suite's judge (ForReady): its answers only ever change those parts,
