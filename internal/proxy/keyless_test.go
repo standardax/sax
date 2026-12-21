@@ -161,7 +161,7 @@ func TestKeylessCapCountsKeysNotPageReads(t *testing.T) {
 			t.Errorf("%s reads as a credential's name", name)
 		}
 	}
-	for _, name := range []string{"Authorization", "X-Api-Key", "api_key", "access_token", "token", "client_secret", "X-Auth-Token", "password", "key"} {
+	for _, name := range []string{"Authorization", "X-Api-Key", "api_key", "access_token", "token", "client_secret", "X-Auth-Token", "X-Api-Token", "password", "key"} {
 		if !credentialWordRE.MatchString(name) {
 			t.Errorf("%s doesn't read as a credential's name", name)
 		}

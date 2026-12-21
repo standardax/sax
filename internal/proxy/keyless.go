@@ -114,7 +114,7 @@ type keylessShape struct {
 // credentialWordRE is a header or query parameter name that holds a credential: Authorization, X-Auth-*, X-Api-Key,
 // api_key, access_token, token, client_secret, password, credential(s), jwt, key, a "-key" or "_key" name. A page's own
 // names (author, pageToken, a CSRF token) aren't.
-var credentialWordRE = regexp.MustCompile(`(?i)^(proxy-)?authorization$|^x-auth|auth[-_]?token|api[-_]?key|access[-_]?token|^token$|secret|password|passwd|credential|jwt|^key$|[-_]key$`)
+var credentialWordRE = regexp.MustCompile(`(?i)^(proxy-)?authorization$|^x-auth|auth[-_]?token|api[-_]?(key|token)|access[-_]?token|^token$|secret|password|passwd|credential|jwt|^key$|[-_]key$`)
 
 // counts reports whether a request to k's scope counts against k's cap: it carries k's placeholder, or any
 // credential at all (an invented key: a header or query parameter named for one), or it writes (any method but GET
