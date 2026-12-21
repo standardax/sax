@@ -392,8 +392,10 @@ type run struct {
 	reportedUSD float64
 	harnessSeen proxy.HarnessSpend
 	harnessRead bool
-	// quiesced: quiesce started (it runs once).
-	quiesced bool
+	// quiesced: quiesce started (it runs once). proxyStopErr is why it couldn't stop the proxy
+	// cleanly: what the proxy recorded last may be missing (lateRequests).
+	quiesced     bool
+	proxyStopErr error
 	// rotMu guards what's known of the proxy's refreshed tokens: quiesceDone (the agent was killed
 	// and the proxy stopped: its files are final), and the last read of RotatedFile, final when it
 	// started after quiesce was done.

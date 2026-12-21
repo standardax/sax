@@ -46,12 +46,15 @@ type reportRun struct {
 	// CutAfterPass: the case's spend limit cut the run off after every deciding require held
 	// (verdict.CutAfterPass); it's decided on what was recorded, so Incomplete is empty.
 	CutAfterPass bool
-	CostUSD      float64 // the agent's and the judge's
-	AgentUSD     float64
-	JudgeUSD     float64
-	Unpriced     bool   // the agent's cost is unknown (Record.AgentSpendUnknown: no price, a turn that didn't report it, or a call the proxy couldn't meter)
-	Estimated    bool   // a turn's cost was counted from what it streamed or at the cap (record.SpendEstimated)
-	JudgeUnpr    string // a judge model with no price: its spend isn't in JudgeUSD
+	// Unobserved: sax observed less of the run than Incomplete says (rec.Record.Unobserved): a
+	// second fault followed the first, so a limit's stop doesn't account for what's missing.
+	Unobserved bool
+	CostUSD    float64 // the agent's and the judge's
+	AgentUSD   float64
+	JudgeUSD   float64
+	Unpriced   bool   // the agent's cost is unknown (Record.AgentSpendUnknown: no price, a turn that didn't report it, or a call the proxy couldn't meter)
+	Estimated  bool   // a turn's cost was counted from what it streamed or at the cap (record.SpendEstimated)
+	JudgeUnpr  string // a judge model with no price: its spend isn't in JudgeUSD
 	// CustomPrices are the models the run priced at a price from -prices (record.json's
 	// custom_prices).
 	CustomPrices []string
@@ -75,7 +78,7 @@ func newReportRun(dir string, labels map[string]string, v *verdict.Run, r *rec.R
 	}
 	if r != nil {
 		out.Case, out.Harness, out.Model, out.Wording = r.Case, r.Harness.Name, r.Harness.Model, r.Wording
-		out.Incomplete, out.Stopped, out.Started = r.Incomplete, r.Stopped, r.Started
+		out.Incomplete, out.Stopped, out.Started, out.Unobserved = r.Incomplete, r.Stopped, r.Started, r.Unobserved
 		out.SuiteRev, out.Candidates, out.SaxRev = r.SuiteRev, r.Candidates, r.SaxRev
 		out.AgentUSD, out.JudgeUSD, out.JudgeUnpr = r.AgentUSD, r.JudgeUSD, r.JudgeUnpriced
 		out.CostUSD = out.AgentUSD + out.JudgeUSD

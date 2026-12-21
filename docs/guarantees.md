@@ -839,8 +839,12 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `TestToolCallWriteErrorIsSticky`).
 - A record missing requests isn't judged as whole: a `requests.jsonl` that can't be read (at collect, during Grade,
   or the last read after the sandbox stops), has lines that aren't whole JSON, holds fewer lines than were already
-  read from it, or is gone though the proxy started (its `issued.json` is there) makes the run incomplete
-  (`TestUnreadableRequestsIsIncomplete`, `TestProxyFileTroubleIsNoted`, `TestShrunkRequestsFileIsIncomplete`). So does a failed read (not a file never
+  read from it (read from an offset too: a saved file shorter than the offset is an error, not an empty read), or is
+  gone though the proxy started (its `issued.json` is there, or its container or `out_dir` was gone when Stop saved
+  them) makes the run incomplete, and so does a proxy that didn't stop cleanly before its last requests were read (a
+  request in flight may be missing) (`TestUnreadableRequestsIsIncomplete`, `TestProxyFileTroubleIsNoted`,
+  `TestShrunkRequestsFileIsIncomplete`, `TestReadFileFromShorterThanRead`, `TestProxyOutGoneIsNotNotExist`,
+  `TestProxyStopFailureIsIncomplete`). So does a failed read (not a file never
   written) of `record-error.json`, of the MCP servers' tool calls, of the proxy's requests during Grade, or of a
   grading command's checks file. An offline command's checks file that is there but can't be read is noted, and
   that command's `Passed` and `Check` never hold, whatever its exit code (`TestReadErrorsAfterTheSessionAreIncomplete`,

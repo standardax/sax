@@ -255,6 +255,8 @@ type Sandbox struct {
 
 	stopMu sync.Mutex  // held through Stop
 	saved  atomic.Bool // Stop saved the proxy's files: ReadProxyFile reads the run folder
+	// proxyStarted: Start started the proxy's container, so its out_dir gone at Stop is files lost.
+	proxyStarted atomic.Bool
 	// saveErr is why Stop couldn't save the proxy's files whole (set before saved).
 	saveErr error
 }
@@ -426,6 +428,7 @@ func Start(ctx context.Context, s Spec) (_ *Sandbox, err error) {
 	if _, err := docker(ctx, nil, "start", sb.proxy); err != nil {
 		return nil, err
 	}
+	sb.proxyStarted.Store(true)
 	timeout := s.StartTimeout
 	if timeout == 0 {
 		timeout = 60 * time.Second
@@ -831,7 +834,12 @@ func (s *Sandbox) Stop(ctx context.Context) error {
 	}
 	var errs []error
 	if !s.saved.Load() && s.proxy != "" {
-		if err := saveProxyOut(ctx, s.proxy, s.ProxyOut()); err != nil {
+		switch err := saveProxyOut(ctx, s.proxy, s.ProxyOut()); {
+		case errors.Is(err, errProxyOutGone) && !s.proxyStarted.Load():
+			// A proxy that never started has no files to lose.
+		case err != nil:
+			// For a started proxy, a container gone is its files lost: a file missing from the
+			// run folder then reads as this failure, never as one the proxy never wrote.
 			s.saveErr = err
 			errs = append(errs, err)
 		}

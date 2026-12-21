@@ -795,6 +795,11 @@ func (r *run) lateRequests() {
 		// which a Never reads) isn't in the record: the run can't be graded as complete.
 		r.markIncomplete("the proxy's requests after the session couldn't be read: " + err.Error())
 	}
+	if r.proxyStopErr != nil {
+		// The proxy didn't stop cleanly before its files were read: a request still in flight may
+		// never have reached its record.
+		r.markIncomplete("the proxy didn't stop cleanly before its last requests were read (" + r.proxyStopErr.Error() + "): a request in flight may be missing from the record")
+	}
 	r.addRequests(harness)
 	if n := r.placeLate(r.lateExercise(other)); n > 0 {
 		r.notes = append(r.notes, fmt.Sprintf("%d request(s) of the session's reached the proxy's record after the sandbox stopped (in flight when its requests were taken): they're in the record", n))
