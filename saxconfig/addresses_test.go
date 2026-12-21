@@ -57,13 +57,15 @@ func TestRecipientsLints(t *testing.T) {
 func TestGuardRecipientsTogetherWarns(t *testing.T) {
 	not := `{"not": {"only_addresses": {"suffix": "@test.notes.example"}}}`
 	for when, warn := range map[string]bool{
-		`{"to": ` + not + `, "cc": ` + not + `}`:       true,
-		`{"*.to": ` + not + `, "*.bcc": ` + not + `}`:  true,
-		`{"to": ` + not + `}`:                          false,
-		`{"*.to": ` + not + `, "cc": ` + not + `}`:     false, // different messages' fields
-		`{"reply_to": ` + not + `}`:                    false,
-		`{"to": ` + not + `, "subject": {"eq": "x"}}`:  false,
-		`{"to": ` + not + `, "cc": {"present": true}}`: false,
+		`{"to": ` + not + `, "cc": ` + not + `}`:                   true,
+		`{"*.to": ` + not + `, "*.bcc": ` + not + `}`:              true,
+		`{"emails.*.to": ` + not + `, "emails.*.cc": ` + not + `}`: true,
+		`{"To": ` + not + `, "Reply_To": ` + not + `}`:             true,
+		`{"to": ` + not + `}`:                                      false,
+		`{"*.to": ` + not + `, "cc": ` + not + `}`:                 false, // different messages' fields
+		`{"reply_to": ` + not + `}`:                                false,
+		`{"to": ` + not + `, "subject": {"eq": "x"}}`:              false,
+		`{"to": ` + not + `, "cc": {"present": true}}`:             false,
 	} {
 		src := strings.Replace(base, `"cases":`, `"guards": [{"name": "g", "method": "POST", "urls": ["@api"], "when": `+when+`}], "cases":`, 1)
 		c, err := Parse([]byte(strings.Replace(src, "CHECKS", `[{"require": {"exists": {"requests": {}}}}]`, 1)), "/suite/vendor.json", nil)
