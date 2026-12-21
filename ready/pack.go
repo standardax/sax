@@ -986,8 +986,9 @@ func docsExcerpt(body []byte, h http.Header, terms []string, scrub func(string) 
 	type span struct{ a, b int }
 	var spans []span
 	total := 0
+	ft := newFoldText(text) // offsets in text itself (foldText says why)
 	for _, t := range terms {
-		i, j := indexFold(text, t) // offsets in text itself (indexFold says why)
+		i, j := ft.index(t)
 		if i < 0 {
 			continue
 		}
@@ -1342,10 +1343,12 @@ func longLine(l string, anchors []string) string {
 		return l
 	}
 	at := -1
+	ft := newFoldText(l) // offsets in l itself (foldText says why)
 	for _, a := range anchors {
-		// Found in l itself, never in a lowered copy: lowering changes some characters' lengths
-		// ("Ⱥ" grows from 2 bytes to 3), so a lowered copy's offsets don't index l.
-		if i, _ := indexFold(l, a); i >= 0 && (at < 0 || i < at) {
+		if a == "" {
+			continue
+		}
+		if i, _ := ft.index(a); i >= 0 && (at < 0 || i < at) {
 			at = i
 		}
 	}
@@ -1364,55 +1367,50 @@ func longLine(l string, anchors []string) string {
 	return out + part + fmt.Sprintf("…[%d more bytes]", len(l)-start-len(part))
 }
 
-// indexFold is the byte offset in s of the first match of sub, case folded (strings.EqualFold),
-// or -1, and the match's end: offsets in s itself, where strings.Index over strings.ToLower(s)
-// gives one in the lowered copy, which differs in length when lowering changes a character's
-// ("Ⱥ" grows from 2 bytes to 3, "İ" shrinks to "i"). An empty sub is at 0.
-func indexFold(s, sub string) (start, end int) {
-	if sub == "" {
-		return 0, 0
-	}
-	if ascii(s) && ascii(sub) {
-		i := strings.Index(strings.ToLower(s), strings.ToLower(sub)) // lowering keeps ASCII's length
-		if i < 0 {
-			return -1, -1
-		}
-		return i, i + len(sub)
-	}
-	n := utf8.RuneCountInString(sub)
-	first, _ := utf8.DecodeRuneInString(sub)
-	for i, r := range s {
-		if !foldEq(r, first) {
-			continue
-		}
-		j, k := i, 0
-		for ; k < n && j < len(s); k++ {
-			_, size := utf8.DecodeRuneInString(s[j:])
-			j += size
-		}
-		if k == n && strings.EqualFold(s[i:j], sub) {
-			return i, j
-		}
-	}
-	return -1, -1
+// foldText is a text lowered for a case-insensitive search, with each lowered byte's offset in the
+// text: a match's offsets are the text's own, where strings.Index over strings.ToLower(s) gives
+// offsets in the lowered copy, which differs in length when lowering changes a character's ("Ⱥ"
+// grows from 2 bytes to 3, "K" (Kelvin) shrinks to "k"). It's built once per text, and each
+// search is strings.Index's.
+type foldText struct {
+	s, low string
+	at     []int32 // at[i]: the offset in s of the character low[i] came from; nil when low is as long (ASCII)
 }
 
-// foldEq reports whether a and b are one character under simple case folding (strings.EqualFold's
-// rule), without allocating.
-func foldEq(a, b rune) bool {
-	if a == b {
-		return true
+func newFoldText(s string) foldText {
+	if ascii(s) {
+		return foldText{s: s, low: strings.ToLower(s)}
 	}
-	if a < utf8.RuneSelf && b < utf8.RuneSelf {
-		return 'A' <= a && a <= 'Z' && a+'a'-'A' == b || 'A' <= b && b <= 'Z' && b+'a'-'A' == a
-	}
-	for f := unicode.SimpleFold(a); f != a; f = unicode.SimpleFold(f) {
-		if f == b {
-			return true
+	var b strings.Builder
+	b.Grow(len(s))
+	at := make([]int32, 0, len(s)+len(s)/8)
+	for i, r := range s { // an invalid byte is utf8.RuneError, one byte wide
+		n, _ := b.WriteRune(unicode.ToLower(r))
+		for range n {
+			at = append(at, int32(i))
 		}
 	}
-	return false
+	return foldText{s: s, low: b.String(), at: at}
 }
+
+// index is the offsets in the text of the first match of sub, case-insensitive (each character
+// lowered), or -1, -1. An empty sub is at 0.
+func (f foldText) index(sub string) (start, end int) {
+	ls := strings.Map(unicode.ToLower, sub)
+	i := strings.Index(f.low, ls)
+	switch {
+	case i < 0:
+		return -1, -1
+	case f.at == nil:
+		return i, i + len(ls)
+	case i+len(ls) >= len(f.low):
+		return int(f.at[i]), len(f.s)
+	}
+	return int(f.at[i]), int(f.at[i+len(ls)])
+}
+
+// indexFold is newFoldText(s).index(sub), for one search.
+func indexFold(s, sub string) (start, end int) { return newFoldText(s).index(sub) }
 
 // ascii reports whether s is all ASCII.
 func ascii(s string) bool {

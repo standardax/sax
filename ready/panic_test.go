@@ -3,6 +3,7 @@ package ready
 import (
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/standardax/sax/internal/verdict"
@@ -31,21 +32,38 @@ func TestDocsExcerptLoweringGrows(t *testing.T) {
 
 func TestIndexFold(t *testing.T) {
 	for _, c := range []struct {
-		s, sub string
-		want   int
+		s, sub     string
+		start, end int
 	}{
-		{"abc API.example.com", "api.example.com", 4},
-		{"ȺȺ api.example.com", "api.example.com", 5},
-		{"ȺȺ ⱥpi", "Ⱥpi", 5}, // a non-ASCII anchor, folded
-		{"nothing here", "api", -1},
-		{"", "api", -1},
-		{"abc", "", 0},
-		{"a\xffb API", "api", 4}, // invalid UTF-8 before it
-		{"x \u212a", "k", 2},     // the Kelvin sign folds to k
+		{"abc API.example.com", "api.example.com", 4, 19},
+		{"ȺȺ api.example.com", "api.example.com", 5, 20},
+		{"ȺȺ ⱥpi x", "Ⱥpi", 5, 10}, // a non-ASCII anchor
+		{"nothing here", "api", -1, -1},
+		{"", "api", -1, -1},
+		{"abc", "", 0, 0},
+		{"a\xffb API", "api", 4, 7}, // invalid UTF-8 before it
+		{"x \u212a!", "k", 2, 5},    // the Kelvin sign lowers to k: its 3 bytes
+		{"ab ȺX", "ⱥx", 3, 6},
 	} {
-		if got, _ := indexFold(c.s, c.sub); got != c.want {
-			t.Errorf("indexFold(%q, %q) = %d, want %d", c.s, c.sub, got, c.want)
+		if s, e := indexFold(c.s, c.sub); s != c.start || e != c.end {
+			t.Errorf("indexFold(%q, %q) = %d, %d, want %d, %d", c.s, c.sub, s, e, c.start, c.end)
 		}
+	}
+}
+
+// The search is strings.Index's over a text lowered once: an agent's long, repetitive term against
+// a 256 KiB line costs no more than that.
+func TestIndexFoldIsLinear(t *testing.T) {
+	line := strings.Repeat("Ⱥa", 64<<10)
+	term := strings.Repeat("ⱥa", 2<<10) + "b"
+	start := time.Now()
+	for range 20 {
+		if i, _ := indexFold(line, term); i != -1 {
+			t.Fatal("found")
+		}
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("20 searches took %v", d)
 	}
 }
 

@@ -104,18 +104,22 @@ func judgeReadiness(r *Record, v *verdict.Run) {
 	if rd == nil || r.readyIn == nil {
 		return
 	}
+	// A panic anywhere below keeps the facts' readiness; once the judge would be asked (asking), the
+	// judgment is recorded as skipped, saying so.
 	facts := cloneReadiness(rd)
 	runs := len(v.ReadyJudgeRuns)
+	var asking *verdict.ReadyJudgeRun
 	defer func() {
 		if p := recover(); p != nil {
 			*rd = *facts
-			v.ReadyJudgeRuns = append(v.ReadyJudgeRuns[:runs:runs], verdict.ReadyJudgeRun{Protocol: verdict.ReadyRules,
-				RubricSHA256: ready.RubricSHA256(), Parts: ready.OpenParts(facts), Skipped: "not judged: " + panicWhy(p)})
+			v.ReadyJudgeRuns = v.ReadyJudgeRuns[:runs:runs]
+			if asking != nil {
+				run := *asking
+				run.PackSHA256, run.Samples, run.Skipped = "", nil, "not judged: "+panicWhy(p)
+				v.ReadyJudgeRuns = append(v.ReadyJudgeRuns, run)
+			}
 		}
 	}()
-	if readyPanic != nil {
-		readyPanic("judge")
-	}
 	asked := ready.OpenParts(rd)
 	if len(asked) == 0 {
 		return
@@ -133,6 +137,10 @@ func judgeReadiness(r *Record, v *verdict.Run) {
 		return
 	}
 	run := verdict.ReadyJudgeRun{Protocol: verdict.ReadyRules, RubricSHA256: ready.RubricSHA256(), Model: eng.Model(), Parts: asked}
+	asking = &run
+	if readyPanic != nil {
+		readyPanic("judge")
+	}
 	if err := llm.CanJudgeParts(eng.Provider()); err != nil {
 		run.Skipped = "not judged: " + err.Error()
 		v.ReadyJudgeRuns = append(v.ReadyJudgeRuns, run)
