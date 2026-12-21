@@ -41,3 +41,19 @@ func TestProxyOutGoneIsNotNotExist(t *testing.T) {
 		t.Errorf("read: %v", err)
 	}
 }
+
+// Only stat's or tail's own message for a missing file reads as one: a shell's for a missing binary doesn't.
+func TestMissingFileMessage(t *testing.T) {
+	for msg, want := range map[string]bool{
+		"stat: cannot statx '/sax/out/x.json': No such file or directory":            true,
+		"stat: cannot stat '/sax/out/x.json': No such file or directory":             true,
+		"tail: cannot open '/sax/out/x.json' for reading: No such file or directory": true,
+		"sh: line 1: /usr/bin/stat: No such file or directory":                       false,
+		"sh: 1: /usr/bin/stat: not found":                                            false,
+		"Error response from daemon: container abc is not running":                   false,
+	} {
+		if got := missingFile(msg); got != want {
+			t.Errorf("%q: %v, want %v", msg, got, want)
+		}
+	}
+}

@@ -149,10 +149,22 @@ func readFileFrom(path string, off int64, saveErr error) ([]byte, error) {
 
 // tailProxyScript reads $1 past $2 bytes: first its size (stat), so a file now shorter than what
 // was read of it exits tailShortExit with its size on stderr instead of reading as nothing new,
-// as the saved copy does (shorterThanRead).
+// as the saved copy does (shorterThanRead). It needs /bin/sh and /usr/bin/stat in the proxy's image
+// (Debian's, as sax/proxy-base); without them a read falls back to a whole copy.
 const tailProxyScript = `n=$(/usr/bin/stat -c %s -- "$1") || exit 1
 if [ "$n" -lt "$2" ]; then printf '%s\n' "$n" >&2; exit 64; fi
 exec /usr/bin/tail -c +"$(($2 + 1))" -- "$1"`
+
+// missingFile reports stat's or tail's own message for a file that isn't there ("stat: cannot
+// statx '…': No such file or directory", "tail: cannot open '…' for reading: …"), never a shell's
+// for a missing stat or tail binary (a proxy image without them reads every file by a whole copy).
+func missingFile(stderr string) bool {
+	if !strings.Contains(stderr, "No such file or directory") {
+		return false
+	}
+	return strings.Contains(stderr, "stat: cannot stat") || strings.Contains(stderr, "stat: cannot statx") ||
+		strings.Contains(stderr, "tail: cannot open")
+}
 
 // tailShortExit is tailProxyScript's exit status for a file shorter than the offset.
 const tailShortExit = 64
@@ -187,8 +199,7 @@ func tailProxyOut(ctx context.Context, container, name string, off int64) ([]byt
 	switch {
 	case tooBig:
 		return nil, fmt.Errorf("sandbox: the proxy's %s is larger than %d bytes", name, maxProxyFile)
-	case werr != nil && strings.Contains(stderr.String(), "No such file or directory") &&
-		(strings.Contains(stderr.String(), "stat:") || strings.Contains(stderr.String(), "tail:")):
+	case werr != nil && missingFile(stderr.String()):
 		return nil, fmt.Errorf("sandbox: the proxy's %s: %w", name, fs.ErrNotExist)
 	case werr != nil && errors.As(werr, &ee) && ee.ExitCode() == tailShortExit:
 		size, perr := strconv.ParseInt(strings.TrimSpace(stderr.String()), 10, 64)
