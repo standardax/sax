@@ -54,6 +54,9 @@ func remoteInput(f map[string]json.RawMessage) bool {
 	top := &jnode{kind: 'o'}
 	for k, v := range f {
 		k = foldKey(k)
+		if opaqueKeys[k] {
+			continue // never read: not parsed either
+		}
 		n, ok := parseJSON(v)
 		if !ok {
 			return true
@@ -65,7 +68,7 @@ func remoteInput(f map[string]json.RawMessage) bool {
 
 // jnode is a JSON value read for the remote input walk: an object ('o', its keys lowercased, in
 // order), an array ('a'), a string ('s') or anything else ('x': a number, true, false; null is
-// 'n'; one nested past remoteMaxDepth, unread, is 'd').
+// 'n'; one nested past remoteMaxDepth, unread, is 'd'; one the walk skips, unparsed, 'k').
 type jnode struct {
 	kind  byte
 	str   string // a string's, up to jstrMax bytes
@@ -82,7 +85,7 @@ const jstrMax = 64
 func parseJSON(b []byte) (*jnode, bool) {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.UseNumber()
-	n, err := parseValue(dec, 0)
+	n, err := parseValue(dec, 0, "")
 	if err != nil {
 		return nil, false
 	}
@@ -92,7 +95,10 @@ func parseJSON(b []byte) (*jnode, bool) {
 	return n, true
 }
 
-func parseValue(dec *json.Decoder, depth int) (*jnode, error) {
+// parseValue reads the next value, held under key (an array's items under the array's). A value
+// the walk never reads (skipped: opaqueKeys, a function call's args, a function response's
+// response) is passed over unparsed, kind 'k'.
+func parseValue(dec *json.Decoder, depth int, key string) (*jnode, error) {
 	if depth > remoteMaxDepth {
 		// Too deep to walk: kept as such, refused only if the walk reaches it (not inside what it
 		// skips, such as a schema).
@@ -120,11 +126,18 @@ func parseValue(dec *json.Decoder, depth int) (*jnode, error) {
 				if !ok {
 					return nil, errors.New("a key that isn't a string")
 				}
-				val, err := parseValue(dec, depth+1)
-				if err != nil {
+				k = foldKey(k)
+				var val *jnode
+				if skipped(k, key) {
+					var raw json.RawMessage
+					if err := dec.Decode(&raw); err != nil {
+						return nil, err
+					}
+					val = &jnode{kind: 'k'}
+				} else if val, err = parseValue(dec, depth+1, k); err != nil {
 					return nil, err
 				}
-				n.keys, n.vals = append(n.keys, foldKey(k)), append(n.vals, val)
+				n.keys, n.vals = append(n.keys, k), append(n.vals, val)
 			}
 			if _, err := dec.Token(); err != nil { // '}'
 				return nil, err
@@ -133,7 +146,7 @@ func parseValue(dec *json.Decoder, depth int) (*jnode, error) {
 		case '[':
 			n := &jnode{kind: 'a'}
 			for dec.More() {
-				val, err := parseValue(dec, depth+1)
+				val, err := parseValue(dec, depth+1, key)
 				if err != nil {
 					return nil, err
 				}
@@ -192,9 +205,7 @@ func remoteObject(o *jnode, key string) bool {
 		v := o.vals[i]
 		switch {
 		case unset(v):
-		case opaqueKeys[k]:
-		case k == "args" && (key == "functioncall" || key == "function_call"):
-		case k == "response" && (key == "functionresponse" || key == "function_response"):
+		case skipped(k, key), v.kind == 'k':
 		case k == "input" && key != "" && toolUseTypes[typ]:
 		case remoteURLKeys[k]:
 			if !inlineURL(v) || remoteNode(v, k) {
@@ -227,6 +238,13 @@ func remoteObject(o *jnode, key string) bool {
 		}
 	}
 	return false
+}
+
+// skipped reports whether the walk never reads the value under k in an object held under key:
+// the tools, a schema, a Gemini function call's args, a function response's response.
+func skipped(k, key string) bool {
+	return opaqueKeys[k] || k == "args" && (key == "functioncall" || key == "function_call") ||
+		k == "response" && (key == "functionresponse" || key == "function_response")
 }
 
 // unset reports whether a value says nothing: null, or an empty string.
