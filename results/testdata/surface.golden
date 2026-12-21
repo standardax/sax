@@ -1003,6 +1003,7 @@ type Record (not comparable) struct
 	Failures []Failure `json:"failures,omitempty"`
 	Stopped string `json:"stopped,omitempty"`
 	Unobserved bool `json:"unobserved,omitempty"`
+	LaterFault bool `json:"later_fault,omitempty"`
 	ProviderWait *ProviderWait `json:"provider_wait,omitempty"`
 	VendorUSD float64 `json:"vendor_usd,omitempty"`
 	GradeVendorUSD float64 `json:"grade_vendor_usd,omitempty"`

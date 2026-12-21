@@ -782,11 +782,11 @@ func armRun(arm string, rr reportRun, r *rec.Record) reportRun {
 // limitFails counts a run a case limit stopped (its turns, time or spend) as a failure, not an
 // incomplete run: the agent needed more than the case allows, which is what a candidate may
 // change (an agent that stops to ask runs past a one-turn case). A run stopped by the suite's
-// budget, or one sax couldn't observe (a fault besides the limit's stop: Unobserved, a record
-// lost after it), stays incomplete and its pair is dropped. A run the spend limit cut off after
-// its requirements held keeps its verdict (verdict.CutAfterPass).
+// budget, or one sax couldn't observe (a fault after the limit's stop: LaterFault, a record lost
+// after it), stays incomplete and its pair is dropped. A run the spend limit cut off after its
+// requirements held keeps its verdict (verdict.CutAfterPass).
 func limitFails(r reportRun) reportRun {
-	if r.CutAfterPass || r.Unobserved {
+	if r.CutAfterPass || r.LaterFault {
 		return r // decided on what was recorded before the cut, or not observed whole: as it is
 	}
 	switch r.Stopped {

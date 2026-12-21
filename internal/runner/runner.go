@@ -687,6 +687,7 @@ func (r *run) save(runDir string, v verdict.Run) (Result, error) {
 	}
 	r.rec.IncompleteKind = r.incompleteKind()
 	r.rec.Unobserved = r.otherFault || r.gradeSkipped || r.exerciseSkipped || r.verifySkipped
+	r.rec.LaterFault = r.otherFault
 	var rc *rec.Record // set only once saved and read back redacted
 	var errs []error
 	recordErr := WriteRedactedJSON(red, filepath.Join(runDir, "record.json"), r.rec, &rc)

@@ -164,6 +164,11 @@ type Record struct {
 	// spend limit stopped is decided on what was recorded only when this is false
 	// (verdict.CutAfterPass). Records written before this field can't say, and read as false.
 	Unobserved bool `json:"unobserved,omitempty"`
+	// LaterFault says another fault followed Incomplete's reason (collecting the record failed
+	// after a limit stopped the run, the proxy didn't stop cleanly): part of Unobserved, apart from
+	// Grade or the exercise skipped because the run was already incomplete. sax fix counts a run a
+	// case limit stopped as a failure only without it. Records written before it read as false.
+	LaterFault bool `json:"later_fault,omitempty"`
 	// ProviderWait is how long the proxy held the harness's model calls because their provider
 	// refused them (429 or 503) and sent them again: nil when it never did. Up to 10 minutes of it
 	// don't count against the run's time limit.

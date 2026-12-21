@@ -46,9 +46,9 @@ type reportRun struct {
 	// CutAfterPass: the case's spend limit cut the run off after every deciding require held
 	// (verdict.CutAfterPass); it's decided on what was recorded, so Incomplete is empty.
 	CutAfterPass bool
-	// Unobserved: sax observed less of the run than Incomplete says (rec.Record.Unobserved): a
-	// second fault followed the first, so a limit's stop doesn't account for what's missing.
-	Unobserved bool
+	// LaterFault: another fault followed Incomplete's reason (rec.Record.LaterFault), so a limit's
+	// stop doesn't account for what's missing.
+	LaterFault bool
 	CostUSD    float64 // the agent's and the judge's
 	AgentUSD   float64
 	JudgeUSD   float64
@@ -78,7 +78,7 @@ func newReportRun(dir string, labels map[string]string, v *verdict.Run, r *rec.R
 	}
 	if r != nil {
 		out.Case, out.Harness, out.Model, out.Wording = r.Case, r.Harness.Name, r.Harness.Model, r.Wording
-		out.Incomplete, out.Stopped, out.Started, out.Unobserved = r.Incomplete, r.Stopped, r.Started, r.Unobserved
+		out.Incomplete, out.Stopped, out.Started, out.LaterFault = r.Incomplete, r.Stopped, r.Started, r.LaterFault
 		out.SuiteRev, out.Candidates, out.SaxRev = r.SuiteRev, r.Candidates, r.SaxRev
 		out.AgentUSD, out.JudgeUSD, out.JudgeUnpr = r.AgentUSD, r.JudgeUSD, r.JudgeUnpriced
 		out.CostUSD = out.AgentUSD + out.JudgeUSD
