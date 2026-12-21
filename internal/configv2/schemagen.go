@@ -86,6 +86,10 @@ func GenSchema() []byte {
 	if h, ok := defs.get("head_to_head").(*obj); ok {
 		h.set("required", append(h.get("required").([]string), "use_case"))
 	}
+	// Every key has a class: the loader says so with its own code (V-CLASS).
+	if k, ok := defs.get("key").(*obj); ok {
+		k.set("required", append(k.get("required").([]string), "class"))
+	}
 	// api's key, secret and class come together, or not at all.
 	if a, ok := defs.get("api").(*obj); ok {
 		a.set("dependentRequired", newObj("key", []string{"secret", "class"}, "secret", []string{"key", "class"}, "class", []string{"key", "secret"}))
