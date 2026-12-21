@@ -234,7 +234,7 @@ func TestCheckReadyContract(t *testing.T) {
 	if strings.Join(names, ",") != "sign up,connect,the work,keyless,rates,ready up to auth" {
 		t.Fatalf("rows %v", names)
 	}
-	if !strings.HasSuffix(row.Sub[3].Tested, "(reach, not readiness)") || row.Sub[5].Tested != "1 of 2 agents did everything up to the key. 1 got stuck before it. 0 couldn't be told. (stuck at: docs 1) Not a pass." {
+	if !strings.HasSuffix(row.Sub[3].Tested, "(reach, not readiness)") || row.Sub[5].Tested != "1 of 2 agent runs did everything up to the key. 1 got stuck before it. 0 couldn't be told. (stuck at: docs 1) Not a pass." {
 		t.Errorf("%q %q", row.Sub[3].Tested, row.Sub[5].Tested)
 	}
 	if p, _ := row.Pass.Value(); p != 1 {

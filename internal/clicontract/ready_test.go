@@ -11,7 +11,7 @@ import (
 func TestReadyRowColors(t *testing.T) {
 	o := Output{Schema: SchemaTest, Command: "sax test use --keyless", Version: "v", Data: &Data{Header: Header{Est: Free()},
 		Stages: []StageRow{{Stage: "use", Tested: "2 keyless attempts", Counts: Counts{NotGraded: N(2)}, Facts: []Fact{},
-			Sub: []StageRow{{Stage: "ready up to auth", Tested: "1 of 3 agents did everything up to the key. 1 got stuck before it. 1 couldn't be told. (stuck at: docs 1) Not a pass.",
+			Sub: []StageRow{{Stage: "ready up to auth", Tested: "1 of 3 agent runs did everything up to the key. 1 got stuck before it. 1 couldn't be told. (stuck at: docs 1) Not a pass.",
 				Facts: []Fact{}, ReadyUpToAuth: &ReadyCounts{Ready: 1, NotReady: 1, Unknown: 1, Assessed: 3}}}}},
 		Attempts: []AttemptRow{{Attempt: "codex/0", State: "not_graded", Facts: []Fact{}, Evidence: []string{},
 			ReadyUpToAuth: &AttemptReady{Result: "ready", Failed: []string{}}},
@@ -28,7 +28,7 @@ func TestReadyRowColors(t *testing.T) {
 		t.Errorf("green in a readiness output:\n%s", out)
 	}
 	for _, w := range []int{40, 52, 61} {
-		cell := readyCell("1 of 3 agents did everything up to the key. 1 got stuck before it. 1 couldn't be told. (stuck at: docs 1) Not a pass.", w)
+		cell := readyCell("1 of 3 agent runs did everything up to the key. 1 got stuck before it. 1 couldn't be told. (stuck at: docs 1) Not a pass.", w)
 		var all string
 		for _, l := range cell {
 			all += l.text(true) + "\n"
@@ -38,7 +38,7 @@ func TestReadyRowColors(t *testing.T) {
 			t.Errorf("width %d: %q", w, all)
 		}
 	}
-	zero := readyCell("2 of 2 agents did everything up to the key. 0 got stuck before it. 0 couldn't be told. Not a pass.", 46)
+	zero := readyCell("2 of 2 agent runs did everything up to the key. 0 got stuck before it. 0 couldn't be told. Not a pass.", 46)
 	var all string
 	for _, l := range zero {
 		all += l.text(true)

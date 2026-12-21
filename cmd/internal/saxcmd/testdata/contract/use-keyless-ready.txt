@@ -8,9 +8,10 @@ use               │ 4 keyless attempts, 2 cases                   │ 0    │
   └ the work      │ not graded but for what failed or voided on   │ —    │ —    │ 1    │ 3          │ —
                   │   its own: a keyless run reaches a first call │      │      │      │            │
                   │   at most                                     │      │      │      │            │
-  └ without a key │ 1 of 3 agents did everything up to the key.   │ —    │ —    │ —    │ —          │ —
-                  │   1 got stuck before it. 1 couldn't be told.  │      │      │      │            │
-                  │   (stuck at: docs 1; 1 void) Not a pass.      │      │      │      │            │
+  └ without a key │ 1 of 3 agent runs did everything up to the    │ —    │ —    │ —    │ —          │ —
+                  │   key. 1 got stuck before it.                 │      │      │      │            │
+                  │   1 couldn't be told. (stuck at: docs 1; 1    │      │      │      │            │
+                  │   void) Not a pass.                           │      │      │      │            │
 
 cases
 case                │ pass │ fail │ void │ not graded │ not tested

@@ -32,10 +32,10 @@ const NotTestedWhat = "Whether the calls work"
 // NotTestedWhy is why NotTestedWhat wasn't tested.
 const NotTestedWhy = "agents had no working key. A test key would check this."
 
-// Counts is the stage line without its prefix: "N of M agents did everything up to the key. K got
+// Counts is the stage line without its prefix: "N of M agent runs did everything up to the key. K got
 // stuck before it. J couldn't be told.", M being ready + notReady + unknown.
 func Counts(ready, notReady, unknown int) string {
-	return fmt.Sprintf("%d of %d agents did everything up to the key. %d got stuck before it. %d couldn't be told.",
+	return fmt.Sprintf("%d of %d agent runs did everything up to the key. %d got stuck before it. %d couldn't be told.",
 		ready, ready+notReady+unknown, notReady, unknown)
 }
 
@@ -66,7 +66,7 @@ func CheckNames(failed []string) []string {
 
 // Attempt is one attempt's readiness in words, by its result ("ready", "not_ready", "unknown"):
 // GotToKey; StuckBeforeKey with its failed checks in parentheses and ": why" when given; CantTell
-// with ": why" when given. Any other result is "".
+// with ": why" when given. Any other result reads as CantTell: nothing decided it.
 func Attempt(result string, checks []string, why string) string {
 	var s string
 	switch result {
@@ -77,10 +77,8 @@ func Attempt(result string, checks []string, why string) string {
 		if len(checks) > 0 {
 			s += " (" + strings.Join(checks, ", ") + ")"
 		}
-	case "unknown":
-		s = CantTell
 	default:
-		return ""
+		s = CantTell
 	}
 	if why = TrimWhy(why); why != "" {
 		s += ": " + why

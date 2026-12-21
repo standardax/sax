@@ -62,7 +62,7 @@
           },
           {
             "stage": "ready up to auth",
-            "tested": "1 of 2 agents did everything up to the key. 1 got stuck before it. 0 couldn't be told. (stuck at: docs 1) Not a pass.",
+            "tested": "1 of 2 agent runs did everything up to the key. 1 got stuck before it. 0 couldn't be told. (stuck at: docs 1) Not a pass.",
             "pass": null,
             "fail": null,
             "void": null,

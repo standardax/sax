@@ -73,7 +73,7 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
     last in JSON only). A keyless run's attempts are `not_graded`: it reaches a first call at most. A keyless run
     adds a `ready up to auth` sub-row after `sign up` and `the work` when a case's attempts need the key
     ([readiness](../author/keyless.md#ready-up-to-auth)), labeled `without a key` in the text: `tested` is `7 of 10
-    agents did everything up to the key. 2 got stuck before it. 1 couldn't be told. (stuck at: request 1, auth wall
+    agent runs did everything up to the key. 2 got stuck before it. 1 couldn't be told. (stuck at: request 1, auth wall
     1) Not a pass.`, its `pass`, `fail`, `void`, `not_graded` and `not_tested`
     are null and its `basis` null, and its numbers are in `ready_up_to_auth` (`ready`, `not_ready`, `unknown`,
     `assessed`, `not_assessed`, `void`, `blocked_by_state` when some, and `checks`: `docs`, `request` and `auth_wall`,
@@ -106,7 +106,7 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
   printed, with find's when the folder has `find/probe.json`; a check's folder prints `sax test`'s. `--case <id>`
   is the view of one case: its rows and the `attempts` table (each attempt's state, the basis of a pass in JSON,
   why, its folder), always the `-v` view. A keyless attempt with a readiness carries `ready_up_to_auth` (`result`,
-  `failed` parts such as `request.key`, `why`), and text names it after the state: `not graded · not ready
+  `failed` parts such as `request.key`, `why`), and text names it after the state: `not graded · stuck before the key
   (request)`. A pick study's folder prints its view (above), a fix's `sax fix`'s
   (below).
 - **`sax report --compare <older> <newer>`** (`sax.compare.v1`) reads two run folders as they are (a `sax test find

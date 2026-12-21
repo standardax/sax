@@ -7,9 +7,10 @@ use               │ 2 keyless attempts, 1 case                     │ 0    �
   └ sign up       │ not tested: keyless runs hold no key           │ —    │ —    │ —    │ —          │ 2
   └ the work      │ not graded: a keyless run reaches a first call │ —    │ —    │ —    │ 2          │ —
                   │   at most                                      │      │      │      │            │
-  └ without a key │ 1 of 2 agents did everything up to the key.    │ —    │ —    │ —    │ —          │ —
-                  │   1 got stuck before it. 0 couldn't be told.   │      │      │      │            │
-                  │   (stuck at: docs 1) Not a pass.               │      │      │      │            │
+  └ without a key │ 1 of 2 agent runs did everything up to the     │ —    │ —    │ —    │ —          │ —
+                  │   key. 1 got stuck before it.                  │      │      │      │            │
+                  │   0 couldn't be told. (stuck at: docs 1) Not a │      │      │      │            │
+                  │   pass.                                        │      │      │      │            │
 
 cases
 case            │ pass │ fail │ void │ not graded │ not tested

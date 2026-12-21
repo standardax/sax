@@ -21,7 +21,7 @@ func readyStage(r *runfiles.SummaryReadyUpToAuth) clicontract.StageRow {
 	return clicontract.StageRow{Stage: clicontract.ReadyStage, Tested: readyTested(*r), Facts: []clicontract.Fact{}, ReadyUpToAuth: readyCounts(r)}
 }
 
-// readyTested is the sub-row's words (package words): "7 of 10 agents did everything up to the key.
+// readyTested is the sub-row's words (package words): "7 of 10 agent runs did everything up to the key.
 // 2 got stuck before it. 1 couldn't be told. (stuck at: request 2; 1 not assessed) Not a pass."
 func readyTested(r runfiles.SummaryReadyUpToAuth) string {
 	var parts []string

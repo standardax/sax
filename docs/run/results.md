@@ -317,7 +317,7 @@ blended, computed from the report's own results and each attempt's settled state
 
   The brief reads the same way: `Find: 7 of 9 probe checks passed. … Named in 4 of 10 unbranded answers.`,
   `Pick: …`, `Use: 9 of 12 planned attempts did the task (75%): 6 fact-proved, 1 judge-dependent, 2 judge-only; 1
-  void, 0 not graded.`, with `  Keyless: …` under use, and `  Use, without a key: 7 of 10 agents did everything up to
+  void, 0 not graded.`, with `  Keyless: …` under use, and `  Use, without a key: 7 of 10 agent runs did everything up to
   the key. 2 got stuck before it. 1 couldn't be told. (stuck at: request 1, auth wall 1) Not a pass: no attempt had a
   working key.` under it. `results.ByStageOf` reads a version 2 summary's pillars as
   `by_stage`.

@@ -252,7 +252,7 @@ func readyLine(line func(string, ...any), s *runfiles.Summary) {
 	line("  %s", ReadyWords(*s.ByStage.Use.ReadyUpToAuth))
 }
 
-// ReadyWords are readiness counts in package words' stage line: "Use, without a key: 7 of 10 agents
+// ReadyWords are readiness counts in package words' stage line: "Use, without a key: 7 of 10 agent runs
 // did everything up to the key. 2 got stuck before it. 1 couldn't be told. (stuck at: request 2;
 // 1 not assessed) Not a pass: no attempt had a working key."
 func ReadyWords(r runfiles.SummaryReadyUpToAuth) string {
