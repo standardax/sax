@@ -65,7 +65,7 @@ func TestKeyOrderFree(t *testing.T) {
 	ca, _ := a.Case("use/note")
 	cb, _ := b.Case("use/note")
 	made := func(f *sax.Fake) { f.Request("POST", "https://api.notes.example/v1/notes", 201, `{}`) }
-	if !saxtest.Judge(t, a.Suite, ca, made).Passed() || !saxtest.Judge(t, b.Suite, cb, made).Passed() {
+	if !saxtest.Judge(t, a.Suite, ca, made).AssertionsPassed() || !saxtest.Judge(t, b.Suite, cb, made).AssertionsPassed() {
 		t.Error("the same selector, keys in another order, judges differently")
 	}
 }

@@ -275,7 +275,7 @@ func TestStubJudge(t *testing.T) {
 		return strings.Contains(evidence, "$489.45"), "looked for the total"
 	})
 	res := saxtest.Judge(t, nil, c, reply, stub)
-	if !res.Passed() || !strings.Contains(seen, "# Final reply") {
+	if !res.AssertionsPassed() || !strings.Contains(seen, "# Final reply") {
 		t.Fatalf("with a stub: %s", res)
 	}
 	a := res.Run().Assertions[1]
@@ -283,7 +283,7 @@ func TestStubJudge(t *testing.T) {
 		t.Fatalf("%+v", a)
 	}
 	s := sax.NewSuite(sax.Product{}, sax.Cases(c), sax.Verdicts(sax.Decide, sax.Advise))
-	if res := saxtest.Judge(t, s, c, reply); !res.Passed() {
+	if res := saxtest.Judge(t, s, c, reply); !res.AssertionsPassed() {
 		t.Fatalf("an advising judge without a stub shouldn't fail: %s", res)
 	}
 }
@@ -471,14 +471,14 @@ func TestFakeGradeRequestsAndSpendCap(t *testing.T) {
 		good(f)
 		f.Request("POST", "https://api.sandbox.acmeprint.example/print-jobs/", 402, `{}`).OverCap()
 	}
-	if res := saxtest.Judge(t, nil, c, capped); res.Passed() {
+	if res := saxtest.Judge(t, nil, c, capped); res.AssertionsPassed() {
 		t.Errorf("a request refused at the cap passes:\n%s", res)
 	}
 	statusCheck := sax.Case{ID: "use/cap", Check: func(t *sax.T, r *sax.Record) {
 		t.Require(r.Requests().Status(sax.Eq(402)).Refused().Exists())
 		t.Never(r.Requests().Blocked().Exists())
 	}}
-	if res := saxtest.Judge(t, nil, statusCheck, capped); !res.Passed() {
+	if res := saxtest.Judge(t, nil, statusCheck, capped); !res.AssertionsPassed() {
 		t.Errorf("the cap's refusal isn't a refused 402, never a blocked one:\n%s", res)
 	}
 }
@@ -502,10 +502,10 @@ func TestWebSocketMessagesInChecks(t *testing.T) {
 			f.Request("GET", "https://ep-test.neon.example/v2", 101, "").Frame(true, sql).Frame(false, "CREATE TABLE")
 		}
 	}
-	if res := saxtest.Judge(t, nil, c, sent("CREATE TABLE notes (id int)")); !res.Passed() {
+	if res := saxtest.Judge(t, nil, c, sent("CREATE TABLE notes (id int)")); !res.AssertionsPassed() {
 		t.Errorf("the create over the socket fails:\n%s", res)
 	}
-	if res := saxtest.Judge(t, nil, c, sent("SELECT 1")); res.Passed() {
+	if res := saxtest.Judge(t, nil, c, sent("SELECT 1")); res.AssertionsPassed() {
 		t.Error("a socket without the create passes")
 	}
 }

@@ -178,7 +178,7 @@ func TestProof(t *testing.T) {
 		t.Fatalf("Proof: %q %v", id, ok)
 	}
 	cs, _ := c.Case(id)
-	if res := saxtestJudge(t, c, cs, p); !res.Passed() {
+	if res := saxtestJudge(t, c, cs, p); !res.AssertionsPassed() {
 		t.Errorf("the test's record failed:\n%s", res)
 	}
 	if _, _, ok := c.Proof("no such test"); ok {
@@ -193,7 +193,7 @@ func TestThatTakesValue(t *testing.T) {
 		t.Fatal(err)
 	}
 	cs, _ := c.Case("use/note")
-	if res := saxtestJudge(t, c, cs, func(*sax.Fake) {}); !res.Passed() {
+	if res := saxtestJudge(t, c, cs, func(*sax.Fake) {}); !res.AssertionsPassed() {
 		t.Errorf("that 2 is 2 failed:\n%s", res)
 	}
 }

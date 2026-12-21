@@ -202,17 +202,24 @@ type Result struct {
 	judged bool // false: nothing was judged (no Check, the zero Result)
 }
 
-// Passed holds when every deciding assertion that applied passed (none undecided) and the
-// verdict decided something (it isn't incomplete); never when nothing was judged (the case has no
-// Check, or the Result is the zero one). It reads the assertions, not the settled state: State is
-// what sax run counts.
-func (r Result) Passed() bool { return r.judged && r.run.Passed() }
+// Passed holds when the run settled pass (State is "pass"), as sax run and sax report count a pass:
+// every deciding assertion that applied passed, a check that proves the task was done held, and no
+// key rule, request cap or fault stands against it. A case whose checks all hold but that nothing
+// proves done (one that reads the reply alone) is not graded, so it doesn't pass; AssertionsPassed
+// reads the deciding assertions alone. Never when nothing was judged (the case has no Check, or the
+// Result is the zero one).
+//
+// Before sax v0.2.17, Passed meant what AssertionsPassed does.
+func (r Result) Passed() bool { return r.judged && r.run.State == verdict.StatePass }
+
+// AssertionsPassed holds when every deciding assertion that applied passed (none undecided) and
+// the verdict decided something (it isn't incomplete), whatever the settled state: a check-level
+// result, for a test of the checks themselves. Never when nothing was judged.
+func (r Result) AssertionsPassed() bool { return r.judged && r.run.Passed() }
 
 // State is the run's settled state, as sax run and sax report count it: "pass", "fail",
-// "not_graded", "void" or "no_verdict" (verdict.Settle; docs/run/results.md). It can differ from
-// Passed, which reads the deciding assertions alone: a case whose checks all hold but that nothing
-// proves done (the reply alone) is not graded, and a key rule can fail a run whose checks pass.
-// "" for a Result nothing was judged for.
+// "not_graded", "void" or "no_verdict" (verdict.Settle; docs/run/results.md). Passed is State
+// "pass". "" for a Result nothing was judged for.
 func (r Result) State() string {
 	if !r.judged {
 		return ""
@@ -231,11 +238,21 @@ func (r Result) StateWhy() string {
 // Failed says why the result doesn't pass: "not judged" for a Result nothing was judged for;
 // else "incomplete: " and why, for a verdict that decided nothing, then the descriptions of
 // failed deciding assertions, a constraint's prefixed "never: " and an undecided judged one's
-// "undecided: ". Advising assertions aren't listed.
+// "undecided: ". Advising assertions aren't listed. When none failed but the run didn't settle
+// pass, the state and why ("not_graded: no check that proves the task was done ...").
 func (r Result) Failed() []string {
 	if !r.judged {
 		return []string{"not judged"}
 	}
+	out := r.failedAssertions()
+	if len(out) == 0 && r.run.State != "" && r.run.State != verdict.StatePass {
+		out = append(out, r.run.State+": "+r.run.StateWhy)
+	}
+	return out
+}
+
+// failedAssertions are Failed's lines for the verdict and its assertions.
+func (r Result) failedAssertions() []string {
 	var out []string
 	if r.run.Incomplete != "" {
 		out = append(out, "incomplete: "+r.run.Incomplete)
@@ -320,6 +337,9 @@ func (r Result) String() string {
 	}
 	if r.run.Incomplete != "" {
 		fmt.Fprintf(&sb, "incomplete: %s\n", r.run.Incomplete)
+	}
+	if r.run.State != "" {
+		fmt.Fprintf(&sb, "state: %s (%s)\n", r.run.State, r.run.StateWhy)
 	}
 	return sb.String()
 }
