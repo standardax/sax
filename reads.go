@@ -3,6 +3,7 @@ package sax
 import (
 	"slices"
 
+	"github.com/standardax/sax/internal/query"
 	"github.com/standardax/sax/internal/runfiles"
 )
 
@@ -156,17 +157,37 @@ func (m inM) classes(live bool) mClass {
 // matched is known: its values' class when any proves on this record, lowered on the value
 // (inLowers) when the one it matched doesn't. Nested, an In of mixed values proves nothing.
 func matchLive(m Matcher) mClass {
-	if im, ok := m.(inM); ok {
+	if im, ok := topIn(m); ok {
 		return im.provingClass()
 	}
 	return classOfMAt(m, true)
 }
 
-// inLowers reports whether m is an In that matched v (a value it matches) only on values that prove
-// nothing on this record (World.Prepare's): holding, it proves nothing of In's values then.
+// topIn is the In at m's top: m itself, or the In a list matcher (Has, Each, Includes) applies to
+// each element, where the match is seen too.
+func topIn(m Matcher) (inM, bool) {
+	switch x := m.(type) {
+	case inM:
+		return x, true
+	case hasM:
+		im, ok := x.m.(inM)
+		return im, ok
+	}
+	return inM{}, false
+}
+
+// inLowers reports whether m is an In at the top (topIn) that matched v (a value it matches) only
+// on values that prove nothing on this record (World.Prepare's): it wouldn't match on the values
+// that prove alone, so holding, it proves nothing of In's values.
 func inLowers(m Matcher, v any) bool {
-	im, ok := m.(inM)
-	return ok && !im.matchProves(v)
+	im, ok := topIn(m)
+	if !ok {
+		return false
+	}
+	if h, isList := m.(hasM); isList {
+		return !query.MatchList(h.kind, v, im.matchProves)
+	}
+	return !im.matchProves(v)
 }
 
 func (m inStateM) classes(bool) mClass {

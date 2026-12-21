@@ -95,6 +95,12 @@ func TestInMixedValuesProveOnTheMatch(t *testing.T) {
 		{"Each, Prepare's", "old", func(t *T, r *Record) {
 			t.Require(r.Requests().To(Host("log.example").Any()).BodyAll("id").Each(In(ids(r))))
 		}, verdict.StateNotGraded},
+		{"Each matcher, Prepare's", "old", func(t *T, r *Record) {
+			t.Require(r.Requests().To(Host("log.example").Any()).Body("ids").Is(Each(In(ids(r)))))
+		}, verdict.StateNotGraded},
+		{"Each matcher, the agent's", "other", func(t *T, r *Record) {
+			t.Require(r.Requests().To(Host("log.example").Any()).Body("ids").Is(Each(In(ids(r)))))
+		}, verdict.StatePass},
 		{"nested, Prepare's", "old", func(t *T, r *Record) { t.Require(r.FinalReply().Said().Is(AllOf(Present(), In(ids(r))))) }, verdict.StateNotGraded},
 		// Nested, which value matched isn't seen: In over mixed values proves nothing (not graded,
 		// never a pass on Prepare's value).
@@ -114,7 +120,7 @@ func TestInMixedValuesProveOnTheMatch(t *testing.T) {
 			if !prepFirst {
 				prep()
 			}
-			f.Request("POST", "log.example/ids", 200, `{"id": "`+c.said+`"}`)
+			f.Request("POST", "log.example/ids", 200, `{"id": "`+c.said+`", "ids": ["`+c.said+`"]}`)
 			f.Edit("out.txt", c.said)
 			f.Reply("1", c.said)
 			if v, _ := stateOf(t, f, cs); v.State != c.want {
