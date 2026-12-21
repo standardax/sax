@@ -1227,39 +1227,42 @@ func codeExcerpt(text string, anchors []string, limit int) (string, int) {
 	for i, l := range lower {
 		hit[i] = slices.ContainsFunc(anchors, func(a string) bool { return strings.Contains(l, a) })
 	}
-	// The widest windows that fit: the code around the request, as much of it as the limit allows.
-	for _, radius := range []int{96, 64, 40, 24, 16, 8, 5, 3, 1, 0} {
-		head := min(15, len(lines))
-		if radius < 3 {
-			head = min(5, len(lines))
-		}
-		keep := make([]bool, len(lines))
-		for i := 0; i < head; i++ {
-			keep[i] = true
-		}
-		for i, l := range lines {
-			if importRE.MatchString(l) {
-				keep[i] = true
-			}
-			if hit[i] {
-				for j := max(0, i-radius); j <= min(len(lines)-1, i+radius); j++ {
-					keep[j] = true
-				}
-			}
-		}
-		out := renderExcerpt(lines, keep)
-		if len(out) <= limit || radius == 0 {
-			if len(out) > limit {
-				out = string(head2(out, limit)) + "…[cut]"
-			}
-			return out, len(lines)
+	// Each line's distance from what matters (the start, an import, a line naming an anchor); the
+	// nearest lines are kept first, as many as fit, so the excerpt is the widest windows the limit allows.
+	const far = 1 << 30
+	dist := make([]int, len(lines))
+	for i := range dist {
+		dist[i] = far
+		if i < 15 || importRE.MatchString(lines[i]) || hit[i] {
+			dist[i] = 0
 		}
 	}
-	return "", len(lines)
+	for i := 1; i < len(lines); i++ {
+		dist[i] = min(dist[i], dist[i-1]+1)
+	}
+	for i := len(lines) - 2; i >= 0; i-- {
+		dist[i] = min(dist[i], dist[i+1]+1)
+	}
+	order := make([]int, len(lines))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, b int) bool { return dist[order[a]] < dist[order[b]] })
+	keep := make([]bool, len(lines))
+	size := 0
+	for _, i := range order {
+		cost := min(len(lines[i]), 301) + 8 + 32 // the line, its number, a gap marker it may add
+		if size+cost > limit {
+			break
+		}
+		keep[i], size = true, size+cost
+	}
+	out := renderExcerpt(lines, keep)
+	if len(out) > limit {
+		out = string(head([]byte(out), limit)) + "…[cut]"
+	}
+	return out, len(lines)
 }
-
-// head2 is s's first n bytes at a character.
-func head2(s string, n int) []byte { return head([]byte(s), n) }
 
 // renderExcerpt is the kept lines, numbered, each run of left-out lines marked.
 func renderExcerpt(lines []string, keep []bool) string {
