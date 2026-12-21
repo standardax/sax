@@ -34,8 +34,14 @@ type callMeter struct {
 	seen     bool // some usage was read
 	terminal bool // the provider said the answer is complete
 	failed   bool // the provider ended the answer with an error
-	// onID, when set, is told a response's ID as soon as the stream names it (harnessMeter.markSeen).
-	onID func(string)
+	started  bool // the provider began the answer (a stream's first event of it): it may bill for it
+	errored  bool // a stream's error event: started before it, its spend is unknown
+	// hm, when set, is told a response's ID as soon as the stream names it (markSeen), and of a
+	// response the provider reports with a provider-side tool the harness isn't allowed (the
+	// backstop: refuseTool, taint).
+	hm *harnessMeter
+	// tool is that tool, once reported: the call's response is never seen.
+	tool string
 }
 
 func newCallMeter(kind, reqModel string, perCall float64, contentType, enc string) *callMeter {
@@ -102,8 +108,13 @@ func (cm *callMeter) result() (usage, bool) {
 		}
 	}
 	cm.u.reqModel = cm.reqModel
+	cm.u.variants = cm.kind == MeterOpenAIChat
 	switch {
 	case cm.over || cm.broken:
+		return cm.u, false
+	case cm.errored && cm.started:
+		// An error in a stream the provider had begun: what was read counts, and its spend is
+		// unknown past it.
 		return cm.u, false
 	case cm.failed && !cm.seen:
 		cm.u.free = true // the provider's error before any usage: nothing billed
@@ -190,6 +201,7 @@ func (cm *callMeter) anthropic(v map[string]json.RawMessage) {
 	json.Unmarshal(v["type"], &typ)
 	switch typ {
 	case "message_start":
+		cm.started = true
 		var m map[string]json.RawMessage
 		if json.Unmarshal(v["message"], &m) == nil {
 			cm.anthropicMessage(m)
@@ -199,7 +211,7 @@ func (cm *callMeter) anthropic(v map[string]json.RawMessage) {
 	case "message_stop":
 		cm.terminal = true
 	case "error":
-		cm.failed, cm.terminal = true, true
+		cm.failed, cm.errored, cm.terminal = true, true, true
 	case "message":
 		cm.anthropicMessage(v)
 	case "":
@@ -247,13 +259,15 @@ func (cm *callMeter) responses(v map[string]json.RawMessage) {
 	json.Unmarshal(v["type"], &typ)
 	switch typ {
 	case "response.created", "response.in_progress":
+		cm.started = true
 		// The response's ID, kept as one the proxy saw answered as soon as it's known: a client may
 		// chain the next request on it before this one ends.
-		var r struct {
-			ID string `json:"id"`
-		}
-		if json.Unmarshal(v["response"], &r) == nil && r.ID != "" && cm.onID != nil {
-			cm.onID(r.ID)
+		if r, ok := callFields(v["response"]); ok {
+			var id string
+			json.Unmarshal(r["id"], &id)
+			if !cm.backstop(id, r) && id != "" && cm.hm != nil {
+				cm.hm.markSeen(id)
+			}
 		}
 	case "response.completed", "response.incomplete", "response.failed", "response.cancelled", "response.done":
 		var r map[string]json.RawMessage
@@ -265,7 +279,7 @@ func (cm *callMeter) responses(v map[string]json.RawMessage) {
 			cm.failed = true
 		}
 	case "error":
-		cm.failed, cm.terminal = true, true
+		cm.failed, cm.errored, cm.terminal = true, true, true
 	case "":
 		if _, ok := v["object"]; ok || v["usage"] != nil {
 			cm.response(v)
@@ -279,7 +293,7 @@ func (cm *callMeter) responses(v map[string]json.RawMessage) {
 // carrying an error, is the provider's failure (billed only by its usage).
 func (cm *callMeter) response(r map[string]json.RawMessage) {
 	var id string
-	if json.Unmarshal(r["id"], &id) == nil && id != "" {
+	if json.Unmarshal(r["id"], &id) == nil && id != "" && !cm.backstop(id, r) && cm.tool == "" {
 		cm.u.id = id
 	}
 	var status string
@@ -300,6 +314,7 @@ func (cm *callMeter) response(r map[string]json.RawMessage) {
 	}
 	if raw := r["usage"]; len(raw) > 0 && string(raw) != "null" && json.Unmarshal(raw, &u) == nil {
 		cm.seen = true
+		cm.errored = false // the response's own usage, after an error: its spend is known
 		cm.u.tokens.Input, cm.u.tokens.Output = u.InputTokens, u.OutputTokens
 		if u.InputTokensDetails != nil {
 			cm.u.tokens.Cached = u.InputTokensDetails.CachedTokens
@@ -323,6 +338,28 @@ func (cm *callMeter) response(r map[string]json.RawMessage) {
 	}
 }
 
+// backstop checks a Responses response object (its ID id) for a provider-side tool the harness
+// isn't allowed, as the provider reports it: every request route was read before the call went,
+// so one there came by a route the proxy doesn't read. The first is counted refused, and the
+// response is never seen (taint), so no request may continue it. True once the call had one.
+func (cm *callMeter) backstop(id string, r map[string]json.RawMessage) bool {
+	if cm.hm == nil {
+		return false
+	}
+	if cm.tool == "" {
+		if t := cm.hm.key.serverToolOf(r); t != "" {
+			cm.tool = t
+			cm.hm.refuseTool(t)
+		}
+	}
+	if cm.tool != "" {
+		cm.u.id = ""
+		cm.hm.taint(id)
+		return true
+	}
+	return false
+}
+
 // chat reads a Chat Completions answer or stream chunk: the usage, in the last chunk of a stream
 // that asked for it; [DONE] ends it.
 func (cm *callMeter) chat(v map[string]json.RawMessage) {
@@ -332,6 +369,10 @@ func (cm *callMeter) chat(v map[string]json.RawMessage) {
 	}
 	if e, ok := v["error"]; ok && string(e) != "null" {
 		cm.failed = true
+		cm.errored = cm.errored || cm.stream
+	}
+	if cm.stream && !cm.failed {
+		cm.started = true // any chunk of a stream: the provider began
 	}
 	var u struct {
 		PromptTokens        int64 `json:"prompt_tokens"`
@@ -358,6 +399,7 @@ func (cm *callMeter) chat(v map[string]json.RawMessage) {
 func (cm *callMeter) gemini(v map[string]json.RawMessage) {
 	if e, ok := v["error"]; ok && string(e) != "null" {
 		cm.failed = true
+		cm.errored = cm.errored || cm.stream || cm.started
 	}
 	var u struct {
 		Prompt     int64 `json:"promptTokenCount"`
@@ -380,6 +422,7 @@ func (cm *callMeter) gemini(v map[string]json.RawMessage) {
 		} `json:"groundingMetadata"`
 	}
 	if json.Unmarshal(v["candidates"], &cands) == nil {
+		cm.started = cm.started || len(cands) > 0
 		for _, c := range cands {
 			if c.Grounding != nil && len(c.Grounding.Queries) > 0 {
 				cm.u.tokens.Searches = 1

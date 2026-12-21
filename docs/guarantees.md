@@ -758,9 +758,15 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   and custom tools), a provider tool's call replayed as input or an item reference, a stored `prompt` or
   `conversation`, an input item type, field, `client_metadata` key or `tool_choice` the proxy doesn't vouch for, and a
   `previous_response_id` naming a response the proxy didn't see answered (its tools would be inherited); on Codex's
-  WebSocket only creates may be sent, and a response the provider reports with a provider-side tool closes the socket;
-  in every API, a content part the provider would fetch itself (an image or file by URL, a file by ID, Anthropic's
-  `url` or `file` sources, Gemini's `fileData`) is refused too (`remote_input`); Chat Completions' tool types,
+  WebSocket only creates may be sent, and a response the provider reports with a provider-side tool closes the socket
+  (the message reporting it is withheld) and, there or over HTTP, is never one a later request may continue;
+  in every API, content the provider would fetch itself is refused too (`remote_input`), wherever the body holds it,
+  at any depth and in any case: an image, file, video, audio or document by a URL that isn't a `data:` one, a file by
+  ID or URI, file data that isn't a `data:` URL (Gemini's `fileData`), and a content source of any type but `base64`,
+  `text` or `content`, and another provider's image, video, audio or file part holding such a URL; an object naming a
+  key twice (in any case), or content nested past 128 levels, can't be read and is refused; a tool call's arguments, a function's output and the schemas aren't read for it, since the provider
+  never fetches them. The token counts (Claude Code's `count_tokens`, agy's `countTokens`), which bill nothing, are
+  read the same way before the key goes into them, and refused the same way; Chat Completions' tool types,
   `web_search_options`, `plugins` and an `:online` model, and Gemini's `tools` and `cachedContent`. A call declaring
   any other (web fetch, code execution, MCP connectors, file search, image generation, URL context, computer use, an
   advisor, a type the proxy doesn't know, a tools list it can't read) is refused before it goes, `refused: "harness
@@ -770,7 +776,8 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   summed in the record's `harness_blocked`, and `sax` prints a `warning:` line for the run, which `--format json`
   carries in its warnings (`TestProviderToolsClassified`, `TestHarnessProviderToolRefused`,
   `TestHarnessSocketProviderToolRefused`, `TestHarnessSocketCodexToolsGo`, `TestHarnessPreviousResponseSeen`,
-  `TestHarnessSocketServerToolBackstop`, `TestResponsesFieldShapes`, `TestRemoteInputRefused`,
+  `TestHarnessSocketServerToolBackstop`, `TestResponsesFieldShapes`, `TestRemoteInputRefused`, `TestRemoteInputAnyDepth`,
+  `TestHarnessDuplicateKeySourceRefused`, `TestHarnessTokenCountRead`,
   `TestHarnessProviderToolsValidated`, `TestHarnessBlockedSummed`,
   `TestWarnHarnessBlocked`).
 - **The harness's spend** is metered by the proxy from the provider's own answers to the harness's model calls, from
@@ -781,9 +788,13 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `usageMetadata`, thoughts as output, a grounded answer as one search; a stream as an array too), and Codex's web
   search at the run's model's web search fee, as Codex's turns price its searches (OpenAI's highest published fee
   for a model with none; `TestCodexSearchMeteredAsTheDriverPricesIt`). Each is priced from the run's table by the model the answer names (a date
-  suffix dropped), else the request's; without a cap, a model the table lacks is priced at the table's highest rates
-  and noted. An error answer bills nothing (an `"error": null` is none); a token count isn't metered. A call asking for a premium service (a
-  `service_tier` other than `auto`, `default`, `flex` or `standard_only`, a `speed` other than `standard`), billed at a
+  suffix dropped), the request's only when the answer names none; a model the table lacks (the answer's included) is
+  priced at the table's highest rates and noted. An error answer bills nothing (an `"error": null` is none), but a
+  stream the provider had begun (a Responses `response.created`, an Anthropic `message_start`, a Chat Completions or
+  Gemini chunk with a choice or candidate) that then ends in an error is unmetered, what it read still counted; a
+  token count isn't metered. A call asking for a premium service (a
+  `service_tier` other than `auto`, `default`, `flex` or `standard_only`, a `speed` other than `standard`, an
+  `inference_geo` other than `global`), billed at a
   multiple of the table's price, is refused, `refused: "harness call"`. A metered call asks for an unencoded answer and offers its
   WebSocket no compression (one encoded anyway is decoded). A call whose body can't be read for its model and tier
   (not one JSON object, a field named twice) is refused, `refused: "harness call"`. An answer whose usage can't be
@@ -797,7 +808,7 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `harness-spend.json` in the proxy's files; the record's `agent_usd` is the more of it and what the harness reported,
   `harness_metered_usd` the proxy's figure, `harness_unmetered` the calls it couldn't read, with a note when the
   proxy's is larger (calls outside the CLI). Under a run's cap (`Limits.USD`, what's left of a suite's `Budget`, closed
-  when nothing is), once the metered spend reaches it, or a call couldn't be metered, every later metered call is
+  when nothing is: then every metered call is refused, the first too), once the metered spend reaches it, or a call couldn't be metered, every later metered call is
   refused with the spend cap's 402, recorded `refused: "harness spend cap"`, never sent (a token count still goes); a
   call naming a model the table lacks (or none) is refused before it goes, `refused: "harness call"`, since its spend
   couldn't be held to the cap; at most 4 metered calls or WebSocket responses are in flight at once (more wait their
@@ -805,7 +816,8 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   client sends a binary message, a message past 4,096 frames or 16 MiB, a 65th response open at once, or a
   `response.create` asking for background
   work or a premium tier, or naming a model the table lacks (its settings read from its top level and its `response`
-  object together, a setting on both or a `response` it can't read refused too), is closed before it goes. A metered call still going when the proxy stops is counted unmetered. The run then stops at
+  object together, a setting on both or a `response` it can't read refused too), is closed before it goes. A metered call still going when the proxy stops is counted unmetered, and so is each response a WebSocket still open
+  then was waiting for (the proxy closes it first); a WebSocket's create once the harness's key is off closes it. The run then stops at
   its `usd limit` (or `suite budget`), the turn's own failure the cap's, or with its spend unknown when a call
   couldn't be metered. Not covered: the provider's surcharges a request doesn't ask for (a project's default priority
   tier, a long-context premium where the table has no long tier, the provider-side web search a harness is allowed) are priced at

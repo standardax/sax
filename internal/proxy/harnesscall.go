@@ -26,6 +26,8 @@ type HarnessKey struct {
 	// process in the sandbox: once its metered calls have spent it (or one couldn't be metered),
 	// every later metered call is refused. 0: metered, no cap.
 	CapUSD float64 `json:"cap_usd,omitempty"`
+	// Closed: every metered call is refused (a suite's budget with nothing left), whatever CapUSD.
+	Closed bool `json:"closed,omitempty"`
 	// Prices are the models' prices by the names the provider's API uses (sax's table), and
 	// Ceiling the price of a model they lack: the table's highest rates.
 	Prices  map[string]HarnessPrice `json:"prices,omitempty"`
@@ -51,6 +53,11 @@ type HarnessCall struct {
 	WebSocket  bool    `json:"websocket,omitempty"`
 	Meter      string  `json:"meter,omitempty"`
 	PerCallUSD float64 `json:"per_call_usd,omitempty"`
+	// Body is the API whose request body an unmetered call carries (a Meter* name but
+	// MeterPerCall: a token count's), read before the key goes into it as a metered call's is for
+	// provider-side tools and content the provider would fetch itself; "" for a call whose body
+	// isn't a model API's.
+	Body string `json:"body,omitempty"`
 }
 
 // The meters a harness call may have (harness.Meter*).
@@ -63,6 +70,9 @@ const (
 )
 
 var meters = []string{"", MeterAnthropic, MeterOpenAIResponses, MeterOpenAIChat, MeterGemini, MeterPerCall}
+
+// bodyAPIs are the APIs an unmetered call's body may be read as (HarnessCall.Body).
+var bodyAPIs = []string{MeterAnthropic, MeterOpenAIResponses, MeterOpenAIChat, MeterGemini}
 
 // validateHarness checks the harness key's calls: a config with a harness credential needs at
 // least one, each a GET or POST on a host the credential's scope names, with a plain path and a
@@ -105,6 +115,9 @@ func (c *Config) validateHarness() error {
 		}
 		if !slices.Contains(meters, hc.Meter) || (hc.Meter == MeterPerCall) != (hc.PerCallUSD > 0) || hc.PerCallUSD < 0 {
 			return fmt.Errorf("%s: meter %q with a per-call price of %v", what, hc.Meter, hc.PerCallUSD)
+		}
+		if hc.Body != "" && (hc.Meter != "" || hc.WebSocket || hc.Method != "POST" || !slices.Contains(bodyAPIs, hc.Body)) {
+			return fmt.Errorf("%s: body %q: only an unmetered call's, one of %v", what, hc.Body, bodyAPIs)
 		}
 		in := false
 		probe := hc.Path

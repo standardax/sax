@@ -19,14 +19,15 @@ import (
 // harness's figure leaves out calls made outside its CLI, the proxy's can leave out what it
 // couldn't read or price, and each is at most what was spent, so their larger is the closer.
 
-// harnessCapUSD is the proxy's cap on the harness's metered spend: the run's cap (usdCap), closed
-// (1e-12, every metered call refused) when a suite's budget has nothing left; 0 for none.
-func (r *run) harnessCapUSD() float64 {
-	cap, _ := r.usdCap()
+// harnessCapUSD is the proxy's cap on the harness's metered spend: the run's cap (usdCap), 0 for
+// none; closed (proxy.HarnessKey.Closed, every metered call refused) when a suite's budget has
+// nothing left.
+func (r *run) harnessCapUSD() (cap float64, closed bool) {
+	cap, _ = r.usdCap()
 	if cap <= 0 && r.spec.BudgetSet {
-		return 1e-12
+		return 0, true
 	}
-	return max(cap, 0)
+	return max(cap, 0), false
 }
 
 // meterPrices are the run's prices by the names its provider's API uses (the meter's
@@ -69,6 +70,18 @@ func (r *run) meterPrices() (prices map[string]proxy.HarnessPrice, ceiling proxy
 			if p, ok := r.prices[m]; ok {
 				if api := r.h.APIModel(m); api != "" {
 					prices[api] = proxy.HarnessPriceOf(p)
+				}
+			}
+		}
+	}
+	// A multi-provider harness's run priced under its model's bare ID (PriceName's fallback: a
+	// nested ID such as openrouter/acme/widget, priced as acme/widget) is asked for under that ID,
+	// which has a "/" the copies above skip.
+	if provider != "" {
+		if m := r.priceModel(); m != "" {
+			if p, ok := r.prices[m]; ok {
+				if id := harnessapi.ModelID(r.spec.Model); id != "" {
+					prices[id] = proxy.HarnessPriceOf(p)
 				}
 			}
 		}

@@ -154,21 +154,25 @@ func TestHarnessKeyConfigValidate(t *testing.T) {
 		Scope: []pattern.Spec{spec("api.model.test", "/*")}}
 	ok := HarnessCall{Method: "POST", Host: "api.model.test", Path: "/v1/messages"}
 	for name, c := range map[string]Config{
-		"no calls":          {Credentials: []Credential{cred}},
-		"empty calls":       {Credentials: []Credential{cred}, Harness: &HarnessKey{}},
-		"calls, no key":     {Harness: &HarnessKey{Calls: []HarnessCall{ok}}},
-		"DELETE":            {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "DELETE", Host: "api.model.test", Path: "/v1/x"}}}},
-		"WebSocket POST":    {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "POST", Host: "api.model.test", Path: "/v1/x", WebSocket: true}}}},
-		"other host":        {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "POST", Host: "files.model.test", Path: "/v1/x"}}}},
-		"wildcard host":     {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "POST", Host: "*.model.test", Path: "/v1/x"}}}},
-		"dot segment":       {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "POST", Host: "api.model.test", Path: "/v1/../x"}}}},
-		"inner star":        {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "POST", Host: "api.model.test", Path: "/v1/*/x"}}}},
-		"trailing star":     {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "POST", Host: "api.model.test", Path: "/v1/*"}}}},
-		"mid-segment param": {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "POST", Host: "api.model.test", Path: "/v1/x{id}"}}}},
-		"escape":            {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "POST", Host: "api.model.test", Path: "/v1/%2e"}}}},
-		"two models":        {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "POST", Host: "api.model.test", Path: "/{model}/{model}"}}}},
-		"unknown meter":     {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "POST", Host: "api.model.test", Path: "/v1/x", Meter: "tokens"}}}},
-		"per-call, no fee":  {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "POST", Host: "api.model.test", Path: "/v1/x", Meter: MeterPerCall}}}},
+		"no calls":               {Credentials: []Credential{cred}},
+		"empty calls":            {Credentials: []Credential{cred}, Harness: &HarnessKey{}},
+		"calls, no key":          {Harness: &HarnessKey{Calls: []HarnessCall{ok}}},
+		"DELETE":                 {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "DELETE", Host: "api.model.test", Path: "/v1/x"}}}},
+		"WebSocket POST":         {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "POST", Host: "api.model.test", Path: "/v1/x", WebSocket: true}}}},
+		"other host":             {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "POST", Host: "files.model.test", Path: "/v1/x"}}}},
+		"wildcard host":          {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "POST", Host: "*.model.test", Path: "/v1/x"}}}},
+		"dot segment":            {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "POST", Host: "api.model.test", Path: "/v1/../x"}}}},
+		"inner star":             {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "POST", Host: "api.model.test", Path: "/v1/*/x"}}}},
+		"trailing star":          {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "POST", Host: "api.model.test", Path: "/v1/*"}}}},
+		"mid-segment param":      {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "POST", Host: "api.model.test", Path: "/v1/x{id}"}}}},
+		"escape":                 {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "POST", Host: "api.model.test", Path: "/v1/%2e"}}}},
+		"two models":             {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "POST", Host: "api.model.test", Path: "/{model}/{model}"}}}},
+		"unknown meter":          {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "POST", Host: "api.model.test", Path: "/v1/x", Meter: "tokens"}}}},
+		"per-call, no fee":       {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "POST", Host: "api.model.test", Path: "/v1/x", Meter: MeterPerCall}}}},
+		"body on a metered call": {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "POST", Host: "api.model.test", Path: "/v1/x", Meter: MeterAnthropic, Body: MeterAnthropic}}}},
+		"body of no API":         {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "POST", Host: "api.model.test", Path: "/v1/x", Body: "xml"}}}},
+		"per-call body":          {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "POST", Host: "api.model.test", Path: "/v1/x", Body: MeterPerCall}}}},
+		"body on a GET":          {Credentials: []Credential{cred}, Harness: &HarnessKey{Calls: []HarnessCall{{Method: "GET", Host: "api.model.test", Path: "/v1/x", Body: MeterAnthropic}}}},
 	} {
 		c.OutDir = t.TempDir()
 		if err := c.Validate(); err == nil {
@@ -179,6 +183,7 @@ func TestHarnessKeyConfigValidate(t *testing.T) {
 		{Method: "GET", Host: "api.model.test", Path: "/v1/responses", WebSocket: true},
 		{Method: "POST", Host: "api.model.test", Path: "/v1beta/models/{model}:generateContent", Meter: MeterGemini},
 		{Method: "POST", Host: "api.model.test", Path: "/api/eval/{key}"},
+		{Method: "POST", Host: "api.model.test", Path: "/v1/messages/count_tokens", Body: MeterAnthropic},
 		{Method: "POST", Host: "api.model.test", Path: "/v1/search", Meter: MeterPerCall, PerCallUSD: 0.025}}}}
 	if err := c.Validate(); err != nil {
 		t.Errorf("good calls: %v", err)

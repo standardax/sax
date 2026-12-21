@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	harnessapi "github.com/standardax/sax/internal/harness"
+	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/sandbox"
 )
 
@@ -330,13 +333,18 @@ func (r *run) checkSpend() {
 // refuseUnpriced refuses, before anything starts, a run with a spend cap (Limits.USD or the
 // suite's budget; Limits.VendorUSD counts charges, which need no price) whose agent reports tokens, not dollars (Codex, agy,
 // OpenCode, Pi, Cursor, chat), when the price table lacks its model: its spend would count as $0 and the cap wouldn't
-// hold. Claude Code reports its own cost (a turn that ends without it stops the run in
-// checkSpend), and reference scripts spend nothing.
+// hold. Claude Code reports its own cost, but the proxy meters its model calls under the cap and
+// refuses one naming a model the table lacks, so its model is checked too (by the name it asks
+// for: an alias such as "sonnet", which Claude Code resolves itself, can't be checked before the
+// run); reference scripts spend nothing.
 func (r *run) refuseUnpriced() error {
 	s := r.spec
 	// The vendor cap counts the product's charges, not the model's spend: it needs no price.
-	if s.Reference || r.h.SelfPriced || (s.USD <= 0 && !s.BudgetSet) {
+	if s.Reference || (s.USD <= 0 && !s.BudgetSet) {
 		return nil
+	}
+	if r.h.SelfPriced {
+		return r.refuseUnpricedMetered()
 	}
 	model := r.priceModel()
 	if model == "" {
@@ -350,6 +358,36 @@ func (r *run) refuseUnpriced() error {
 		return fmt.Errorf("case %s: a spend cap applies and sax has no price for %s's model %s, so its spend can't be counted against the cap: %s", s.CaseID, s.Harness, model, hint)
 	}
 	return nil
+}
+
+// refuseUnpricedMetered is refuseUnpriced for a harness that reports its own cost: refused only
+// when its calls are metered (the proxy refuses each naming a model the table lacks, under a
+// cap) and the model it asks for, a full ID, is one the table lacks by the meter's own lookup
+// (proxy.MeterNames).
+func (r *run) refuseUnpricedMetered() error {
+	s := r.spec
+	metered := false
+	for _, c := range r.h.Calls(s.Model, s.ProviderURL) {
+		metered = metered || c.Meter != "" && c.Meter != harnessapi.MeterPerCall
+	}
+	model := strings.ToLower(strings.TrimSpace(cmpOr(s.Model, r.h.Defaults.Model)))
+	if i := strings.LastIndex(model, "["); i > 0 && strings.HasSuffix(model, "]") {
+		model = model[:i] // a context-window variant ("[1m]"), which Claude Code drops from its calls
+	}
+	if !metered || !strings.Contains(model, "-") {
+		return nil
+	}
+	names := proxy.MeterNames(model)
+	for n := range r.prices {
+		if slices.Contains(names, strings.ToLower(n)) {
+			return nil
+		}
+	}
+	hint := "run a model sax prices"
+	if _, ok := r.prices[r.h.Defaults.Model]; ok {
+		hint += " (the harness's default is one)"
+	}
+	return fmt.Errorf("case %s: a spend cap applies and sax has no price for %s's model %s, so the proxy would refuse its model calls: %s", s.CaseID, s.Harness, model, hint)
 }
 
 // priceModel is the name the run's turns are priced under, as far as it's known before they run

@@ -5,6 +5,7 @@ package proxy
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -118,12 +119,12 @@ func providerTools(meter string, f map[string]json.RawMessage) []string {
 				add("anthropic:" + k)
 			}
 		}
-		if remoteInput(MeterAnthropic, f) {
+		if remoteInput(f) {
 			add("anthropic:remote_input")
 		}
 	case MeterOpenAIResponses, MeterOpenAIChat:
 		api := "openai:"
-		if remoteInput(meter, f) {
+		if remoteInput(f) {
 			add(api + "remote_input")
 		}
 		if meter == MeterOpenAIChat {
@@ -159,15 +160,15 @@ func providerTools(meter string, f map[string]json.RawMessage) []string {
 			}
 		}
 	case MeterGemini:
-		if remoteInput(MeterGemini, f) {
+		if remoteInput(f) {
 			add("gemini:remote_input")
 		}
 		for _, t := range tools {
 			if len(t) == 0 {
 				add("unreadable:tools") // a tool that says nothing of what it is
 			}
-			for k, v := range t {
-				if string(bytes.TrimSpace(v)) == "null" {
+			for _, k := range slices.Sorted(maps.Keys(t)) {
+				if string(bytes.TrimSpace(t[k])) == "null" {
 					continue
 				}
 				if k != "functiondeclarations" && k != "function_declarations" {
@@ -177,6 +178,22 @@ func providerTools(meter string, f map[string]json.RawMessage) []string {
 		}
 		if set("cachedcontent") || set("cached_content") {
 			add("gemini:cached_content") // a cached content can carry its own tools
+		}
+		// A token count's request may wrap a whole generateContent request, with its own tools.
+		if set("generatecontentrequest") || set("generate_content_request") {
+			for _, k := range []string{"generatecontentrequest", "generate_content_request"} {
+				if !set(k) {
+					continue
+				}
+				inner, ok := callFields(f[k])
+				if !ok {
+					add("unreadable:tools")
+					continue
+				}
+				for _, t := range providerTools(MeterGemini, inner) {
+					add(t)
+				}
+			}
 		}
 	}
 	return out
@@ -267,7 +284,7 @@ var responsesCallItems = map[string]string{"web_search_call": "web_search", "fil
 // namespace of them.
 func responsesTools(f map[string]json.RawMessage, tools []map[string]json.RawMessage, add func(string),
 	known func(string, map[string]string, string) string) {
-	for k := range f {
+	for _, k := range slices.Sorted(maps.Keys(f)) { // in order, so the first family refused is always the same
 		if fam := responsesFieldShape(k, f[k]); fam != "" {
 			add(fam)
 		}
@@ -403,6 +420,14 @@ func (k *HarnessKey) serverTool(raw json.RawMessage) string {
 	if !ok {
 		return ""
 	}
+	return k.serverToolOf(r)
+}
+
+// serverToolOf is serverTool of a response object already read.
+func (k *HarnessKey) serverToolOf(r map[string]json.RawMessage) string {
+	if k == nil {
+		return ""
+	}
 	v, ok := r["tools"]
 	if !ok || string(bytes.TrimSpace(v)) == "null" {
 		return ""
@@ -426,88 +451,4 @@ func (k *HarnessKey) serverTool(raw json.RawMessage) string {
 		}
 	}
 	return ""
-}
-
-// remoteInput reports whether a request's content asks the provider to fetch something itself, by
-// the API's content parts: an image or file by a URL other than a data: one (image_url, file_url),
-// a file by its ID (an upload's), a content source of type "url" or "file" (Anthropic's), or a
-// Gemini file (fileData). The provider's fetch reaches a host the proxy never sees. Only content
-// parts are read, where the API takes them (a message's content, a tool output's, a tool result's
-// content), never a tool call's own arguments.
-func remoteInput(meter string, f map[string]json.RawMessage) bool {
-	each := func(raw json.RawMessage, fn func(map[string]json.RawMessage) bool) bool {
-		var list []json.RawMessage
-		if json.Unmarshal(raw, &list) != nil {
-			return false
-		}
-		for _, x := range list {
-			m, ok := callFields(x)
-			if !ok || fn(m) {
-				return true // an item it can't read could hold one
-			}
-		}
-		return false
-	}
-	switch meter {
-	case MeterOpenAIResponses:
-		return each(f["input"], func(it map[string]json.RawMessage) bool {
-			return remoteParts(it["content"], false, 0) || remoteParts(it["output"], false, 0)
-		})
-	case MeterOpenAIChat:
-		return each(f["messages"], func(m map[string]json.RawMessage) bool { return remoteParts(m["content"], false, 0) })
-	case MeterAnthropic:
-		return remoteParts(f["system"], false, 0) ||
-			each(f["messages"], func(m map[string]json.RawMessage) bool { return remoteParts(m["content"], false, 0) })
-	case MeterGemini:
-		return each(f["contents"], func(c map[string]json.RawMessage) bool { return remoteParts(c["parts"], true, 0) })
-	}
-	return false
-}
-
-// remoteParts reports whether a list of content parts holds one the provider fetches itself
-// (remoteInput), reading a part's own content parts (a tool result's) to a depth of 3.
-func remoteParts(raw json.RawMessage, gemini bool, depth int) bool {
-	var list []json.RawMessage
-	if json.Unmarshal(raw, &list) != nil || depth > 3 {
-		return false
-	}
-	remote := func(v json.RawMessage) bool {
-		if t := string(bytes.TrimSpace(v)); t == "" || t == "null" {
-			return false
-		}
-		var s string
-		if json.Unmarshal(v, &s) != nil {
-			u, ok := callFields(v)
-			if !ok {
-				return string(bytes.TrimSpace(v)) != "null"
-			}
-			json.Unmarshal(u["url"], &s)
-		}
-		return s != "" && !strings.HasPrefix(strings.ToLower(strings.TrimSpace(s)), "data:")
-	}
-	set := func(v json.RawMessage) bool { return len(v) > 0 && string(bytes.TrimSpace(v)) != "null" }
-	for _, x := range list {
-		p, ok := callFields(x)
-		if !ok {
-			return true // a part it can't read could be one the provider fetches
-		}
-		if remote(p["image_url"]) || remote(p["file_url"]) || set(p["file_id"]) || set(p["filedata"]) ||
-			gemini && set(p["file_data"]) {
-			return true
-		}
-		if file, ok := callFields(p["file"]); ok && set(file["file_id"]) {
-			return true
-		}
-		if src, ok := callFields(p["source"]); ok {
-			var typ string
-			json.Unmarshal(src["type"], &typ)
-			if typ == "url" || typ == "file" {
-				return true
-			}
-		}
-		if remoteParts(p["content"], gemini, depth+1) {
-			return true
-		}
-	}
-	return false
 }

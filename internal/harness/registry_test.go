@@ -30,6 +30,15 @@ func TestRegisterRefusesMalformedDefs(t *testing.T) {
 		"a DELETE call":     func(d *Def) { d.KeyCalls = []Call{{Method: "DELETE", Host: "api.x.dev", Path: "/v1/x"}} },
 		"a call's dot path": func(d *Def) { d.KeyCalls = []Call{{Method: "POST", Host: "api.x.dev", Path: "/v1/../x"}} },
 		"an unknown meter":  func(d *Def) { d.KeyCalls = []Call{{Method: "POST", Host: "api.x.dev", Path: "/v1/x", Meter: "x"}} },
+		"a metered call's body": func(d *Def) {
+			d.KeyCalls = []Call{{Method: "POST", Host: "api.x.dev", Path: "/v1/x", Meter: MeterAnthropic, Body: MeterAnthropic}}
+		},
+		"a per-call body": func(d *Def) {
+			d.KeyCalls = []Call{{Method: "POST", Host: "api.x.dev", Path: "/v1/x", Body: MeterPerCall}}
+		},
+		"a body on a GET": func(d *Def) {
+			d.KeyCalls = []Call{{Method: "GET", Host: "api.x.dev", Path: "/v1/x", Body: MeterGemini}}
+		},
 		"a provider without calls": func(d *Def) {
 			d.Providers = map[string]Provider{"p": {KeyVar: "K", Scope: []Scope{{Host: "api.p.dev", Path: "/*"}}}}
 		},

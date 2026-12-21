@@ -239,8 +239,9 @@ refused, since the spend is unknown. More than one of `per_item`, `per_body` and
   studies' included; `Limits.VendorUSD` counts the product's charges, which need no price) whose harness reports tokens (Codex, agy, OpenCode, Pi, Cursor, chat) is refused before anything starts
   when the price table lacks its model (`refuseUnpriced`): the model asked for, else the harness's default, else
   Codex's own choice (`gpt-6.2-sol` for `codex` 0.173.0); a Cursor run with no model is refused, since Cursor chooses
-  its own. Claude Code reports dollars and reference runs spend
-  nothing, so neither is refused. A turn that turns out unpriced anyway (Codex rerouted, or chose another model)
+  its own. Claude Code reports dollars, but the proxy meters its model calls under the cap and refuses one naming a
+  model the table lacks, so a capped Claude Code run whose model (a full ID; an alias such as `sonnet` can't be checked
+  before the run) the table lacks is refused too. Reference runs spend nothing, so they're never refused. A turn that turns out unpriced anyway (Codex rerouted, or chose another model)
   stops the run under its cap's name ("usd limit" or "suite budget", "the spend of model X is unknown"), never
   counting $0. A turn that ended before its harness reported what it spent (killed by the run's time limit, a crash,
   a cut stream, an error before Claude Code's result line or Codex's `turn.completed`) is counted by the usage the
