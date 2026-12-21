@@ -213,7 +213,7 @@ func (r *run) keylessCollect() {
 		note += fmt.Sprintf(", %d of them refused past the cap of %d on requests showing a key or writing", k.Blocked, k.Cap)
 	}
 	if reads > 0 {
-		note += fmt.Sprintf(", %d refused past %d requests of every kind", reads, proxy.KeylessReadCap)
+		note += fmt.Sprintf(", %d read(s) showing no key refused past %d", reads, proxy.KeylessReadCap)
 	}
 	r.notes = append(r.notes, note)
 }

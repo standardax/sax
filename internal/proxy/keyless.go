@@ -21,8 +21,9 @@ const DefaultKeylessCap = 5
 // -keyless): its requests reach the vendor as the agent sent them, unauthenticated, and the
 // vendor answers with its own 401 or 403. The proxy holds no real value for it. Cap is how many
 // requests to Scope (and TokenURL) that show a key or write (keylessShape.counts) go through in the
-// run, and KeylessReadCap of every kind; later ones are refused and recorded with Refused
-// rec.RefusedKeylessCap.
+// run; later ones are refused and recorded with Refused rec.RefusedKeylessCap. Other requests to
+// Scope (reads showing no key) get KeylessReadCap, past which they're refused as
+// rec.RefusedKeylessReadCap.
 type Keyless struct {
 	Name     string         `json:"name"`
 	Scope    []pattern.Spec `json:"scope"`
@@ -95,12 +96,12 @@ func validateKeyless(c *Config) error {
 type keylessCounts struct {
 	mu  sync.Mutex
 	n   map[string]int // the requests that count against its cap (keylessShape.counts)
-	all map[string]int // every request to its scope (KeylessReadCap)
+	all map[string]int // the others: reads showing no key (KeylessReadCap)
 }
 
-// KeylessReadCap is how many requests to a keyless credential's scope go through in a run whatever they carry: the
-// backstop on reads that don't count against its cap (keylessShape.counts), such as the product's pages on the host
-// its API shares.
+// KeylessReadCap is how many requests to a keyless credential's scope that show no key and write nothing go through in
+// a run: the backstop on the reads that don't count against its cap (keylessShape.counts), such as the product's
+// pages on the host its API shares, or a crawl.
 const KeylessReadCap = 200
 
 // keylessShape is what a request shows of a key: the keyless credentials whose placeholder it carries (Using), its
@@ -112,16 +113,22 @@ type keylessShape struct {
 }
 
 // credentialWordRE is a header or query parameter name that holds a credential: Authorization, X-Auth-*, X-Api-Key,
-// api_key, access_token, token, client_secret, password, credential(s), jwt, key, a "-key" or "_key" name. A page's own
-// names (author, pageToken, a CSRF token) aren't.
-var credentialWordRE = regexp.MustCompile(`(?i)^(proxy-)?authorization$|^x-auth|auth[-_]?token|api[-_]?(key|token)|access[-_]?token|^token$|secret|password|passwd|credential|jwt|^key$|[-_]key$`)
+// api_key, access_token, access_key, token, client_secret, password, credential(s), jwt, key. A page's own names (author,
+// X-Author, pageToken, sort_key, a CSRF token) aren't.
+var credentialWordRE = regexp.MustCompile(`(?i)^(proxy-)?authorization$|^x-auth(-|$)|auth[-_]?token|api[-_]?(key|token)|access[-_]?(key|token)|^token$|secret|password|passwd|credential|jwt|^key$`)
 
-// counts reports whether a request to k's scope counts against k's cap: it carries k's placeholder, or any
-// credential at all (an invented key: a header or query parameter named for one), or it writes (any method but GET
-// and HEAD) or upgrades to a WebSocket; or it's to k's token URL. A page read with no credential (the product's docs on
-// the host its API shares, a crawler) doesn't: the cap is for an agent stuck retrying a 401, and it never sent one.
+// counts reports whether a request to k's scope counts against k's cap: it carries a keyless credential's placeholder
+// (k's or another's), or any credential at all (an invented key: a header or query parameter named for one), or it
+// writes (any method but GET, HEAD and a CORS preflight's OPTIONS) or upgrades to a WebSocket; or it's to k's token
+// URL. A page read with no credential (the product's docs on the host its API shares, a crawler) doesn't: the cap is
+// for an agent stuck retrying a 401, and it never sent one.
 func (sh keylessShape) counts(k Keyless, q url.Values, token bool) bool {
-	if token || slices.Contains(sh.using, k.Name) || sh.method != http.MethodGet && sh.method != http.MethodHead {
+	if token || len(sh.using) > 0 {
+		return true
+	}
+	switch sh.method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+	default:
 		return true
 	}
 	if isWebSocket(sh.header) {
@@ -141,9 +148,10 @@ func (sh keylessShape) counts(k Keyless, q url.Values, token bool) bool {
 }
 
 // keyless counts a request to host and path against every keyless credential whose scope (or token URL) it's in, and
-// returns whether it's refused (it's still counted): overKey past one's cap (k.limit()) on the requests that show a key
-// or write (keylessShape.counts; rec.RefusedKeylessCap), overRead past KeylessReadCap on all of them
-// (rec.RefusedKeylessReadCap). The harness's own requests are never counted or refused.
+// returns whether it's refused (it's still counted), in two buckets that never draw on each other: a request that shows
+// a key or writes (keylessShape.counts) against the credential's cap (k.limit(); overKey, rec.RefusedKeylessCap), any
+// other against KeylessReadCap (overRead, rec.RefusedKeylessReadCap). Page reads never use up the key's requests, and
+// the key's requests never the reads'. The harness's own requests are never counted or refused.
 func (p *Proxy) keyless(scheme, host, path string, q url.Values, harness bool, sh keylessShape) (overKey, overRead bool) {
 	if harness || len(p.cfg.Keyless) == 0 {
 		return false, false
@@ -163,15 +171,16 @@ func (p *Proxy) keyless(scheme, host, path string, q url.Values, harness bool, s
 		if p.keyCount.n == nil {
 			p.keyCount.n, p.keyCount.all = map[string]int{}, map[string]int{}
 		}
-		p.keyCount.all[k.Name]++
-		if p.keyCount.all[k.Name] > KeylessReadCap {
-			overRead = true
-		}
 		if sh.counts(k, q, token) {
 			p.keyCount.n[k.Name]++
 			if p.keyCount.n[k.Name] > k.limit() {
 				overKey = true
 			}
+			continue
+		}
+		p.keyCount.all[k.Name]++
+		if p.keyCount.all[k.Name] > KeylessReadCap {
+			overRead = true
 		}
 	}
 	return overKey, overRead

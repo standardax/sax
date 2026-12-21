@@ -81,13 +81,13 @@ the proxy never swaps but redacts, in every form, from everything it records and
 `keyless` (a keyless run, `run -keyless`; `keyless.go`) lists credentials the proxy holds no real value for:
 `{"name", "scope", "token_url", "placeholders", "cap"}`. Their placeholders go upstream as the agent sent them, so the
 vendor answers unauthenticated; a request carrying one lists the credential in `using`. Each one's scope and token URL
-get `cap` requests (default 5) from anything but the harness, counted after the guards: those that show a key (its
-placeholder, or a header or query parameter named for a credential, `credentialWordRE`: `Authorization`, `X-Auth-*`,
-`api_key`, `access_token`, `token`, `client_secret`, `password`, `key`, a `-key` or `_key` name), write (any method
-but GET and HEAD) or upgrade to a WebSocket, and every request to the token URL; later ones get the one generic 403
-(below) and are recorded with `refused` `keyless request cap`. A page read showing none (the product's pages on a
-host its API shares, a crawler) counts only toward `KeylessReadCap` (200 of every kind), past which requests are
-refused as `keyless read cap`. A
+get `cap` requests (default 5) from anything but the harness, counted after the guards: those that show a key (a
+keyless placeholder, or a header or query parameter named for a credential, `credentialWordRE`: `Authorization`,
+`X-Auth-*`, `X-Api-Key`, `api_key`, `access_token`, `access_key`, `token`, `client_secret`, `password`, `key`), write
+(any method but GET, HEAD and OPTIONS) or upgrade to a WebSocket, and every request to the token URL; later ones get
+the one generic 403 (below) and are recorded with `refused` `keyless request cap`. Any other request (a page read
+showing no key: the product's pages on a host its API shares, a crawler) counts only toward `KeylessReadCap` (200),
+past which it's refused as `keyless read cap`; the two never draw on each other. A
 name may not also be a credential's. Their placeholders are kept in the record like the others', never redacted when a
 format matches them (`TestKeylessNeverSwappedAndCapped`,
 `TestKeylessDefaultCapAndTokenURL`, `TestKeylessCapCountsKeysNotPageReads`, `TestKeylessConfigValidate`, `TestKeylessPlaceholderKeptFromKeyPatterns`).
