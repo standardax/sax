@@ -133,3 +133,55 @@ func fmtDiags(ds Diagnostics) string {
 	}
 	return b.String()
 }
+
+// credentialsOf is the expanded document's credentials, by name.
+func credentialsOf(t *testing.T, doc []byte) map[string]map[string]any {
+	t.Helper()
+	var d struct {
+		Credentials []map[string]any `json:"credentials"`
+	}
+	if err := json.Unmarshal(doc, &d); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]map[string]any{}
+	for _, c := range d.Credentials {
+		name, _ := c["name"].(string)
+		out[name] = c
+	}
+	return out
+}
+
+// TestKeyClassLive class: live reaches the expanded credential whether or not the key
+// names secrets (a key setup steps issue names none), so -allow-live sees it; every key has a class.
+func TestKeyClassLive(t *testing.T) {
+	for _, c := range []struct {
+		name, key string
+		live      bool
+		code      string
+	}{
+		{"issued live", "{name: issued, role: agent, class: live, scope: ['api.acme-mail.example/*']}", true, ""},
+		{"issued live, empty secrets", "{name: issued, role: agent, class: live, secrets: {}, scope: ['api.acme-mail.example/*']}", true, ""},
+		{"issued test", "{name: issued, role: agent, class: test, scope: ['api.acme-mail.example/*']}", false, ""},
+		{"issued host key live", "{name: issued, role: host, class: live, scope: ['api.acme-mail.example/*']}", true, ""},
+		{"no class, no secrets", "{name: issued, role: agent, scope: ['api.acme-mail.example/*']}", false, "V-CLASS"},
+		{"no class, with secrets", "{name: issued, role: agent, secrets: {k: ISSUED_KEY}, placement: {k: ['header:X-Key']}, agent_env: {k: ISSUED}, scope: ['api.acme-mail.example/*']}", false, "V-CLASS"},
+		{"bad class", "{name: issued, role: agent, class: prod, scope: ['api.acme-mail.example/*']}", false, "V-CLASS"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			exp, ds := load(t, base+"keys:\n  - "+c.key+"\ncases:\n"+good)
+			if c.code != "" {
+				if !hasCode(ds, c.code) {
+					t.Fatalf("want %s, got %v", c.code, ds)
+				}
+				return
+			}
+			if ds.HasErrors() || exp == nil {
+				t.Fatalf("diagnostics: %v", ds)
+			}
+			got, _ := credentialsOf(t, exp.Document)["issued"]["live"].(bool)
+			if got != c.live {
+				t.Fatalf("live = %v, want %v", got, c.live)
+			}
+		})
+	}
+}
