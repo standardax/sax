@@ -260,12 +260,12 @@ func TestSkillKeyUploadAndSummaryVisible(t *testing.T) {
 	}
 }
 
-// TestSkillReportCleanAndRanked: pins the A/B- and share-v3-derived guardrails in SKILL.md,
-// findings.md and names.md: skipped-docs agent quirks stay out of vendor findings (except
-// retired/legacy endpoints), "Top fix" is reserved for measured find/use failures or CDN/WAF
-// blocks (pick-only insights are "Worth checking"), keyless API-workflow runs state plainly that
-// only discovery and pick ran, reports use plain non-zero counts (exempting ready-up-to-auth), and
-// polling gives recurring progress updates.
+// TestSkillReportCleanAndRanked: pins the report and polling guardrails in SKILL.md, findings.md
+// and names.md: skipped-docs agent quirks stay out of vendor findings (except retired/legacy
+// endpoints), "Top fix" is reserved for measured find/use failures or CDN/WAF blocks (other
+// confirmed leads are "Worth checking"), keyless API-goal runs say the workflow wasn't fully tested
+// because agents had no working key, reports use plain non-zero counts (exempting ready-up-to-auth),
+// and polling gives recurring progress updates.
 func TestSkillReportCleanAndRanked(t *testing.T) {
 	chdirRoot(t)
 	read := func(f string) string {
