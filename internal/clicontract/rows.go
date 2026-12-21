@@ -2,10 +2,12 @@ package clicontract
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/standardax/sax/internal/textfmt"
+	"github.com/standardax/sax/ready/words"
 )
 
 // countCols are the count columns, by name, each reading its count from a row's Counts.
@@ -133,6 +135,7 @@ func (r *textRenderer) stagesTable(rows []StageRow) table {
 		for _, s := range rs {
 			cells := []cell{{plain(s.Stage)}, textCell(s.Tested, 46)}
 			if s.ReadyUpToAuth != nil {
+				cells[0] = cell{plain(stageLabel(s.Stage))}
 				cells[1] = readyCell(s.Tested, 46)
 			}
 			for _, i := range used {
@@ -272,26 +275,43 @@ func (r *textRenderer) attemptsTable(rows []AttemptRow) table {
 	for _, a := range rows {
 		state := word(a.State)
 		if a.ReadyUpToAuth != nil {
-			state = cell{cat(state[0], readyLine(" · "+ReadyAttemptWords(*a.ReadyUpToAuth)))}
+			state = cell{cat(state[0], readyLine(" · "+words.Lower(ReadyAttemptWords(*a.ReadyUpToAuth))))}
 		}
 		t.rows = append(t.rows, row{cells: []cell{{plain(a.Attempt)}, state}, details: r.details(0, a.Facts, a.Evidence)})
 	}
 	return t
 }
 
-// readyPhrases are the readiness words the text colors: not ready red, can't tell yellow. Ready
-// stays plain: it is never a pass, so never the pass green.
+// stageLabel is a stage row's label in the text: the readiness sub-row ("ready up to auth" in
+// the JSON) reads "without a key" under use.
+func stageLabel(stage string) string {
+	if stage == ReadyStage {
+		return words.RowLabel
+	}
+	return stage
+}
+
+// ReadyStage is the readiness sub-row's stage name, as the JSON carries it.
+const ReadyStage = "ready up to auth"
+
+// readyPhrases are the readiness words the text colors: stuck red, can't tell yellow. Getting to
+// the key stays plain: it is never a pass, so never the pass green. Longer phrases come first.
 var readyPhrases = []struct {
 	s string
 	c color
-}{{"not ready", colorRed}, {"can't tell", colorYellow}}
+}{{"got stuck before it", colorRed}, {"stuck before the key", colorRed}, {"stuck at", colorRed},
+	{"couldn't be told", colorYellow}, {"can't tell", colorYellow}}
 
-// readyCell is a readiness row's tested words wrapped at width, its not ready and can't tell
+// countPhraseRE is a count and the readiness words after it ("1 got stuck before it").
+var countPhraseRE = regexp.MustCompile(`(\d+) (got\x00stuck|couldn't\x00be)`)
+
+// readyCell is a readiness row's tested words wrapped at width, its stuck and can't tell words
 // colored (each phrase kept on one line).
 func readyCell(s string, width int) cell {
 	for _, p := range readyPhrases {
-		s = strings.ReplaceAll(s, p.s, strings.Replace(p.s, " ", textfmt.NoBreak, 1))
+		s = strings.ReplaceAll(s, p.s, strings.ReplaceAll(p.s, " ", textfmt.NoBreak))
 	}
+	s = countPhraseRE.ReplaceAllString(s, "$1"+textfmt.NoBreak+"$2") // a count stays beside its words: a 0 stays plain
 	var out cell
 	for _, l := range textCell(s, width) {
 		var text string
@@ -303,41 +323,30 @@ func readyCell(s string, width int) cell {
 	return out
 }
 
-// readyLine is s with its readiness words colored.
+// readyLine is s with its readiness words colored, but for a count of 0 ("0 got stuck before it"),
+// which stays plain as zero counts do.
 func readyLine(s string) line {
+	s = strings.ReplaceAll(s, textfmt.NoBreak, " ")
 	at, found := -1, readyPhrases[0]
 	for _, p := range readyPhrases {
-		if i := strings.Index(s, p.s); i >= 0 && (at < 0 || i < at) {
+		if i := strings.Index(strings.ToLower(s), p.s); i >= 0 && (at < 0 || i < at) {
 			at, found = i, p
 		}
 	}
 	if at < 0 {
 		return plain(s)
 	}
-	return cat(plain(s[:at]), colored(found.s, found.c), readyLine(s[at+len(found.s):]))
+	end := at + len(found.s)
+	if strings.HasSuffix(s[:at], "0 ") && (at == 2 || at > 2 && s[at-3] == ' ') {
+		return cat(plain(s[:end]), readyLine(s[end:]))
+	}
+	return cat(plain(s[:at]), colored(s[at:end], found.c), readyLine(s[end:]))
 }
 
-// ReadyAttemptWords are one attempt's readiness in words: "ready up to auth", "not ready
-// (request, auth wall)" by its failed checks, or "can't tell".
+// ReadyAttemptWords are one attempt's readiness in words (package words): "Got to the key",
+// "Stuck before the key (request, auth wall)" by its failed checks, or "Can't tell".
 func ReadyAttemptWords(a AttemptReady) string {
-	switch a.Result {
-	case "ready":
-		return "ready up to auth"
-	case "not_ready":
-		var checks []string
-		for _, p := range a.Failed {
-			c, _, _ := strings.Cut(p, ".")
-			c = strings.ReplaceAll(c, "_", " ")
-			if !slices.Contains(checks, c) {
-				checks = append(checks, c)
-			}
-		}
-		if len(checks) == 0 {
-			return "not ready"
-		}
-		return "not ready (" + strings.Join(checks, ", ") + ")"
-	}
-	return "can't tell"
+	return words.Attempt(a.Result, words.CheckNames(a.Failed), "")
 }
 
 func (r *textRenderer) factChangesTable(rows []FactChange) table {

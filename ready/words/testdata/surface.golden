@@ -1,0 +1,18 @@
+const CantTell untyped string = "Can't tell"
+const GotToKey untyped string = "Got to the key"
+const NotTestedWhat untyped string = "Whether the calls work"
+const NotTestedWhy untyped string = "agents had no working key. A test key would check this."
+const RowLabel untyped string = "without a key"
+const StagePrefix untyped string = "Use, without a key: "
+const StuckBeforeKey untyped string = "Stuck before the key"
+
+
+func Attempt(string, []string, string) string
+func CheckNames([]string) []string
+func Counts(int, int, int) string
+func Lower(string) string
+func NotTested() string
+func StageLine(int, int, int) string
+func TrimWhy(string) string
+
+

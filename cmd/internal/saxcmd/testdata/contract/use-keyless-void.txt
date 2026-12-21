@@ -1,14 +1,14 @@
 vendor.json · use · claude-code, codex · saved runs/kl1 · spent $0.40 (est $0.40, cap $10.00) · 4 s
 
 stages
-stage                │ tested                                        │ pass │ fail │ void │ not graded │ not tested
-─────────────────────┼───────────────────────────────────────────────┼──────┼──────┼──────┼────────────┼───────────
-use                  │ 4 keyless attempts, 2 cases                   │ 0    │ 0    │ 4    │ 0          │ 0
-  └ sign up          │ not tested: keyless runs hold no key          │ —    │ —    │ —    │ —          │ 4
-  └ the work         │ not graded but for what failed or voided on   │ —    │ —    │ 4    │ 0          │ —
-                     │   its own: a keyless run reaches a first call │      │      │      │            │
-                     │   at most                                     │      │      │      │            │
-  └ ready up to auth │ none assessed (4 void) · not a pass           │ —    │ —    │ —    │ —          │ —
+stage             │ tested                                        │ pass │ fail │ void │ not graded │ not tested
+──────────────────┼───────────────────────────────────────────────┼──────┼──────┼──────┼────────────┼───────────
+use               │ 4 keyless attempts, 2 cases                   │ 0    │ 0    │ 4    │ 0          │ 0
+  └ sign up       │ not tested: keyless runs hold no key          │ —    │ —    │ —    │ —          │ 4
+  └ the work      │ not graded but for what failed or voided on   │ —    │ —    │ 4    │ 0          │ —
+                  │   its own: a keyless run reaches a first call │      │      │      │            │
+                  │   at most                                     │      │      │      │            │
+  └ without a key │ no attempt assessed (4 void). Not a pass.     │ —    │ —    │ —    │ —          │ —
 
 cases
 case                │ pass │ fail │ void │ not graded │ not tested
@@ -21,7 +21,8 @@ build/status-script │ 0    │ 0    │ 2    │ 0          │ 0
   └ codex           │ 0    │ 0    │ 1    │ 0          │ 0
 
 not tested  find, pick (sax test use runs use only: sax test find and sax test pick run them) · use:
-            sign up, connect, the work (a keyless run holds no key: sax test use runs them with it)
+            sign up, connect (a keyless run holds no key: sax test use runs them with it) · use:
+            whether the calls work (agents had no working key. A test key would check this.)
 
 next (available actions, with cost)
 command                         │ what                                              │ cost

@@ -12,6 +12,7 @@ import (
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/verdict"
+	"github.com/standardax/sax/ready/words"
 )
 
 // A finding's status in report.json (sax-check's; TestStatuses keeps them in step).
@@ -421,7 +422,7 @@ func limits(r *runfiles.Report, s *runfiles.Summary, in Input) []string {
 	su := s.Succeeded
 	switch {
 	case su.Basis == runfiles.BasisKeyless:
-		out = append(out, "Agents ran without a key, so whether they could finish the task wasn't measured.")
+		out = append(out, words.NotTested())
 	case su.Of == 0:
 		out = append(out, "No agent task ran, so whether agents succeed wasn't measured.")
 	}

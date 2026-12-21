@@ -18,7 +18,7 @@ Top issues:
   4. Unknown paths answer 404 (minor, found by the probe). Unknown paths that answer success hide
       agents' mistakes from them.
 Not measured or limited:
-  - Agents ran without a key, so whether they could finish the task wasn't measured.
+  - Whether the calls work: agents had no working key. A test key would check this.
   - Whether agents choose the product wasn't measured: no pick study is configured.
 
 56 checks: 14 passed, 3 failed, 1 inconclusive, 6 info, 12 not tested, 19 not configured, 1 not run

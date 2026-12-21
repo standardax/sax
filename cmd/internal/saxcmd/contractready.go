@@ -1,7 +1,7 @@
 package saxcmd
 
-// Keyless readiness up to auth under the output contract: the "ready up to auth" sub-row beside
-// use's existing rows, its counts on case and attempt rows. Never a pass: its row's pass, fail,
+// Keyless readiness up to auth under the output contract: the "ready up to auth" sub-row ("without
+// a key" in the text) beside use's existing rows, its counts on case and attempt rows. Never a pass: its row's pass, fail,
 // void, not graded and not tested columns are null, and its numbers are in ready_up_to_auth.
 
 import (
@@ -12,24 +12,21 @@ import (
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/summary"
 	"github.com/standardax/sax/internal/verdict"
+	"github.com/standardax/sax/ready/words"
 )
 
-// readyStage is the stage table's "ready up to auth" sub-row for r: its words, null counts, and
-// its numbers.
+// readyStage is the stage table's readiness sub-row for r ("ready up to auth" in the JSON, "without
+// a key" in the text): its words, null counts, and its numbers.
 func readyStage(r *runfiles.SummaryReadyUpToAuth) clicontract.StageRow {
-	return clicontract.StageRow{Stage: "ready up to auth", Tested: readyTested(*r), Facts: []clicontract.Fact{}, ReadyUpToAuth: readyCounts(r)}
+	return clicontract.StageRow{Stage: clicontract.ReadyStage, Tested: readyTested(*r), Facts: []clicontract.Fact{}, ReadyUpToAuth: readyCounts(r)}
 }
 
-// readyTested is the sub-row's words: "7 of 9 decided ready (10 assessed; not ready: request 2,
-// auth wall 1; can't tell 1) · not a pass".
+// readyTested is the sub-row's words (package words): "7 of 10 agent runs did everything up to the key.
+// 2 got stuck before it. 1 couldn't be told. (stuck at: request 2; 1 not assessed) Not a pass."
 func readyTested(r runfiles.SummaryReadyUpToAuth) string {
 	var parts []string
-	parts = append(parts, fmt.Sprintf("%d assessed", r.Assessed))
 	if r.NotReady > 0 {
-		parts = append(parts, "not ready: "+summary.ReadyChecksWords(r))
-	}
-	if r.Unknown > 0 {
-		parts = append(parts, fmt.Sprintf("can't tell %d", r.Unknown))
+		parts = append(parts, "stuck at: "+summary.ReadyChecksWords(r))
 	}
 	if r.NotAssessed > 0 {
 		parts = append(parts, fmt.Sprintf("%d not assessed", r.NotAssessed))
@@ -45,15 +42,17 @@ func readyTested(r runfiles.SummaryReadyUpToAuth) string {
 		parts = append(parts, fmt.Sprintf("%d not made", notMade))
 	}
 	if r.Assessed == 0 {
-		if len(parts) == 1 {
-			return "none assessed · not a pass"
+		s := "no attempt assessed"
+		if len(parts) > 0 {
+			s += " (" + strings.Join(parts, "; ") + ")"
 		}
-		return "none assessed (" + strings.Join(parts[1:], "; ") + ") · not a pass"
+		return s + ". Not a pass."
 	}
-	if r.Ready+r.NotReady == 0 {
-		return fmt.Sprintf("none decided (%s) · not a pass", strings.Join(parts, "; "))
+	s := words.Counts(r.Ready, r.NotReady, r.Unknown)
+	if len(parts) > 0 {
+		s += " (" + strings.Join(parts, "; ") + ")"
 	}
-	return fmt.Sprintf("%d of %d decided ready (%s) · not a pass", r.Ready, r.Ready+r.NotReady, strings.Join(parts, "; "))
+	return s + " Not a pass."
 }
 
 // readyCounts are r's counts as the contract carries them.
@@ -129,4 +128,10 @@ func readyCellRow(r *runfiles.SummaryReadyUpToAuth, keep func(task, harness stri
 		out.Void += c.Void
 	}
 	return out
+}
+
+// keylessNotTested is what a keyless run leaves untested (package words), under use:
+// "use: whether the calls work (agents had no working key. A test key would check this.)".
+func keylessNotTested() clicontract.NotTested {
+	return clicontract.NotTested{What: "use: " + words.Lower(words.NotTestedWhat), Why: words.NotTestedWhy}
 }

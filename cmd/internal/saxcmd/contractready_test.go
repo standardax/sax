@@ -207,7 +207,7 @@ func checkReadyEnvelope(t *testing.T, name string, env clicontract.Envelope) {
 	if row == nil || row.ReadyUpToAuth == nil || row.Pass.Applies() || row.Fail.Applies() || row.NotGraded.Applies() || row.Basis != nil {
 		t.Fatalf("%s: the readiness row %+v", name, row)
 	}
-	if use.Sub[0].Stage != "sign up" || use.Sub[1].Stage != "the work" || !strings.Contains(row.Tested, "not a pass") {
+	if use.Sub[0].Stage != "sign up" || use.Sub[1].Stage != "the work" || !strings.HasSuffix(row.Tested, "Not a pass.") {
 		t.Errorf("%s: use's rows %+v", name, use.Sub)
 	}
 	if p, _ := use.Pass.Value(); p != 0 {
@@ -234,7 +234,7 @@ func TestCheckReadyContract(t *testing.T) {
 	if strings.Join(names, ",") != "sign up,connect,the work,keyless,rates,ready up to auth" {
 		t.Fatalf("rows %v", names)
 	}
-	if !strings.HasSuffix(row.Sub[3].Tested, "(reach, not readiness)") || row.Sub[5].Tested != "1 of 2 decided ready (2 assessed; not ready: docs 1) · not a pass" {
+	if !strings.HasSuffix(row.Sub[3].Tested, "(reach, not readiness)") || row.Sub[5].Tested != "1 of 2 agent runs did everything up to the key. 1 got stuck before it. 0 couldn't be told. (stuck at: docs 1) Not a pass." {
 		t.Errorf("%q %q", row.Sub[3].Tested, row.Sub[5].Tested)
 	}
 	if p, _ := row.Pass.Value(); p != 1 {
@@ -346,7 +346,7 @@ func TestReadinessSymptomRows(t *testing.T) {
 			}
 		}
 	}
-	if fs := findings(rep, checkcatalog.KeylessDocs); !strings.Contains(fs[0].Text, "not ready up to auth, docs (read): wrote its request") {
+	if fs := findings(rep, checkcatalog.KeylessDocs); !strings.Contains(fs[0].Text, "stuck before the key, docs (read): wrote its request") {
 		t.Errorf("text %q", fs[0].Text)
 	}
 	none := newBuilder(crawlkit(t), modeKeyless)

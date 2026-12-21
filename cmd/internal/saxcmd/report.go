@@ -27,6 +27,7 @@ import (
 	"github.com/standardax/sax/internal/saxrev"
 	"github.com/standardax/sax/internal/textfmt"
 	"github.com/standardax/sax/internal/verdict"
+	"github.com/standardax/sax/ready/words"
 	"github.com/standardax/sax/results"
 )
 
@@ -659,7 +660,7 @@ func (b *builder) addReadiness() {
 			x := rows[p]
 			if x == nil {
 				x = &row{check: readyChecks[i].check, byKey: map[string]int{},
-					text: fmt.Sprintf("not ready up to auth, %s (%s): %s", strings.ReplaceAll(name, "_", " "), part, readyPartWhy(r.ready, name, part))}
+					text: fmt.Sprintf("%s, %s (%s): %s", words.Lower(words.StuckBeforeKey), strings.ReplaceAll(name, "_", " "), part, readyPartWhy(r.ready, name, part))}
 				rows[p] = x
 				order = append(order, p)
 			}
@@ -684,7 +685,10 @@ func (b *builder) addReadiness() {
 func readyPartWhy(r *results.Readiness, name, part string) string {
 	why := ""
 	if part == "state" {
-		why = "its state kept it from ready: " + r.Why
+		why = "its state stopped it before the key"
+		if w := words.TrimWhy(r.Why); w != "" {
+			why += ": " + w
+		}
 	}
 	for _, c := range []struct {
 		name string

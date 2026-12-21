@@ -11,7 +11,8 @@ import (
 // checks imports no internal package itself (its questions read only the public Record, and
 // apianswer's answer classifiers, which import nothing of sax),
 // results, which reads a run folder, links only the run folder's types (rec, verdict, runfiles
-// and proctrace, leaves that link nothing else of sax) whatever sax's implementation needs, and
+// and proctrace, leaves that link nothing else of sax, and ready/words, the readiness words
+// runfiles says a run's readiness in, which imports nothing) whatever sax's implementation needs, and
 // checkconfig imports only the packages listed.
 func TestPublicPackagesImportNoInternals(t *testing.T) {
 	chdirRoot(t)
@@ -36,7 +37,7 @@ func TestPublicPackagesImportNoInternals(t *testing.T) {
 		}
 	}
 	slices.Sort(got)
-	if want := []string{"internal/proctrace", "internal/rec", "internal/runfiles", "internal/verdict", "results"}; !slices.Equal(got, want) {
+	if want := []string{"internal/proctrace", "internal/rec", "internal/runfiles", "internal/verdict", "ready/words", "results"}; !slices.Equal(got, want) {
 		t.Errorf("results links %v, want %v", got, want)
 	}
 	// ready reads records the way results does (its Request), so hosted and the grader share one
@@ -52,8 +53,13 @@ func TestPublicPackagesImportNoInternals(t *testing.T) {
 	}
 	slices.Sort(got)
 	if want := []string{"apianswer", "internal/detect", "internal/pattern", "internal/proctrace", "internal/query", "internal/rec", "internal/redact",
-		"internal/runfiles", "internal/sse", "internal/standin", "internal/verdict", "ready", "results", "scan"}; !slices.Equal(got, want) {
+		"internal/runfiles", "internal/sse", "internal/standin", "internal/verdict", "ready", "ready/words", "results", "scan"}; !slices.Equal(got, want) {
 		t.Errorf("ready links %v, want %v", got, want)
+	}
+	for _, p := range list("-f", "{{.Imports}}", "./ready/words") {
+		if p == module || strings.HasPrefix(p, module+"/") {
+			t.Errorf("ready/words imports %s: it imports nothing of sax", p)
+		}
 	}
 	for _, p := range list("-f", "{{.Imports}}", "./apianswer") {
 		if p == module || strings.HasPrefix(p, module+"/") {

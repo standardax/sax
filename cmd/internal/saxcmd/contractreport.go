@@ -263,6 +263,8 @@ func buildCheckFolder(r contractInput, dir string, o *op, quick bool) (clicontra
 		d.Cases = checkCases(sum.Succeeded.ByTask, by.Use.ReadyUpToAuth)
 		if by.Use.Tested {
 			d.NotTested = append(d.NotTested, clicontract.NotTested{What: "use: sign up", Why: "a test key was given"})
+		} else if by.Use.NotTestedReason == runfiles.NotTestedKeyless {
+			d.NotTested = append(d.NotTested, keylessNotTested())
 		} else if by.Use.NotTestedReason != "" {
 			d.NotTested = append(d.NotTested, clicontract.NotTested{What: "use: the work", Why: by.Use.NotTestedReason})
 		}

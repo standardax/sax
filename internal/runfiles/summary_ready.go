@@ -6,9 +6,9 @@ package runfiles
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/standardax/sax/internal/verdict"
+	"github.com/standardax/sax/ready/words"
 )
 
 // SummaryReadyUpToAuth are the keyless use attempts' readiness up to auth (verdict.Readiness),
@@ -233,32 +233,23 @@ func SummarizeReadyKnown(attempts []SummaryAttempt, plan []PlannedAttempts, need
 	return s
 }
 
-// ReadyWords are one attempt's readiness in the words a run's line adds after its state: "ready
-// up to auth", "not ready (request, auth wall)" by its failed checks (state when only its state
-// kept it from ready), or "can't tell"; "" without one.
+// ReadyWords are one attempt's readiness in the words a run's line adds after its state (package
+// words, lower case): "got to the key", "stuck before the key (request, auth wall)" by its failed
+// checks (state when only its state kept it from getting there), or "can't tell"; "" without one.
 func ReadyWords(r *verdict.Readiness) string {
 	if r == nil {
 		return ""
 	}
-	switch r.Result {
-	case verdict.ReadyReady:
-		return "ready up to auth"
-	case verdict.ReadyNotReady:
-		var checks []string
-		for _, p := range ReadyFailedParts(r) {
-			c, _, _ := strings.Cut(p, ".")
-			c = strings.ReplaceAll(c, "_", " ")
-			if !slices.Contains(checks, c) {
-				checks = append(checks, c)
-			}
-		}
-		if r.BlockedBy != "" {
+	var checks []string
+	if r.Result == verdict.ReadyNotReady {
+		checks = words.CheckNames(ReadyFailedParts(r))
+		if r.BlockedBy != "" && !slices.Contains(checks, "state") {
 			checks = append(checks, "state")
 		}
-		if len(checks) == 0 {
-			return "not ready"
-		}
-		return "not ready (" + strings.Join(checks, ", ") + ")"
 	}
-	return "can't tell"
+	result := r.Result
+	if result != verdict.ReadyReady && result != verdict.ReadyNotReady {
+		result = verdict.ReadyUnknown
+	}
+	return words.Lower(words.Attempt(result, checks, ""))
 }

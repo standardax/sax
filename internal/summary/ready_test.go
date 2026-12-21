@@ -26,7 +26,7 @@ func TestBuildReady(t *testing.T) {
 	if s.Succeeded.Passed != 1 || s.Succeeded.Of != 1 || s.Pillars.Experience.Passed != 1 {
 		t.Errorf("readiness moved a count: %+v", s.Succeeded)
 	}
-	want := "  Ready up to auth: 0 of 1 decided keyless attempts (1 assessed; not ready: request 1). Not a pass: no attempt had a working key."
+	want := "  Use, without a key: 0 of 1 agent runs did everything up to the key. 1 got stuck before it. 0 couldn't be told. (stuck at: request 1) Not a pass: no attempt had a working key."
 	if !strings.Contains(s.Brief, "\n"+want+"\n") && !strings.HasSuffix(s.Brief, "\n"+want) {
 		t.Errorf("brief:\n%s", s.Brief)
 	}
@@ -40,10 +40,10 @@ func TestBuildReady(t *testing.T) {
 		r    runfiles.SummaryReadyUpToAuth
 		want string
 	}{
-		{runfiles.SummaryReadyUpToAuth{NotAssessed: 2, Void: 1}, "Ready up to auth: none assessed (2 keyless attempts not assessed; 1 void)."},
-		{runfiles.SummaryReadyUpToAuth{Void: 3}, "Ready up to auth: none assessed (3 void)."},
-		{runfiles.SummaryReadyUpToAuth{Unknown: 4, Assessed: 4}, "Ready up to auth: none decided (4 assessed; can't tell 4). Not a pass: no attempt had a working key."},
-		{runfiles.SummaryReadyUpToAuth{NotReady: 1, Assessed: 1, BlockedByState: 1}, "Ready up to auth: 0 of 1 decided keyless attempts (1 assessed; not ready: state 1). Not a pass: no attempt had a working key."},
+		{runfiles.SummaryReadyUpToAuth{NotAssessed: 2, Void: 1}, "Use, without a key: no attempt assessed (2 keyless attempts not assessed; 1 void)."},
+		{runfiles.SummaryReadyUpToAuth{Void: 3}, "Use, without a key: no attempt assessed (3 void)."},
+		{runfiles.SummaryReadyUpToAuth{Unknown: 4, Assessed: 4}, "Use, without a key: 0 of 4 agent runs did everything up to the key. 0 got stuck before it. 4 couldn't be told. Not a pass: no attempt had a working key."},
+		{runfiles.SummaryReadyUpToAuth{NotReady: 1, Assessed: 1, BlockedByState: 1}, "Use, without a key: 0 of 1 agent runs did everything up to the key. 1 got stuck before it. 0 couldn't be told. (stuck at: state 1) Not a pass: no attempt had a working key."},
 	} {
 		if got := ReadyWords(c.r); got != c.want {
 			t.Errorf("%q, want %q", got, c.want)

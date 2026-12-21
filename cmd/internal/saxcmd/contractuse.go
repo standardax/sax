@@ -22,6 +22,7 @@ import (
 	"github.com/standardax/sax/internal/refusal"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/verdict"
+	"github.com/standardax/sax/ready/words"
 	"github.com/standardax/sax/results"
 )
 
@@ -523,7 +524,7 @@ func (u *useRun) attemptRows(c string) []clicontract.AttemptRow {
 		if a.sum.Mode == modeKeyless {
 			if row.ReadyUpToAuth = attemptReady(a.sum); row.ReadyUpToAuth != nil {
 				row.Facts = append(row.Facts, clicontract.Fact{ID: "ready_up_to_auth",
-					Text: clicontract.ReadyAttemptWords(*row.ReadyUpToAuth) + " (never a pass): " + row.ReadyUpToAuth.Why, Evidence: []string{}})
+					Text: words.Attempt(row.ReadyUpToAuth.Result, words.CheckNames(row.ReadyUpToAuth.Failed), row.ReadyUpToAuth.Why), Evidence: []string{}})
 			}
 		}
 		out = append(out, row)
@@ -542,7 +543,8 @@ func (u *useRun) notTested(keep func(string) bool) []clicontract.NotTested {
 	}
 	switch u.mode {
 	case modeKeyless:
-		out = append(out, clicontract.NotTested{What: "use: sign up, connect, the work", Why: "a keyless run holds no key: sax test use runs them with it"})
+		out = append(out, clicontract.NotTested{What: "use: sign up, connect", Why: "a keyless run holds no key: sax test use runs them with it"},
+			keylessNotTested())
 	case modeAccountless, "":
 	default:
 		out = append(out, clicontract.NotTested{What: "use: sign up", Why: "a test key was given"})

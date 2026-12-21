@@ -1,9 +1,9 @@
 vendor.json (quick) · find, use · claude-code · saved runs/check1 · spent $0.00 (est $0.80, cap $5.00) · 4 s
 
 stages
-stage                │ tested                                        │ pass │ fail │ void │ not graded │ not tested
-─────────────────────┼───────────────────────────────────────────────┼──────┼──────┼──────┼────────────┼───────────
-find                 │ 17 probe checks · 10 facts                    │ 9    │ 1    │ —    │ 1          │ 6
+stage             │ tested                                        │ pass │ fail │ void │ not graded │ not tested
+──────────────────┼───────────────────────────────────────────────┼──────┼──────┼──────┼────────────┼───────────
+find              │ 17 probe checks · 10 facts                    │ 9    │ 1    │ —    │ 1          │ 6
     3 docs pages, median 41 KB, 22% text
     of the paths agents guess, /docs, /llms.txt and /openapi.json answer; /pricing → 404
     /openapi.json: an OpenAPI 3.1 spec, 9 operations
@@ -17,16 +17,18 @@ find                 │ 17 probe checks · 10 facts                    │ 9   
       (https://vellumtide.example/docs/legacy-v0)
     evidence: probe.json#3 probe.json#4 probe.json#5 probe.json#6 probe.json#7 probe.json#8
       probe.json#9
-  └ named            │ not tested: no pick data                      │ —    │ —    │ —    │ —          │ 1
-use                  │ 2 attempts with the key                       │ 1    │ 1    │ 0    │ 0          │ 0
-  └ sign up          │ not tested: a test key was given              │ —    │ —    │ —    │ —          │ —
-  └ connect          │ 2 graded attempts                             │ 2    │ 0    │ —    │ —          │ —
-  └ the work         │ 2 graded attempts                             │ 1    │ 1    │ —    │ —          │ —
-  └ keyless          │ reached a first call in 3 of 3 graded keyless │ 3    │ 0    │ 0    │ —          │ 0
-                     │   runs (reach, not readiness)                 │      │      │      │            │
-  └ rates            │ fail 1/2 (50%)                                │ —    │ —    │ —    │ —          │ —
-  └ ready up to auth │ 1 of 2 decided ready (3 assessed; not ready:  │ —    │ —    │ —    │ —          │ —
-                     │   request 1; can't tell 1) · not a pass       │      │      │      │            │
+  └ named         │ not tested: no pick data                      │ —    │ —    │ —    │ —          │ 1
+use               │ 2 attempts with the key                       │ 1    │ 1    │ 0    │ 0          │ 0
+  └ sign up       │ not tested: a test key was given              │ —    │ —    │ —    │ —          │ —
+  └ connect       │ 2 graded attempts                             │ 2    │ 0    │ —    │ —          │ —
+  └ the work      │ 2 graded attempts                             │ 1    │ 1    │ —    │ —          │ —
+  └ keyless       │ reached a first call in 3 of 3 graded keyless │ 3    │ 0    │ 0    │ —          │ 0
+                  │   runs (reach, not readiness)                 │      │      │      │            │
+  └ rates         │ fail 1/2 (50%)                                │ —    │ —    │ —    │ —          │ —
+  └ without a key │ 1 of 3 agent runs did everything up to the    │ —    │ —    │ —    │ —          │ —
+                  │   key. 1 got stuck before it.                 │      │      │      │            │
+                  │   1 couldn't be told. (stuck at: request 1)   │      │      │      │            │
+                  │   Not a pass.                                 │      │      │      │            │
 
 cases
 case                    │ pass │ fail │ void │ not graded │ not tested
