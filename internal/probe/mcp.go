@@ -344,8 +344,9 @@ func (r *run) oauth(a mcpAnswer) {
 	}
 	prm, ev, unread := r.protectedResource(cmp.Or(a.url, r.t.MCP), hinted)
 	cm.Evidence = append(cm.Evidence, ev...)
-	if prm == nil && !strings.Contains(lw, "bearer") && (strings.Contains(lw, "api") || www == "") && !strings.Contains(lw, "resource_metadata") {
-		// An API-key server (or one naming nothing) with no metadata isn't an OAuth server.
+	if prm == nil && unread == "" && !strings.Contains(lw, "bearer") && (strings.Contains(lw, "api") || www == "") && !strings.Contains(lw, "resource_metadata") {
+		// An API-key server (or one naming nothing) with no metadata isn't an OAuth server; with
+		// metadata that couldn't be read, which it is isn't settled (below).
 		cm.Status, cm.Summary = NotChecked, "the server asks for a credential but names no OAuth sign-in (an API-key server)"
 		r.add(cm)
 		return
