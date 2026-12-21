@@ -61,8 +61,9 @@ var (
 )
 
 // keyShapedEnv reports an --env that looks like a key rather than a variable's name (S3-SA3-2): a key's known
-// shape (sax's redaction pattern, a known format), a part between underscores over 16 characters, or one of 12 or more
-// mixing letters and digits. Such a value is refused without being printed.
+// shape (sax's redaction pattern, a known format), a part between underscores over 16 characters (in a name that isn't
+// all upper case: CLOUDFLAREAPITOKEN_X is a name), or one of 12 or more mixing letters and digits. Such a value is
+// refused without being printed.
 func keyShapedEnv(env string) bool {
 	if redact.KeyShapedRE.MatchString(env) || len(detect.Builtin().Detect(env, detect.Position{Where: detect.Text})) > 0 {
 		return true
@@ -70,7 +71,7 @@ func keyShapedEnv(env string) bool {
 	for _, part := range strings.Split(env, "_") {
 		digits := strings.ContainsFunc(part, unicode.IsDigit)
 		letters := strings.ContainsFunc(part, unicode.IsLetter)
-		if len(part) > 16 || (len(part) >= 12 && digits && letters) {
+		if (len(part) > 16 && env != strings.ToUpper(env)) || (len(part) >= 12 && digits && letters) {
 			return true
 		}
 	}
