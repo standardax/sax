@@ -2,6 +2,7 @@ package probe
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -84,6 +85,77 @@ func TestMCPPlainForbiddenIsSignIn(t *testing.T) {
 		rs := probeMCPAnswering(t, 403, ct, "Forbidden")
 		if hs := rs["mcp-handshake"]; hs.Status != Pass || !strings.Contains(hs.Summary, "asks for sign-in") {
 			t.Errorf("%q: handshake %v: %s", ct, hs.Status, hs.Summary)
+		}
+	}
+}
+
+// S3-SA6-1: a protected-resource read that settled nothing (a server error, a rate limit, a bot
+// wall, no answer) leaves mcp-oauth-metadata not settled, never a hard fail; a 404 still fails
+// (TestProbeFindsFailures' "MCP 401 without metadata").
+func TestMCPOAuthMetadataUnreadIsNotSettled(t *testing.T) {
+	for name, answer := range map[string]func(w http.ResponseWriter){
+		"503": func(w http.ResponseWriter) { w.WriteHeader(503) },
+		"429": func(w http.ResponseWriter) { w.WriteHeader(429) },
+		"a bot wall's 403": func(w http.ResponseWriter) {
+			w.Header().Set("Cf-Mitigated", "challenge")
+			w.WriteHeader(403)
+		},
+	} {
+		srv := httptest.NewServer(wrapHandler{inner: &site{mcp: "oauth"}, fn: func(w http.ResponseWriter, r *http.Request) bool {
+			if strings.HasPrefix(r.Host, "mcp.vendor.test") && strings.HasPrefix(r.URL.Path, "/.well-known/oauth-protected-resource") {
+				answer(w)
+				return true
+			}
+			return false
+		}})
+		rep := Run(context.Background(), testClient(srv), Target{Main: "http://vendor.test/", Docs: []string{"http://docs.vendor.test/"},
+			API: "http://api.vendor.test/v1", APIProbe: "http://api.vendor.test/v1/widgets", OpenAPI: "http://docs.vendor.test/openapi.json",
+			MCP: "http://mcp.vendor.test/mcp"})
+		srv.Close()
+		for _, r := range rep.Results {
+			switch r.ID {
+			case "mcp-oauth-metadata":
+				if r.Status != NotSettled || !strings.Contains(r.Summary, "couldn't be read") {
+					t.Errorf("%s: %s %v: %s", name, r.ID, r.Status, r.Summary)
+				}
+			case "mcp-oauth-pkce":
+				t.Errorf("%s: %s read past unread metadata: %v", name, r.ID, r.Status)
+			}
+		}
+	}
+}
+
+// S3-SA6-2 (S2-SA6-1): a gateway's 429 or 503 that answers in JSON-RPC is the server unavailable,
+// not a refusal of the newer versions: with the older handshake answering, nothing fails.
+func TestMCPGatewayRPCErrorIsUnavailable(t *testing.T) {
+	srv := httptest.NewServer(wrapHandler{inner: &site{mcp: "ok"}, fn: func(w http.ResponseWriter, r *http.Request) bool {
+		if !strings.HasPrefix(r.Host, "mcp.vendor.test") || r.Method != "POST" {
+			return false
+		}
+		b, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(strings.NewReader(string(b)))
+		status := 0
+		switch {
+		case strings.Contains(string(b), "server/discover"):
+			status = 429
+		case strings.Contains(string(b), MCPFallback):
+			status = 503
+		}
+		if status == 0 {
+			return false // the older initialize answers
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"message":"rate limited"}}`))
+		return true
+	}})
+	defer srv.Close()
+	rep := Run(context.Background(), testClient(srv), Target{Main: "http://vendor.test/", Docs: []string{"http://docs.vendor.test/"},
+		API: "http://api.vendor.test/v1", APIProbe: "http://api.vendor.test/v1/widgets", OpenAPI: "http://docs.vendor.test/openapi.json",
+		MCP: "http://mcp.vendor.test/mcp"})
+	for _, r := range rep.Results {
+		if r.ID == "mcp-handshake" && r.Status == Fail {
+			t.Errorf("handshake fails on a gateway's JSON-RPC 429/503: %s", r.Summary)
 		}
 	}
 }

@@ -116,9 +116,10 @@ func classify(resp *Response, id int) (k string, msg *rpcMsg) {
 	case resp.Status == 401 || resp.Status == 403 ||
 		resp.Status == 400 && strings.Contains(strings.ToLower(resp.Header["www-authenticate"]), "bearer"):
 		return "auth", msg
-	case (resp.Status == 429 || resp.Status >= 500) && msg == nil:
-		// A rate limit, or a server error with no JSON-RPC answer (a maintenance page, a load
-		// balancer's 503): the server is unavailable now, which says nothing of whether it's MCP.
+	case resp.Status == 429 || resp.Status == 502 || resp.Status == 503 || resp.Status == 504 || resp.Status >= 500 && msg == nil:
+		// A rate limit or a gateway's error, whatever its body (a gateway can answer in JSON-RPC
+		// too), or a server error with no JSON-RPC answer (a maintenance page): the server is
+		// unavailable now, which says nothing of whether it's MCP or which versions it speaks.
 		return "unavailable", msg
 	case looksHTML(resp.Body, resp.Header["content-type"]) || resp.Status == 404 || resp.Status == 405 || resp.Status == 410:
 		return "not_mcp", msg
@@ -317,6 +318,9 @@ func describe(a mcpAnswer) string {
 		if t := mcptool.Clean(a.resp.Header["content-type"]); t != "" {
 			ct = " " + t
 		}
+		if a.kind == "unavailable" && strings.Contains(excerpt(a.resp.Body, 400), `"jsonrpc"`) {
+			ct += ": " + mcptool.Clean(excerpt(a.resp.Body, 160)) // a gateway's JSON-RPC error, for the reader
+		}
 		return what + fmt.Sprintf("%s (%d%s)", a.kind, a.resp.Status, ct)
 	case "redirect", "post_redirect":
 		return what + fmt.Sprintf("redirects (%d) to %s", a.resp.Status, redirectTarget(a.resp))
@@ -337,7 +341,7 @@ func (r *run) oauth(a mcpAnswer) {
 	if m := resourceMetaRE.FindStringSubmatch(www); m != nil {
 		hinted = m[1]
 	}
-	prm, ev := r.protectedResource(cmp.Or(a.url, r.t.MCP), hinted)
+	prm, ev, unread := r.protectedResource(cmp.Or(a.url, r.t.MCP), hinted)
 	cm.Evidence = append(cm.Evidence, ev...)
 	if prm == nil && !strings.Contains(lw, "bearer") && (strings.Contains(lw, "api") || www == "") && !strings.Contains(lw, "resource_metadata") {
 		// An API-key server (or one naming nothing) with no metadata isn't an OAuth server.
@@ -346,6 +350,12 @@ func (r *run) oauth(a mcpAnswer) {
 		return
 	}
 	switch {
+	case prm == nil && unread != "":
+		// A read that settled nothing (no answer, refused, rate-limited, a server error, a bot
+		// wall): the metadata may be there. Not a failure, and nothing below can be read.
+		cm.Status, cm.Summary = NotSettled, "the protected-resource metadata couldn't be read ("+unread+"), so whether an MCP client can find where to sign in isn't settled"
+		r.add(cm)
+		return
 	case prm == nil && hinted == "":
 		cm.Status, cm.Summary = Fail, "the 401 names no resource_metadata and no protected-resource metadata answers at /.well-known/oauth-protected-resource: an MCP client can't find where to sign in"
 	case prm == nil:
@@ -402,15 +412,17 @@ func (r *run) oauth(a mcpAnswer) {
 }
 
 // protectedResource reads RFC 9728 metadata for the MCP server at endpoint (the URL that asked
-// for sign-in): hinted first, then the well-known paths.
-func (r *run) protectedResource(endpoint, hinted string) (map[string]any, []int) {
+// for sign-in): hinted first, then the well-known paths. With none found, unread says why a
+// candidate's read settled nothing ("" when each answered: a 404, a page, a document that isn't
+// metadata): no answer, a refusal (robots, the request cap), a rate limit, a server error or a bot
+// wall (unanswered, kind "challenge").
+func (r *run) protectedResource(endpoint, hinted string) (m map[string]any, ev []int, unread string) {
 	u, err := url.Parse(endpoint)
 	if err != nil {
-		return nil, nil
+		return nil, nil, ""
 	}
 	cands := []string{hinted, u.Scheme + "://" + u.Host + "/.well-known/oauth-protected-resource" + strings.TrimSuffix(u.Path, "/"),
 		u.Scheme + "://" + u.Host + "/.well-known/oauth-protected-resource"}
-	var ev []int
 	for _, c := range uniq(cands...) {
 		// OAuth metadata on the MCP server's own origin is read past robots.txt (an MCP client
 		// reads it so); a resource_metadata hint naming another origin obeys that origin's.
@@ -418,12 +430,29 @@ func (r *run) protectedResource(endpoint, hinted string) (map[string]any, []int)
 		own := err == nil && sameOrigin(u, cu)
 		resp := r.c.Do(r.ctx, Request{URL: c, Check: "mcp-connect", Accept: "application/json", NoRobots: own})
 		ev = appendN(ev, resp.N)
-		var m map[string]any
-		if resp.OK() && resp.Status == 200 && json.Unmarshal(resp.Body, &m) == nil && (m["authorization_servers"] != nil || m["resource"] != nil) {
-			return m, ev
+		var doc map[string]any
+		if resp.OK() && resp.Status == 200 && json.Unmarshal(resp.Body, &doc) == nil && (doc["authorization_servers"] != nil || doc["resource"] != nil) {
+			return doc, ev, ""
+		}
+		if unread == "" && err == nil && cu.Host != "" && (cu.Scheme == "https" || cu.Scheme == "http") && (unanswered(resp) || kind(resp) == "challenge") {
+			// (A hint that isn't a URL the probe can read is the server's own fault: not unread.)
+			unread = mcptool.Clean(c) + ": " + unreadWhy(resp)
 		}
 	}
-	return nil, ev
+	return nil, ev, unread
+}
+
+// unreadWhy says why a read settled nothing: its error or refusal, else its status.
+func unreadWhy(resp *Response) string {
+	switch {
+	case resp.Refused != "":
+		return "refused: " + mcptool.Clean(resp.Refused)
+	case resp.Error != "" || resp.Status == 0:
+		return "no answer: " + mcptool.Clean(cmp.Or(resp.Error, "none"))
+	case kind(resp) == "challenge":
+		return fmt.Sprintf("a bot wall's %d", resp.Status)
+	}
+	return fmt.Sprintf("HTTP %d", resp.Status)
 }
 
 // authServer reads RFC 8414 (or OpenID) metadata for issuer.
