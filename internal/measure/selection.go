@@ -705,15 +705,17 @@ func notRunLine(r selRow) string {
 	return strings.TrimRight(fmt.Sprintf("%-10s %s  %s", r.verdict, r.c.ID, r.detail), " ")
 }
 
-// selectionTally is a selection's last line: how many complete runs passed, and how many runs
-// weren't complete, couldn't be made, didn't run, were skipped or refused.
+// selectionTally is a selection's last line: how many rated runs (pass or fail) passed, and how many
+// runs weren't graded, were void or had no verdict, weren't complete, couldn't be made, didn't run,
+// were skipped or refused.
 func selectionTally(rows []selRow) string {
 	n := map[string]int{}
 	for _, r := range rows {
 		n[r.verdict]++
 	}
 	s := fmt.Sprintf("%d of %d passed", n["PASSED"], n["PASSED"]+n["FAILED"])
-	for _, k := range []struct{ verdict, say string }{{"INCOMPLETE", "incomplete"}, {"ERROR", "couldn't be made"},
+	for _, k := range []struct{ verdict, say string }{{"NOT GRADED", "not graded"}, {"VOID", "void"}, {"NO VERDICT", "no verdict"},
+		{"INCOMPLETE", "incomplete"}, {"ERROR", "couldn't be made"},
 		{"NOT RUN", "not run"}, {"SKIPPED", "skipped"}, {"REFUSED", "refused"}} {
 		if n[k.verdict] > 0 {
 			s += fmt.Sprintf(", %d %s", n[k.verdict], k.say)

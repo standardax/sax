@@ -14,6 +14,7 @@ import (
 	"io"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -26,6 +27,7 @@ type caseHead struct {
 	groups                   []groupReport // the case's runs, one per harness
 	read                     int           // runs read, not counted ones too
 	failedReqs, failedChecks int           // runs that failed a requirement, a check
+	runFailed                int           // runs that failed with no failed requirement (the request cap, a key rule)
 	notCounted               int
 }
 
@@ -45,7 +47,7 @@ func failureHeads(runs []reportRun) map[string]*caseHead {
 	}
 	for _, r := range runs {
 		h := head(r.Case)
-		if r.Error != "" || r.Incomplete != "" {
+		if r.Error != "" || r.Incomplete != "" || !rated(r) {
 			h.notCounted++
 			continue
 		}
@@ -58,6 +60,8 @@ func failureHeads(runs []reportRun) map[string]*caseHead {
 		}
 		if req {
 			h.failedReqs++
+		} else if r.State == verdict.StateFail {
+			h.runFailed++
 		}
 		if chk {
 			h.failedChecks++
@@ -77,7 +81,7 @@ func textFailures(rep failuresReport, heads map[string]*caseHead, read int, o Re
 			ids = append(ids, f.Case)
 		}
 	}
-	for _, n := range rep.NotCounted {
+	for _, n := range append(slices.Clip(rep.NotCounted), rep.RunFailures...) {
 		if !seen[n.Case] {
 			seen[n.Case] = true
 			ids = append(ids, n.Case)
@@ -116,6 +120,9 @@ func printCaseFailures(w io.Writer, rep failuresReport, id string, h *caseHead, 
 	if h.failedChecks > 0 {
 		meta = append(meta, textfmt.Plural(h.failedChecks, "run")+" failed checks")
 	}
+	if h.runFailed > 0 {
+		meta = append(meta, textfmt.Plural(h.runFailed, "run")+" failed with no failed requirement")
+	}
 	if h.notCounted > 0 {
 		meta = append(meta, fmt.Sprintf("%d not counted", h.notCounted))
 	}
@@ -124,12 +131,27 @@ func printCaseFailures(w io.Writer, rep failuresReport, id string, h *caseHead, 
 	if h.failedReqs+h.failedChecks == 0 {
 		fmt.Fprintln(w, "No failed requirements or checks.")
 	} else {
-		failedTable(w, h.groups, g, verbose)
+		// The table's rows: the failures of the runs counted (a run not counted lists none), as
+		// found before any cut.
+		failedTable(w, h.groups, rep.failing[id], g, verbose)
 	}
 	for i := range rep.Failures {
 		if f := &rep.Failures[i]; f.Case == id {
 			fmt.Fprintln(w)
 			printFailure(w, f, rep.contexts, g)
+		}
+	}
+	var rf []notCountedRun
+	for _, n := range rep.RunFailures {
+		if n.Case == id {
+			rf = append(rf, n)
+		}
+	}
+	if len(rf) > 0 {
+		fmt.Fprintln(w)
+		fmt.Fprintln(w, "Failed runs (no failed requirement)")
+		for _, n := range rf {
+			writeWrapped(w, n.Dir+" "+g.Sep+" "+n.Why, "  ", "    ")
 		}
 	}
 	var nc []notCountedRun
@@ -155,12 +177,12 @@ func printCaseFailures(w io.Writer, rep failuresReport, id string, h *caseHead, 
 
 // failedTable is the case's checklist with only the requirements and checks that failed (or that
 // the judge couldn't decide) in some run, beside Passed: no wordings, no metrics.
-func failedTable(w io.Writer, groups []groupReport, g textfmt.Glyphs, verbose bool) {
+func failedTable(w io.Writer, groups []groupReport, listed map[string]bool, g textfmt.Glyphs, verbose bool) {
 	failing := map[string]bool{}
 	for _, gr := range groups {
 		for _, as := range [][]assertionReport{gr.Deciding, gr.Advising} {
 			for _, a := range as {
-				if a.Applied > 0 && (a.Undecided > 0 || a.Pass.K < a.Pass.N) {
+				if a.Applied > 0 && (a.Undecided > 0 || a.Pass.K < a.Pass.N) && listed[a.ID] {
 					failing[assertionKey(a)] = true
 				}
 			}

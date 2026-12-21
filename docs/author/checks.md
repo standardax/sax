@@ -152,7 +152,9 @@ read and its `Verdicts` apply. Pass the suite the case is in; `nil` is no suite 
 stands alone. `saxtest.Drive` takes the suite the same way. `res.Holds(description)` and
 `res.HoldsNamed(name)` (the `As` name) read whether one assertion held; the first applied match counts (an arm not taken doesn't shadow the one taken), else the first.
 `res.Failed()` says why a result doesn't pass, an incomplete verdict's reason included; the zero `saxtest.Result`
-was never judged and never passes.
+was never judged and never passes. `res.Passed()` reads the deciding assertions alone; `res.State()` and
+`res.StateWhy()` are the settled state sax run counts (`pass`, `fail`, `not_graded`, `void`, `no_verdict`): a case
+whose checks all hold but that nothing proves done is `not_graded`, and a key rule can fail a run whose checks pass.
 
 When validate says a constraint "can't be shown to break" (a `sax.Custom`, a `Where`, a `sax.MatchFunc`
 without an example), give it `.ProvedBy(func(f *sax.Fake) {...})`: a record in which the violation happens.

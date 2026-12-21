@@ -43,18 +43,24 @@ const (
 )
 
 type failuresReport struct {
-	SchemaVersion int               `json:"schema_version"` // OutputVersion
-	Runs          int               `json:"runs"`
-	Failing       int               `json:"failing_runs"`
-	Failures      []failure         `json:"failures"`
-	NotCounted    []notCountedRun   `json:"not_counted,omitempty"`
-	Truncated     bool              `json:"truncated,omitempty"` // samples or rows were dropped to stay under 32 KiB
-	Paths         map[string]string `json:"paths"`               // what each run's files hold
+	SchemaVersion int             `json:"schema_version"` // OutputVersion
+	Runs          int             `json:"runs"`
+	Failing       int             `json:"failing_runs"`
+	Failures      []failure       `json:"failures"`
+	NotCounted    []notCountedRun `json:"not_counted,omitempty"`
+	// RunFailures are the failed runs (state fail) no deciding assertion failed in: the request
+	// cap, a key rule, the exercise. Their why is the state's.
+	RunFailures []notCountedRun   `json:"run_failures,omitempty"`
+	Truncated   bool              `json:"truncated,omitempty"` // samples or rows were dropped to stay under 32 KiB
+	Paths       map[string]string `json:"paths"`               // what each run's files hold
 	// RunContext is what the samples share about their runs, once per run: run_context[sample.dir],
 	// and its turns[sample.turn]. Only the runs and turns the samples name are in it (set at render,
 	// so samples dropped for the cap take their context with them).
 	RunContext map[string]*runContext `json:"run_context"`
 	contexts   map[string]*runContext // every failing run's, built once
+	// failing are the failures' assertion IDs by case, before any cut: the text's tables list
+	// them whatever the cap drops.
+	failing map[string]map[string]bool
 }
 
 // runContext is one run's: who ran it, its files, and the turns its samples' evidence is in.
@@ -203,7 +209,7 @@ func fitted(rep failuresReport, render func(failuresReport) []byte) []byte {
 		}
 		return r
 	}
-	most := len(rep.Failures) + len(rep.NotCounted)
+	most := len(rep.Failures) + len(rep.NotCounted) + len(rep.RunFailures)
 	for _, f := range rep.Failures {
 		most += len(f.Samples)
 	}
@@ -252,7 +258,8 @@ func referencedContext(r failuresReport) map[string]*runContext {
 }
 
 // dropOne drops what's least needed to fit the cap: a sample while any is left, then a run not
-// counted, then the last failure; false when there's nothing left to drop.
+// counted, then the last failure, then the last run failure; false when there's nothing left to
+// drop.
 func dropOne(r *failuresReport) bool {
 	switch {
 	case dropSample(r):
@@ -260,6 +267,8 @@ func dropOne(r *failuresReport) bool {
 		r.NotCounted = r.NotCounted[:len(r.NotCounted)-1]
 	case len(r.Failures) > 0:
 		r.Failures = r.Failures[:len(r.Failures)-1]
+	case len(r.RunFailures) > 0:
+		r.RunFailures = r.RunFailures[:len(r.RunFailures)-1]
 	default:
 		return false
 	}
@@ -288,7 +297,7 @@ func dropSample(r *failuresReport) bool {
 func buildFailures(ctx context.Context, st store.Store, runs []reportRun, formats detect.Config) (failuresReport, error) {
 	pats := formats
 	rep := failuresReport{SchemaVersion: OutputVersion, Runs: len(runs), Failures: []failure{}, Paths: maps.Clone(failurePaths),
-		contexts: map[string]*runContext{}}
+		contexts: map[string]*runContext{}, failing: map[string]map[string]bool{}}
 	byKey := map[string]*failure{}
 	var keys []string
 	for _, r := range runs {
@@ -300,6 +309,12 @@ func buildFailures(ctx context.Context, st store.Store, runs []reportRun, format
 			continue
 		case r.Incomplete != "":
 			rep.NotCounted = append(rep.NotCounted, notCountedRun{Dir: r.Dir, Case: r.Case, Why: "incomplete: " + clipLong(cl.clean(r.Incomplete)), Record: recPath})
+			continue
+		case !rated(r):
+			// Not graded, void or no verdict: out of the pass rate, as the report counts it, so its
+			// assertions aren't failures here (a keyless run's requirements fail by design).
+			rep.NotCounted = append(rep.NotCounted, notCountedRun{Dir: r.Dir, Case: r.Case,
+				Why: strings.ToLower(StateWord(r.State)) + ": " + clipLong(cl.clean(r.StateWhy)), Record: recPath})
 			continue
 		}
 		var failed []verdict.Assertion
@@ -329,11 +344,14 @@ func buildFailures(ctx context.Context, st store.Store, runs []reportRun, format
 				keys = append(keys, k)
 			}
 		}
+		if r.State == verdict.StateFail {
+			rep.Failing++
+			if !slices.ContainsFunc(failed, func(a verdict.Assertion) bool { return a.Role != verdict.RoleAdvises }) {
+				rep.RunFailures = append(rep.RunFailures, notCountedRun{Dir: r.Dir, Case: r.Case, Why: clipLong(cl.clean(r.StateWhy)), Record: recPath})
+			}
+		}
 		if len(failed) == 0 {
 			continue
-		}
-		if !r.Passed {
-			rep.Failing++
 		}
 		var record *rec.Record
 		if b, err := st.ReadFile(ctx, filepath.ToSlash(r.Dir), "record.json"); err == nil {
@@ -373,6 +391,10 @@ func buildFailures(ctx context.Context, st store.Store, runs []reportRun, format
 	for _, k := range keys {
 		if f := byKey[k]; f.Failed > 0 {
 			rep.Failures = append(rep.Failures, *f)
+			if rep.failing[f.Case] == nil {
+				rep.failing[f.Case] = map[string]bool{}
+			}
+			rep.failing[f.Case][f.ID] = true
 		}
 	}
 	// Deciding first, then the most failed, then the suite's order.
@@ -798,4 +820,10 @@ func gradingLines(g *gradingEvidence) []string {
 		lines = append(lines, "  stdout: "+g.Stdout)
 	}
 	return lines
+}
+
+// rated reports whether r counts in the pass rate: its state is pass or fail (a run read before
+// states, with none, as before).
+func rated(r reportRun) bool {
+	return r.State == "" || r.State == verdict.StatePass || r.State == verdict.StateFail
 }
