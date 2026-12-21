@@ -1,6 +1,7 @@
 package probe
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"fmt"
@@ -318,7 +319,7 @@ func describe(a mcpAnswer) string {
 		if t := mcptool.Clean(a.resp.Header["content-type"]); t != "" {
 			ct = " " + t
 		}
-		if a.kind == "unavailable" && strings.Contains(excerpt(a.resp.Body, 400), `"jsonrpc"`) {
+		if a.kind == "unavailable" && bytes.Contains(a.resp.Body, []byte(`"jsonrpc"`)) {
 			ct += ": " + mcptool.Clean(excerpt(a.resp.Body, 160)) // a gateway's JSON-RPC error, for the reader
 		}
 		return what + fmt.Sprintf("%s (%d%s)", a.kind, a.resp.Status, ct)
@@ -423,6 +424,7 @@ func (r *run) protectedResource(endpoint, hinted string) (m map[string]any, ev [
 	}
 	cands := []string{hinted, u.Scheme + "://" + u.Host + "/.well-known/oauth-protected-resource" + strings.TrimSuffix(u.Path, "/"),
 		u.Scheme + "://" + u.Host + "/.well-known/oauth-protected-resource"}
+	hintAnswered := false // the 401's resource_metadata answered for certain: a client reads it alone
 	for _, c := range uniq(cands...) {
 		// OAuth metadata on the MCP server's own origin is read past robots.txt (an MCP client
 		// reads it so); a resource_metadata hint naming another origin obeys that origin's.
@@ -434,10 +436,17 @@ func (r *run) protectedResource(endpoint, hinted string) (m map[string]any, ev [
 		if resp.OK() && resp.Status == 200 && json.Unmarshal(resp.Body, &doc) == nil && (doc["authorization_servers"] != nil || doc["resource"] != nil) {
 			return doc, ev, ""
 		}
-		if unread == "" && err == nil && cu.Host != "" && (cu.Scheme == "https" || cu.Scheme == "http") && (unanswered(resp) || kind(resp) == "challenge") {
-			// (A hint that isn't a URL the probe can read is the server's own fault: not unread.)
+		readable := err == nil && cu.Host != "" && (cu.Scheme == "https" || cu.Scheme == "http") // else the hint is the server's own fault
+		settledNothing := unanswered(resp) || kind(resp) == "challenge"
+		if c == hinted && hinted != "" && (!readable || !settledNothing) {
+			hintAnswered = true
+		}
+		if unread == "" && readable && settledNothing {
 			unread = mcptool.Clean(c) + ": " + unreadWhy(resp)
 		}
+	}
+	if hintAnswered {
+		unread = "" // what the well-known paths said doesn't change a hint that answered
 	}
 	return nil, ev, unread
 }

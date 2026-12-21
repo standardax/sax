@@ -159,3 +159,31 @@ func TestMCPGatewayRPCErrorIsUnavailable(t *testing.T) {
 		}
 	}
 }
+
+// The 401's resource_metadata answering 404 fails mcp-oauth-metadata, whatever the well-known
+// paths said: a client reads the hint alone.
+func TestMCPOAuthHintThatAnswersDecides(t *testing.T) {
+	srv := httptest.NewServer(wrapHandler{inner: &site{mcp: "oauth"}, fn: func(w http.ResponseWriter, r *http.Request) bool {
+		if !strings.HasPrefix(r.Host, "mcp.vendor.test") {
+			return false
+		}
+		switch r.URL.Path {
+		case "/.well-known/oauth-protected-resource/mcp": // the hint
+			http.NotFound(w, r)
+			return true
+		case "/.well-known/oauth-protected-resource":
+			w.WriteHeader(503)
+			return true
+		}
+		return false
+	}})
+	defer srv.Close()
+	rep := Run(context.Background(), testClient(srv), Target{Main: "http://vendor.test/", Docs: []string{"http://docs.vendor.test/"},
+		API: "http://api.vendor.test/v1", APIProbe: "http://api.vendor.test/v1/widgets", OpenAPI: "http://docs.vendor.test/openapi.json",
+		MCP: "http://mcp.vendor.test/mcp"})
+	for _, r := range rep.Results {
+		if r.ID == "mcp-oauth-metadata" && r.Status != Fail {
+			t.Errorf("hint 404, fallback 503: %v: %s", r.Status, r.Summary)
+		}
+	}
+}
