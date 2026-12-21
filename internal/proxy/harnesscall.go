@@ -26,6 +26,8 @@ type HarnessKey struct {
 	// process in the sandbox: once its metered calls have spent it (or one couldn't be metered),
 	// every later metered call is refused. 0: metered, no cap.
 	CapUSD float64 `json:"cap_usd,omitempty"`
+	// Closed: every metered call is refused (a suite's budget with nothing left), whatever CapUSD.
+	Closed bool `json:"closed,omitempty"`
 	// Prices are the models' prices by the names the provider's API uses (sax's table), and
 	// Ceiling the price of a model they lack: the table's highest rates.
 	Prices  map[string]HarnessPrice `json:"prices,omitempty"`

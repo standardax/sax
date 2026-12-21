@@ -251,14 +251,15 @@ func loopN(n int) func(Handle) {
 // their prefix, and agy's names of a model under the API's, the run's model's winning.
 func TestHarnessMeterConfig(t *testing.T) {
 	for _, c := range []struct {
-		spec Spec
-		want float64
+		spec   Spec
+		want   float64
+		closed bool
 	}{
-		{Spec{}, 0}, {Spec{USD: 2}, 2}, {Spec{USD: 2, BudgetSet: true, BudgetLeft: 1}, 1}, {Spec{BudgetSet: true, BudgetLeft: 0}, 1e-12},
+		{Spec{}, 0, false}, {Spec{USD: 2}, 2, false}, {Spec{USD: 2, BudgetSet: true, BudgetLeft: 1}, 1, false}, {Spec{BudgetSet: true, BudgetLeft: 0}, 0, true},
 	} {
 		r := &run{spec: c.spec}
-		if got := r.harnessCapUSD(); got != c.want {
-			t.Errorf("%+v: cap %v, want %v", c.spec, got, c.want)
+		if got, closed := r.harnessCapUSD(); got != c.want || closed != c.closed {
+			t.Errorf("%+v: cap %v closed %v, want %v %v", c.spec, got, closed, c.want, c.closed)
 		}
 	}
 	table := map[string]price.Price{
@@ -273,6 +274,15 @@ func TestHarnessMeterConfig(t *testing.T) {
 	}
 	if ceiling.Input != 3 || ceiling.Output != 15 {
 		t.Errorf("ceiling %+v", ceiling)
+	}
+	// A custom price under a nested model's bare ID (PriceName's fallback) is the meter's too.
+	table["acme/widget"] = price.Price{Input: 4, Output: 8}
+	r = &run{spec: Spec{Harness: "opencode", Model: "openrouter/acme/widget"}, h: lookupHarness("opencode"), prices: table}
+	if r.priceModel() != "acme/widget" {
+		t.Fatalf("price model %q", r.priceModel())
+	}
+	if prices, _ := r.meterPrices(); prices["acme/widget"].Input != 4 {
+		t.Errorf("acme/widget not in the meter's prices: %+v", prices["acme/widget"])
 	}
 	r = &run{spec: Spec{Harness: "agy", Model: "gemini-4-neon-high"}, h: lookupHarness("agy"), prices: table}
 	if prices, _ = r.meterPrices(); prices["gemini-4-neon"].Input != 2.5 {

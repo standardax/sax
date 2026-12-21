@@ -236,7 +236,14 @@ func (p *Proxy) closeSockets() {
 	for t := range p.sockets {
 		open = append(open, t)
 	}
+	harness := make([]*harnessSocket, 0, len(p.harnessSockets))
+	for s := range p.harnessSockets {
+		harness = append(harness, s)
+	}
 	p.wsMu.Unlock()
+	for _, s := range harness {
+		s.Close() // what it had pending counts unmetered (end), before the meter drains
+	}
 	for _, t := range open {
 		t.rwc.Close() // no more traffic: what's crossed so far is what the line keeps
 		t.end()

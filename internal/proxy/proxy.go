@@ -78,6 +78,9 @@ type Proxy struct {
 	// sockets are the WebSockets open now, whose lines are written when they close (websocket.go).
 	wsMu    sync.Mutex
 	sockets map[*wsTap]bool
+	// harnessSockets are the metered harness WebSockets open now (harnesssocket.go), closed at
+	// Shutdown before the meter drains, so each counts what it had pending.
+	harnessSockets map[*harnessSocket]bool
 
 	// Transport sends requests upstream. New sets one that ignores proxy variables, never
 	// asks for compression itself, may speak HTTP/2 and dials only addresses dialAllowed allows;
@@ -1081,7 +1084,7 @@ func (p *Proxy) inbound(r *http.Request, e *entry, resp *http.Response) error {
 			return nil
 		}
 		if rwc, ok := resp.Body.(io.ReadWriteCloser); ok && e.call != nil && e.call.Meter != "" {
-			resp.Body = newHarnessSocket(p.hm, e.call.Meter, rwc) // each response on it metered
+			resp.Body = p.openHarnessSocket(e.call.Meter, rwc) // each response on it metered
 		}
 		p.finish(e)
 		return nil
@@ -1100,7 +1103,7 @@ func (p *Proxy) inbound(r *http.Request, e *entry, resp *http.Response) error {
 	}
 	if e.call != nil && e.call.Meter != "" && resp.StatusCode/100 == 2 {
 		cm := newCallMeter(e.call.Meter, e.reqModel, e.call.PerCallUSD, resp.Header.Get("Content-Type"), resp.Header.Get("Content-Encoding"))
-		cm.onID = p.hm.markSeen
+		cm.hm = p.hm
 		resp.Body = &meterReader{rc: resp.Body, cm: cm, left: declaredLength(resp.Header), done: p.hm.count}
 	}
 	resp.Body = &lastRead{rc: resp.Body, left: declaredLength(resp.Header), done: func() { p.finish(e) }}
