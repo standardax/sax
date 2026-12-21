@@ -98,7 +98,7 @@ func (s *Sandbox) ReadProxyFileFrom(ctx context.Context, name string, off int64)
 		return readFileFrom(filepath.Join(s.ProxyOut(), name), off, s.saveErr)
 	}
 	b, err := tailProxyOut(ctx, s.proxy, name, off)
-	if err == nil || errors.Is(err, fs.ErrNotExist) {
+	if err == nil || errors.Is(err, fs.ErrNotExist) || errors.Is(err, errShorterThanRead) {
 		return b, err
 	}
 	whole, werr := readProxyOut(ctx, s.proxy, name)
@@ -115,8 +115,11 @@ func (s *Sandbox) ReadProxyFileFrom(ctx context.Context, name string, off int64)
 // proxy only appends, so what's past off can't be told from what was lost. The caller reads it
 // whole again, and its own check says the record is damaged.
 func shorterThanRead(name string, size, off int64) error {
-	return fmt.Errorf("sandbox: the proxy's %s holds %d bytes, fewer than the %d already read", name, size, off)
+	return fmt.Errorf("sandbox: the proxy's %s holds %d bytes, %w the %d already read", name, size, errShorterThanRead, off)
 }
+
+// errShorterThanRead is shorterThanRead's error, for errors.Is.
+var errShorterThanRead = errors.New("fewer than")
 
 // readFileFrom is path's content past off, at most maxProxyFile-off bytes; a missing file whose
 // save failed (saveErr) may not have been saved, not never written.
@@ -144,11 +147,33 @@ func readFileFrom(path string, off int64, saveErr error) ([]byte, error) {
 	return b, err
 }
 
+// tailProxyScript reads $1 past $2 bytes: first its size (stat), so a file now shorter than what
+// was read of it exits tailShortExit with its size on stderr instead of reading as nothing new,
+// as the saved copy does (shorterThanRead). It needs /bin/sh and /usr/bin/stat in the proxy's image
+// (Debian's, as sax/proxy-base); without them a read falls back to a whole copy.
+const tailProxyScript = `n=$(/usr/bin/stat -c %s -- "$1") || exit 1
+if [ "$n" -lt "$2" ]; then printf '%s\n' "$n" >&2; exit 64; fi
+exec /usr/bin/tail -c +"$(($2 + 1))" -- "$1"`
+
+// missingFile reports stat's or tail's own message for a file that isn't there ("stat: cannot
+// statx '…': No such file or directory", "tail: cannot open '…' for reading: …"), never a shell's
+// for a missing stat or tail binary (a proxy image without them reads every file by a whole copy).
+func missingFile(stderr string) bool {
+	if !strings.Contains(stderr, "No such file or directory") {
+		return false
+	}
+	return strings.Contains(stderr, "stat: cannot stat") || strings.Contains(stderr, "stat: cannot statx") ||
+		strings.Contains(stderr, "tail: cannot open")
+}
+
+// tailShortExit is tailProxyScript's exit status for a file shorter than the offset.
+const tailShortExit = 64
+
 // tailProxyOut is the proxy's out_dir file name past off, read in its container by tail as the
-// proxy's user, at most maxProxyFile-off bytes.
+// proxy's user, at most maxProxyFile-off bytes; a file now shorter than off is shorterThanRead.
 func tailProxyOut(ctx context.Context, container, name string, off int64) ([]byte, error) {
 	args := append([]string{"exec", "-u", strconv.Itoa(proxyUID)}, sysEnvArgs()...)
-	args = append(args, container, "/usr/bin/tail", "-c", "+"+strconv.FormatInt(off+1, 10), "--", ProxyOutDir+"/"+name)
+	args = append(args, container, "/bin/sh", "-c", tailProxyScript, "sh", ProxyOutDir+"/"+name, strconv.FormatInt(off, 10))
 	cctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	cmd := exec.CommandContext(cctx, "docker", args...)
@@ -170,11 +195,18 @@ func tailProxyOut(ctx context.Context, container, name string, off int64) ([]byt
 		_, _ = io.Copy(io.Discard, out)
 	}
 	werr := cmd.Wait()
+	var ee *exec.ExitError
 	switch {
 	case tooBig:
 		return nil, fmt.Errorf("sandbox: the proxy's %s is larger than %d bytes", name, maxProxyFile)
-	case werr != nil && strings.Contains(stderr.String(), "No such file or directory") && strings.Contains(stderr.String(), "tail:"):
+	case werr != nil && missingFile(stderr.String()):
 		return nil, fmt.Errorf("sandbox: the proxy's %s: %w", name, fs.ErrNotExist)
+	case werr != nil && errors.As(werr, &ee) && ee.ExitCode() == tailShortExit:
+		size, perr := strconv.ParseInt(strings.TrimSpace(stderr.String()), 10, 64)
+		if perr != nil {
+			return nil, fmt.Errorf("sandbox: reading the proxy's %s from %d: shorter than that, size unread: %s", name, off, strings.TrimSpace(stderr.String()))
+		}
+		return nil, shorterThanRead(name, size, off)
 	case werr != nil:
 		return nil, fmt.Errorf("sandbox: reading the proxy's %s from %d: %v: %s", name, off, werr, strings.TrimSpace(stderr.String()))
 	case rerr != nil:

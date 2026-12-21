@@ -361,7 +361,18 @@ func TestVendorSpendCapInARun(t *testing.T) {
 	if len(statuses) != 3 || statuses[0] != 200 || statuses[1] != 402 || statuses[2] != 200 {
 		t.Fatalf("statuses %v", statuses)
 	}
-	if !v.Passed() || rc.Requests[1].Refused != "vendor spend cap" || rc.Requests[1].Blocked != "" {
+	// The record holds the three POSTs in order, with a CONNECT line wherever a tunnel ended (the
+	// client may open a new connection after the refusal, and a tunnel's line is written when it
+	// closes): only the second POST is refused.
+	var posts []rec.Request
+	for _, q := range rc.Requests {
+		if q.Method == "POST" {
+			posts = append(posts, q)
+		} else if q.Refused != "" {
+			t.Fatalf("a %s refused: %+v", q.Method, rc.Requests)
+		}
+	}
+	if !v.Passed() || len(posts) != 3 || posts[0].Refused != "" || posts[1].Refused != "vendor spend cap" || posts[1].Blocked != "" || posts[2].Refused != "" {
 		t.Fatalf("verdict %+v, requests %+v", v, rc.Requests)
 	}
 	if notes := strings.Join(v.Notes, "\n"); !strings.Contains(notes, "vendor spend: $0.0400 counted from the declared charges over 2 requests (cap $0.04); 1 refused at the cap") {

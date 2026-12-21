@@ -584,15 +584,18 @@ sleep 600
 	const whole = "{\"n\":1}\n{\"n\":2}\n{\"n\":3}\n"
 	check := func(when string) {
 		t.Helper()
-		for _, off := range []int64{0, 8, int64(len(whole)), 100} {
+		for _, off := range []int64{0, 8, int64(len(whole))} {
 			b, err := sb.ReadProxyFileFrom(ctx, "requests.jsonl", off)
-			want := ""
-			if off < int64(len(whole)) {
-				want = whole[off:]
-			}
-			if err != nil || string(b) != want {
+			if want := whole[off:]; err != nil || string(b) != want {
 				t.Errorf("%s, from %d: %q %v, want %q", when, off, b, err, want)
 			}
+		}
+		// Past its end is a file shorter than what was read of it: an error in every state (the
+		// runner reads it whole again and its own check says the record is damaged), never an empty
+		// read that hides the loss.
+		if b, err := sb.ReadProxyFileFrom(ctx, "requests.jsonl", 100); err == nil || errors.Is(err, fs.ErrNotExist) || !errors.Is(err, errShorterThanRead) ||
+			!strings.Contains(err.Error(), "holds 24 bytes, fewer than the 100 already read") {
+			t.Errorf("%s, from 100: %q %v, want the shorter-than-read error", when, b, err)
 		}
 		if _, err := sb.ReadProxyFileFrom(ctx, "record-error.json", 3); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("%s: a missing file: %v", when, err)
@@ -602,6 +605,13 @@ sleep 600
 		}
 	}
 	check("running")
+	// The running read is the proxy's own file by tail, which says so itself (no whole copy behind it).
+	if _, err := tailProxyOut(ctx, sb.proxy, "requests.jsonl", 100); !errors.Is(err, errShorterThanRead) {
+		t.Errorf("tail from 100: %v, want the shorter-than-read error", err)
+	}
+	if b, err := tailProxyOut(ctx, sb.proxy, "requests.jsonl", 8); err != nil || string(b) != whole[8:] {
+		t.Errorf("tail from 8: %q %v", b, err)
+	}
 	if err := sb.StopProxy(ctx, time.Second); err != nil {
 		t.Fatal(err)
 	}
