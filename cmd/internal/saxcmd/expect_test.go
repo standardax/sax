@@ -29,7 +29,7 @@ func judgeTask(t *testing.T, c *Config, mode string, p sax.Proof) (passed, apiFa
 	check := tc.Check
 	tc.Check = func(tt *sax.T, r *sax.Record) { check(tt, r); pk = pkr.pack(r) }
 	res := saxtest.Judge(t, buildSuite(c, ".", ".", mode), tc, p)
-	return res.Passed(), res.HoldsNamed(apiCallsName), pk
+	return res.AssertionsPassed(), res.HoldsNamed(apiCallsName), pk
 }
 
 // api-calls-succeed on made-up APIs: an endpoint whose last call failed fails the run; a failure
@@ -535,7 +535,7 @@ func judgeTaskNotes(t *testing.T, c *Config, mode string, p sax.Proof) (passed b
 	check := tc.Check
 	tc.Check = func(tt *sax.T, r *sax.Record) { check(tt, r); pk = pkr.pack(r) }
 	res := saxtest.Judge(t, buildSuite(c, ".", ".", mode), tc, p)
-	return res.Passed(), res.Run().Notes, pk
+	return res.AssertionsPassed(), res.Run().Notes, pk
 }
 
 // What isn't the API's failure is excused, with a note, never Unresolved: a guessed docs page
