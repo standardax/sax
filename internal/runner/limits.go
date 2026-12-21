@@ -371,6 +371,9 @@ func (r *run) refuseUnpricedMetered() error {
 		metered = metered || c.Meter != "" && c.Meter != harnessapi.MeterPerCall
 	}
 	model := strings.ToLower(strings.TrimSpace(cmpOr(s.Model, r.h.Defaults.Model)))
+	if i := strings.LastIndex(model, "["); i > 0 && strings.HasSuffix(model, "]") {
+		model = model[:i] // a context-window variant ("[1m]"), which Claude Code drops from its calls
+	}
 	if !metered || !strings.Contains(model, "-") {
 		return nil
 	}
@@ -380,7 +383,11 @@ func (r *run) refuseUnpricedMetered() error {
 			return nil
 		}
 	}
-	return fmt.Errorf("case %s: a spend cap applies and sax has no price for %s's model %s, so the proxy would refuse its model calls: run a model sax prices (the harness's default is one)", s.CaseID, s.Harness, model)
+	hint := "run a model sax prices"
+	if _, ok := r.prices[r.h.Defaults.Model]; ok {
+		hint += " (the harness's default is one)"
+	}
+	return fmt.Errorf("case %s: a spend cap applies and sax has no price for %s's model %s, so the proxy would refuse its model calls: %s", s.CaseID, s.Harness, model, hint)
 }
 
 // priceModel is the name the run's turns are priced under, as far as it's known before they run

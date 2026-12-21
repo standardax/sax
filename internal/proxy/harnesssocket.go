@@ -67,17 +67,17 @@ type startedResponse struct {
 func (p *Proxy) openHarnessSocket(kind string, rwc io.ReadWriteCloser) *harnessSocket {
 	s := newHarnessSocket(p.hm, kind, rwc)
 	s.keyOn = p.harnessKeyOn
+	s.onEnd = func() {
+		p.wsMu.Lock()
+		delete(p.harnessSockets, s)
+		p.wsMu.Unlock()
+	}
 	p.wsMu.Lock()
 	if p.harnessSockets == nil {
 		p.harnessSockets = map[*harnessSocket]bool{}
 	}
 	p.harnessSockets[s] = true
 	p.wsMu.Unlock()
-	s.onEnd = func() {
-		p.wsMu.Lock()
-		delete(p.harnessSockets, s)
-		p.wsMu.Unlock()
-	}
 	return s
 }
 
@@ -193,8 +193,8 @@ func (s *harnessSocket) serverMessage(m []byte) []socketEnd {
 	if t := s.hm.key.serverTool(v["response"]); t != "" && s.serverTool == "" {
 		s.serverTool = t
 	}
-	// Once the provider reported a tool no request should have brought, no response on the socket
-	// is seen (it closes): one may hold that tool's state.
+	// Once the provider reported a tool no request should have brought, no response the socket
+	// reads from then on is seen (it closes): one may hold that tool's state.
 	tainted := s.serverTool != ""
 	if tainted {
 		s.hm.taint(id)

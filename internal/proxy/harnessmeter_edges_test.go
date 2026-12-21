@@ -74,7 +74,7 @@ func TestHarnessAnswerModelUnpriced(t *testing.T) {
 	}
 	answer = `{"type":"message","usage":{"input_tokens":1000000,"output_tokens":0}}`
 	e.harnessCall("/v1/messages", `{"model":"claude-haiku-5-5"}`)
-	if hs2 := e.harnessSpend(); hs2.Unpriced != 1 || hs2.Calls != 2 {
+	if hs2 := e.harnessSpend(); hs2.Unpriced != 1 || hs2.Calls != 2 || !near(hs2.USD-hs.USD, meterPrices["claude-haiku-5-5"].Input) {
 		t.Errorf("an answer naming no model: %+v, want it priced as the request's", hs2)
 	}
 }
@@ -93,6 +93,12 @@ func TestHarnessStartedThenErrorUnmetered(t *testing.T) {
 			"event: error\ndata: {\"type\":\"error\",\"code\":\"server_error\"}\n\n", 0},
 		{"anthropic started", "/v1/messages", `{"model":"claude-haiku-5-5","stream":true}`,
 			"event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-haiku-5-5\",\"usage\":{\"input_tokens\":10,\"output_tokens\":1}}}\n\nevent: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\"}}\n\n", 1},
+		{"responses error, then its failed response with usage", "/v1/responses", `{"model":"gpt-6.2-sol","stream":true,"input":"hi"}`,
+			"event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"rx\"}}\n\nevent: error\ndata: {\"type\":\"error\"}\n\nevent: response.failed\ndata: {\"type\":\"response.failed\",\"response\":{\"id\":\"rx\",\"status\":\"failed\",\"model\":\"gpt-6.2-sol\",\"usage\":{\"input_tokens\":10,\"output_tokens\":1}}}\n\n", -1},
+		{"chat started", "/v1/chat/completions", `{"model":"gpt-6.2-sol","stream":true}`,
+			"data: {\"model\":\"gpt-6.2-sol\",\"choices\":[{\"delta\":{\"content\":\"hi\"}}],\"error\":null}\n\ndata: {\"error\":{\"message\":\"x\"}}\n\n", 1},
+		{"gemini started", "/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse", `{"contents":[]}`,
+			"data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"hi\"}]}}]}\n\ndata: {\"error\":{\"code\":500}}\n\n", 1},
 		{"anthropic before start", "/v1/messages", `{"model":"claude-haiku-5-5","stream":true}`,
 			"event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\"}}\n\n", 0},
 	} {
@@ -103,8 +109,12 @@ func TestHarnessStartedThenErrorUnmetered(t *testing.T) {
 			io.WriteString(w, stream)
 		})
 		e.harnessCall(c.path, c.body)
-		if hs := e.harnessSpend(); hs.Unmetered != c.unmetered || hs.Calls != 0 {
-			t.Errorf("%s: %+v, want unmetered %d and no metered call", c.name, hs, c.unmetered)
+		calls := 0
+		if c.unmetered < 0 { // metered from the response's own usage
+			c.unmetered, calls = 0, 1
+		}
+		if hs := e.harnessSpend(); hs.Unmetered != c.unmetered || hs.Calls != calls {
+			t.Errorf("%s: %+v, want unmetered %d and %d metered calls", c.name, hs, c.unmetered, calls)
 		}
 	}
 }

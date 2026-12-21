@@ -108,6 +108,7 @@ func (cm *callMeter) result() (usage, bool) {
 		}
 	}
 	cm.u.reqModel = cm.reqModel
+	cm.u.variants = cm.kind == MeterOpenAIChat
 	switch {
 	case cm.over || cm.broken:
 		return cm.u, false
@@ -313,6 +314,7 @@ func (cm *callMeter) response(r map[string]json.RawMessage) {
 	}
 	if raw := r["usage"]; len(raw) > 0 && string(raw) != "null" && json.Unmarshal(raw, &u) == nil {
 		cm.seen = true
+		cm.errored = false // the response's own usage, after an error: its spend is known
 		cm.u.tokens.Input, cm.u.tokens.Output = u.InputTokens, u.OutputTokens
 		if u.InputTokensDetails != nil {
 			cm.u.tokens.Cached = u.InputTokensDetails.CachedTokens

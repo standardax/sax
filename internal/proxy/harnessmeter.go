@@ -333,7 +333,8 @@ func MeterNames(model string) []string {
 // usage is one call's usage as a provider reported it.
 type usage struct {
 	model    string // the model the answer named
-	reqModel string // the model the request named, priced when the answer's isn't in the table
+	reqModel string // the model the request named, priced when the answer names none
+	variants bool   // the answer may name a variant of the request's model (Chat Completions' providers)
 	tokens   price.Tokens
 	free     bool    // the call ended in the provider's error before any usage: nothing billed
 	usd      float64 // a fixed price (MeterPerCall), used instead of tokens
@@ -377,11 +378,18 @@ func (m *harnessMeter) count(u usage, metered bool) {
 // call says it's a metered call answered. False when it can't be priced (a number out of range).
 func (m *harnessMeter) price(u usage, call bool) bool {
 	// The answer's model is priced, the request's only when the answer names none: an answer
-	// naming a model the table lacks is priced at its highest rates, and counted unpriced.
+	// naming a model the table lacks is priced at its highest rates, and counted unpriced. A Chat
+	// Completions provider's answer often names a variant of the model asked for (a provider's
+	// prefix, a version): one the table lacks is priced as the request's, still counted unpriced.
 	if strings.TrimSpace(u.model) == "" {
 		u.model = u.reqModel
 	}
 	p, known := m.priceOf(u.model)
+	if !known && u.variants {
+		if rp, ok := m.priceOf(u.reqModel); ok {
+			p = rp
+		}
+	}
 	usd := p.SearchFeeOr(m.search).Cost(u.tokens)
 	if math.IsNaN(usd) || math.IsInf(usd, 0) || usd < 0 {
 		return false

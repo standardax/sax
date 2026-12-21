@@ -234,6 +234,7 @@ func TestRefuseUnpricedCappedRun(t *testing.T) {
 		{"claude code unknown model", "claude-code", "claude-unknown", 1, 0, false, true},
 		{"claude code dated model", "claude-code", "claude-sonnet-5-5-20261001", 1, 0, false, false},
 		{"claude code alias", "claude-code", "sonnet", 1, 0, false, false},
+		{"claude code 1m context", "claude-code", "claude-sonnet-5-5[1m]", 1, 0, false, false},
 		{"claude code default", "claude-code", "", 0, 0, true, false},
 		{"claude code unknown model, no cap", "claude-code", "claude-unknown", 0, 0, false, false},
 	}
