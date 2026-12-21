@@ -10,7 +10,6 @@ import (
 	"sync"
 
 	"github.com/standardax/sax/internal/pattern"
-	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/redact"
 )
 
@@ -142,12 +141,12 @@ func (sh keylessShape) counts(k Keyless, q url.Values, token bool) bool {
 }
 
 // keyless counts a request to host and path against every keyless credential whose scope (or token URL) it's in, and
-// returns why it's refused ("" when it isn't; it's still counted): past one's cap (k.limit()) on the requests that show a
-// key or write (keylessShape.counts), rec.RefusedKeylessCap; else past KeylessReadCap on all of them,
-// rec.RefusedKeylessReadCap. The harness's own requests are never counted or refused.
-func (p *Proxy) keyless(scheme, host, path string, q url.Values, harness bool, sh keylessShape) (why string) {
+// returns whether it's refused (it's still counted): overKey past one's cap (k.limit()) on the requests that show a key
+// or write (keylessShape.counts; rec.RefusedKeylessCap), overRead past KeylessReadCap on all of them
+// (rec.RefusedKeylessReadCap). The harness's own requests are never counted or refused.
+func (p *Proxy) keyless(scheme, host, path string, q url.Values, harness bool, sh keylessShape) (overKey, overRead bool) {
 	if harness || len(p.cfg.Keyless) == 0 {
-		return ""
+		return false, false
 	}
 	// Read loosely too (a cap carries no real value): "/V1/jobs" counts against "/v1/*".
 	in := func(s pattern.Spec) bool {
@@ -165,17 +164,17 @@ func (p *Proxy) keyless(scheme, host, path string, q url.Values, harness bool, s
 			p.keyCount.n, p.keyCount.all = map[string]int{}, map[string]int{}
 		}
 		p.keyCount.all[k.Name]++
-		if p.keyCount.all[k.Name] > KeylessReadCap && why == "" {
-			why = rec.RefusedKeylessReadCap
+		if p.keyCount.all[k.Name] > KeylessReadCap {
+			overRead = true
 		}
 		if sh.counts(k, q, token) {
 			p.keyCount.n[k.Name]++
 			if p.keyCount.n[k.Name] > k.limit() {
-				why = rec.RefusedKeylessCap
+				overKey = true
 			}
 		}
 	}
-	return why
+	return overKey, overRead
 }
 
 // keylessUsing adds to using the keyless credentials whose placeholder the request carries

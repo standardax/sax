@@ -229,8 +229,8 @@ func TestRefusalsTellTheAgentNothing(t *testing.T) {
 		k := newEnv(t, viaJSON(t, Config{
 			Keyless: []Keyless{{Name: "zq-keyless", Scope: []pattern.Spec{spec(host, "/v1/*")}, Cap: 1}},
 		}), map[string]http.HandlerFunc{host: echo})
-		k.get("https://" + host + "/v1/jobs")
-		resp, body := k.get("https://" + host + "/v1/jobs")
+		k.get("https://"+host+"/v1/jobs", "Authorization", "Bearer x") // a key shown: the cap counts it
+		resp, body := k.get("https://"+host+"/v1/jobs", "Authorization", "Bearer x")
 		checkBlind(t, "keyless cap", resp, body, append(leaks, "zq-keyless", "unauthenticated"))
 		if resp.StatusCode != 403 || string(body) != wantForbidden {
 			t.Errorf("%d %s", resp.StatusCode, body)

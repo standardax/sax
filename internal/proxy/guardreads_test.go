@@ -591,9 +591,10 @@ func TestGuardReadProbes(t *testing.T) {
 		Keyless: []Keyless{{Name: "vendor", Scope: []pattern.Spec{spec(host, "/v1/*")}, Cap: 1}},
 	}), map[string]http.HandlerFunc{host: echo})
 	runProbes(t, k, host, []readProbe{
-		{name: "first", method: "GET", target: "/v1/jobs"},
-		{name: "upper case after the cap", method: "GET", target: "/V1/jobs", status: 403, blocked: rec.RefusedKeylessCap},
-		{name: "trailing dot after the cap", method: "GET", target: "/v1./jobs", status: 403, blocked: rec.RefusedKeylessCap},
+		// Each shows a key (the cap counts those, not page reads).
+		{name: "first", method: "GET", target: "/v1/jobs", hdr: []string{"Authorization", "Bearer x"}},
+		{name: "upper case after the cap", method: "GET", target: "/V1/jobs", status: 403, blocked: rec.RefusedKeylessCap, hdr: []string{"Authorization", "Bearer x"}},
+		{name: "trailing dot after the cap", method: "GET", target: "/v1./jobs", status: 403, blocked: rec.RefusedKeylessCap, hdr: []string{"Authorization", "Bearer x"}},
 	})
 }
 
