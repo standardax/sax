@@ -821,6 +821,11 @@ func apiReached(r *Record, c Case, hosts []string) bool {
 			serverCred[m.Credential.Name] = true
 		}
 	}
+	for _, cr := range creds {
+		if _, ok := cr.Flow.(MCPOAuth); ok {
+			serverCred[cr.Name] = true // an MCP server's token wherever it's declared
+		}
+	}
 	anyHost := len(creds) == 0 && len(mcpServers) == 0 ||
 		slices.ContainsFunc(creds, func(cr Credential) bool { return len(cr.Scope) == 0 && !serverCred[cr.Name] })
 	ask := askTurns(rr)
