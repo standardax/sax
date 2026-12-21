@@ -79,9 +79,10 @@ func TestHarnessAnswerModelUnpriced(t *testing.T) {
 	}
 }
 
-// A stream the provider began and then ended in an error is unmetered (what was read still
-// counted), never free: a Responses stream after response.created, an Anthropic stream after
-// message_start. An error before anything began bills nothing.
+// A stream the provider began and then ended in an error before reporting any usage is unmetered
+// (what was read still counted), never free (one that reported usage is priced as a partial
+// answer: TestHarnessPartialAnswerPriced): a Responses stream after response.created, a Chat
+// Completions or Gemini stream after a chunk. An error before anything began bills nothing.
 func TestHarnessStartedThenErrorUnmetered(t *testing.T) {
 	for _, c := range []struct {
 		name, path, body, stream string
@@ -91,8 +92,8 @@ func TestHarnessStartedThenErrorUnmetered(t *testing.T) {
 			"event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"rx\"}}\n\nevent: error\ndata: {\"type\":\"error\",\"code\":\"server_error\"}\n\n", 1},
 		{"responses before start", "/v1/responses", `{"model":"gpt-6.2-sol","stream":true,"input":"hi"}`,
 			"event: error\ndata: {\"type\":\"error\",\"code\":\"server_error\"}\n\n", 0},
-		{"anthropic started", "/v1/messages", `{"model":"claude-haiku-5-5","stream":true}`,
-			"event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-haiku-5-5\",\"usage\":{\"input_tokens\":10,\"output_tokens\":1}}}\n\nevent: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\"}}\n\n", 1},
+		{"anthropic started, its usage reported: partial", "/v1/messages", `{"model":"claude-haiku-5-5","stream":true}`,
+			"event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-haiku-5-5\",\"usage\":{\"input_tokens\":10,\"output_tokens\":1}}}\n\nevent: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\"}}\n\n", -1},
 		{"responses error, then its failed response with usage", "/v1/responses", `{"model":"gpt-6.2-sol","stream":true,"input":"hi"}`,
 			"event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"rx\"}}\n\nevent: error\ndata: {\"type\":\"error\"}\n\nevent: response.failed\ndata: {\"type\":\"response.failed\",\"response\":{\"id\":\"rx\",\"status\":\"failed\",\"model\":\"gpt-6.2-sol\",\"usage\":{\"input_tokens\":10,\"output_tokens\":1}}}\n\n", -1},
 		{"chat started", "/v1/chat/completions", `{"model":"gpt-6.2-sol","stream":true}`,

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 
@@ -36,6 +37,17 @@ type callMeter struct {
 	failed   bool // the provider ended the answer with an error
 	started  bool // the provider began the answer (a stream's first event of it): it may bill for it
 	errored  bool // a stream's error event: started before it, its spend is unknown
+	// streamed is the bytes of output the stream delivered (text, thinking, tool call arguments),
+	// counted toward a conservative output estimate when an error cuts it (partial).
+	streamed int64
+	// serverTools are the provider-side tool blocks an Anthropic stream started (web search):
+	// their searches and the input they add are reported only later, in message_delta.
+	serverTools int64
+	// hidden: the answer began output the stream doesn't show in full (Anthropic thinking, which is
+	// billed whole but streamed summarized or redacted); maxOut the most output tokens the request
+	// asked for (its bound), 0 when unknown.
+	hidden bool
+	maxOut int64
 	// hm, when set, is told a response's ID as soon as the stream names it (markSeen), and of a
 	// response the provider reports with a provider-side tool the harness isn't allowed (the
 	// backstop: refuseTool, taint).
@@ -112,9 +124,15 @@ func (cm *callMeter) result() (usage, bool) {
 	switch {
 	case cm.over || cm.broken:
 		return cm.u, false
+	case cm.errored && cm.started && cm.seen && cm.u.tokens.Input > 0 && cm.u.tokens.Searches >= cm.serverTools &&
+		(!cm.hidden || cm.maxOut > 0):
+		// An error in a stream the provider had begun, after it reported its input (and every
+		// search it ran): priced conservatively (partial), so the run goes on.
+		cm.partial()
+		return cm.u, true
 	case cm.errored && cm.started:
-		// An error in a stream the provider had begun: what was read counts, and its spend is
-		// unknown past it.
+		// An error in a stream the provider had begun, before it reported its input, or with a
+		// search it ran unreported: what was read counts, and its spend is unknown past it.
 		return cm.u, false
 	case cm.failed && !cm.seen:
 		cm.u.free = true // the provider's error before any usage: nothing billed
@@ -126,6 +144,39 @@ func (cm *callMeter) result() (usage, bool) {
 		return cm.u, false
 	}
 	return cm.u, true
+}
+
+// partial makes a cut answer's usage conservative: its reported input, cached input priced at the
+// full input rate, cache writes as reported (priced above input), and the more of its reported
+// output and an estimate from the output it streamed (a token per byte: no tokenizer makes a
+// token of less than a byte), its thinking at the most output it asked for (thinking is billed
+// whole, streamed summarized), and for Gemini with Google Search allowed, one search.
+func (cm *callMeter) partial() {
+	t := &cm.u.tokens
+	t.Cached = 0                            // Input already holds the cached tokens: all of it at the full rate
+	if est := cm.streamed; est > t.Output { // one token per byte, at least the tokens streamed
+		t.Output = est
+	}
+	if cm.hidden && cm.maxOut > t.Output {
+		t.Output = cm.maxOut // thinking it didn't show: the most it asked for
+	}
+	if cm.kind == MeterGemini && t.Searches == 0 && cm.hm != nil && slices.Contains(cm.hm.key.ProviderTools, ToolGeminiGoogleSearch) {
+		t.Searches = 1 // a grounded answer's search is reported only at its end
+	}
+	cm.u.partial = true
+}
+
+// deltaBytes is the length of the output strings a stream delta holds under keys (missing ones
+// count nothing).
+func deltaBytes(d map[string]json.RawMessage, keys ...string) int64 {
+	var n int64
+	for _, k := range keys {
+		var s string
+		if json.Unmarshal(d[k], &s) == nil {
+			n += int64(len(s))
+		}
+	}
+	return n
 }
 
 // whole reads a whole JSON answer: one object, or (Gemini's stream without alt=sse) an array of
@@ -208,10 +259,29 @@ func (cm *callMeter) anthropic(v map[string]json.RawMessage) {
 		}
 	case "message_delta":
 		cm.anthropicUsage(v["usage"])
+	case "content_block_start":
+		var b struct {
+			Type string `json:"type"`
+		}
+		if json.Unmarshal(v["content_block"], &b) == nil {
+			switch b.Type {
+			case "server_tool_use":
+				cm.serverTools++
+			case "thinking", "redacted_thinking":
+				cm.hidden = true
+			}
+		}
+	case "content_block_delta":
+		if d, ok := callFields(v["delta"]); ok {
+			cm.streamed += deltaBytes(d, "text", "thinking", "partial_json")
+		}
 	case "message_stop":
 		cm.terminal = true
 	case "error":
-		cm.failed, cm.errored, cm.terminal = true, true, true
+		// An error after the answer's end changes nothing it billed.
+		if !cm.terminal {
+			cm.failed, cm.errored, cm.terminal = true, true, true
+		}
 	case "message":
 		cm.anthropicMessage(v)
 	case "":
@@ -279,7 +349,10 @@ func (cm *callMeter) responses(v map[string]json.RawMessage) {
 			cm.failed = true
 		}
 	case "error":
-		cm.failed, cm.errored, cm.terminal = true, true, true
+		// An error after the answer's end changes nothing it billed.
+		if !cm.terminal {
+			cm.failed, cm.errored, cm.terminal = true, true, true
+		}
 	case "":
 		if _, ok := v["object"]; ok || v["usage"] != nil {
 			cm.response(v)
@@ -367,9 +440,25 @@ func (cm *callMeter) chat(v map[string]json.RawMessage) {
 	if json.Unmarshal(v["model"], &model) == nil && model != "" {
 		cm.u.model = model
 	}
-	if e, ok := v["error"]; ok && string(e) != "null" {
+	if e, ok := v["error"]; ok && string(e) != "null" && !cm.terminal { // one after [DONE] changes nothing
 		cm.failed = true
 		cm.errored = cm.errored || cm.stream
+	}
+	var choices []struct {
+		Delta map[string]json.RawMessage `json:"delta"`
+	}
+	if json.Unmarshal(v["choices"], &choices) == nil {
+		for _, c := range choices {
+			cm.streamed += deltaBytes(c.Delta, "content", "reasoning", "reasoning_content", "refusal")
+			var calls []struct {
+				Function map[string]json.RawMessage `json:"function"`
+			}
+			if json.Unmarshal(c.Delta["tool_calls"], &calls) == nil {
+				for _, tc := range calls {
+					cm.streamed += deltaBytes(tc.Function, "arguments")
+				}
+			}
+		}
 	}
 	if cm.stream && !cm.failed {
 		cm.started = true // any chunk of a stream: the provider began
@@ -397,7 +486,7 @@ func (cm *callMeter) chat(v map[string]json.RawMessage) {
 // gemini reads a generateContent answer or stream chunk: the last usageMetadata counts (each
 // chunk's is the call's so far), and a grounded answer anywhere is one search.
 func (cm *callMeter) gemini(v map[string]json.RawMessage) {
-	if e, ok := v["error"]; ok && string(e) != "null" {
+	if e, ok := v["error"]; ok && string(e) != "null" && !cm.terminal { // one after its finish changes nothing
 		cm.failed = true
 		cm.errored = cm.errored || cm.stream || cm.started
 	}
@@ -414,8 +503,15 @@ func (cm *callMeter) gemini(v map[string]json.RawMessage) {
 		t.Input = max(t.Input, u.Prompt+u.ToolPrompt)
 		t.Cached = max(t.Cached, u.Cached)
 		t.Output = max(t.Output, u.Candidates+u.Thoughts)
+		cm.started = true // a chunk's usage: the provider began
 	}
 	var cands []struct {
+		Content *struct {
+			Parts []struct {
+				Text         string          `json:"text"`
+				FunctionCall json.RawMessage `json:"functionCall"`
+			} `json:"parts"`
+		} `json:"content"`
 		FinishReason string `json:"finishReason"`
 		Grounding    *struct {
 			Queries []string `json:"webSearchQueries"`
@@ -424,6 +520,11 @@ func (cm *callMeter) gemini(v map[string]json.RawMessage) {
 	if json.Unmarshal(v["candidates"], &cands) == nil {
 		cm.started = cm.started || len(cands) > 0
 		for _, c := range cands {
+			if c.Content != nil {
+				for _, part := range c.Content.Parts {
+					cm.streamed += int64(len(part.Text) + len(part.FunctionCall))
+				}
+			}
 			if c.Grounding != nil && len(c.Grounding.Queries) > 0 {
 				cm.u.tokens.Searches = 1
 			}

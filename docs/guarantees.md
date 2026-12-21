@@ -797,8 +797,14 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   suffix dropped), the request's only when the answer names none; a model the table lacks (the answer's included) is
   priced at the table's highest rates and noted. An error answer bills nothing (an `"error": null` is none), but a
   stream the provider had begun (a Responses `response.created`, an Anthropic `message_start`, a Chat Completions or
-  Gemini chunk with a choice or candidate) that then ends in an error is unmetered, what it read still counted; a
-  token count isn't metered. A call asking for a premium service (a
+  Gemini chunk with a choice or candidate) that then ends in an error is unmetered, what it read still counted, when
+  it reported no input before the error (or a search it ran went unreported); one that did (an Anthropic
+  `message_start`, a Gemini chunk's `usageMetadata`) is priced as a partial answer, conservatively, and the run goes on: its reported input at the full
+  input rate (cached tokens included), its cache writes as reported, the more of its reported output and one
+  token per byte of the output it streamed, its thinking (billed whole, streamed summarized) at the most output the
+  request asked for (unmetered when it named none), and for Gemini with Google Search allowed, one search; an error
+  after the answer's end changes nothing, counted in `harness-spend.json`'s `partial`
+  (`TestHarnessPartialAnswerPriced`, `TestHarnessPartialNeedsItsInput`); a token count isn't metered. A call asking for a premium service (a
   `service_tier` other than `auto`, `default`, `flex` or `standard_only`, a `speed` other than `standard`, an
   `inference_geo` other than `global`), billed at a
   multiple of the table's price, is refused, `refused: "harness call"`. A metered call asks for an unencoded answer and offers its
