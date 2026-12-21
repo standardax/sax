@@ -224,12 +224,12 @@ func TestSkillKeylessWords(t *testing.T) {
 	}
 	names, findings := read("skills/sax/names.md"), read("skills/sax/findings.md")
 	for _, c := range []struct{ file, text, want string }{
-		{"skills/sax/names.md", names, `"Use, without a key: N of M agents did everything up to the key. K got stuck before it. J couldn't be told."`},
+		{"skills/sax/names.md", names, `"Use, without a key: N of M agent runs did everything up to the key. K got stuck before it. J couldn't be told."`},
 		{"skills/sax/names.md", names, `"Got to the key"`},
 		{"skills/sax/names.md", names, `"Stuck before the key: <why>"`},
 		{"skills/sax/names.md", names, `"Can't tell"`},
 		{"skills/sax/names.md", names, `"Whether the calls work: agents had no working key. A test key would check this."`},
-		{"skills/sax/findings.md", findings, `"Use, without a key: N of M agents did everything up to the key. K got stuck before it. J couldn't be told."`},
+		{"skills/sax/findings.md", findings, `"Use, without a key: N of M agent runs did everything up to the key. K got stuck before it. J couldn't be told."`},
 		{"skills/sax/findings.md", findings, `"Whether the calls work: agents had no working key. A test key would check this."`},
 		{"skills/sax/findings.md", findings, "Never call getting to the key a pass"},
 	} {
