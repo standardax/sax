@@ -1249,15 +1249,21 @@ func codeExcerpt(text string, anchors []string, limit int) (string, int) {
 	}
 	sort.SliceStable(order, func(a, b int) bool { return dist[order[a]] < dist[order[b]] })
 	keep := make([]bool, len(lines))
-	size := 0
+	size, n := 0, 0
 	for _, i := range order {
-		cost := min(len(lines[i]), 301) + 8 + 32 // the line, its number, a gap marker it may add
+		cost := min(len(lines[i]), 301) + 8 // the line and its number
 		if size+cost > limit {
 			break
 		}
-		keep[i], size = true, size+cost
+		keep[i], size, n = true, size+cost, n+1
 	}
+	// Gap markers take room too: drop the farthest lines until the excerpt fits.
 	out := renderExcerpt(lines, keep)
+	for len(out) > limit && n > 1 {
+		n--
+		keep[order[n]] = false
+		out = renderExcerpt(lines, keep)
+	}
 	if len(out) > limit {
 		out = string(head([]byte(out), limit)) + "…[cut]"
 	}
