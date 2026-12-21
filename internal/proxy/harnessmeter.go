@@ -312,17 +312,22 @@ var dateSuffixRE = regexp.MustCompile(`-(\d{8}|\d{4}-\d{2}-\d{2})$`)
 // priceOf is model's price: the table's (exactly, any case, then without a trailing date), else
 // the table's highest rates (unpriced).
 func (m *harnessMeter) priceOf(model string) (price.Price, bool) {
-	name := strings.ToLower(strings.TrimSpace(model))
-	if name == "" {
-		return m.ceiling, false
-	}
-	if p, ok := m.prices[name]; ok {
-		return p, true
-	}
-	if p, ok := m.prices[dateSuffixRE.ReplaceAllString(name, "")]; ok {
-		return p, true
+	for _, name := range MeterNames(model) {
+		if p, ok := m.prices[name]; ok {
+			return p, true
+		}
 	}
 	return m.ceiling, false
+}
+
+// MeterNames are the names the meter looks a model's price up under, in order (HarnessKey.Prices,
+// lowercased): the model's, then without a trailing date; none for no model.
+func MeterNames(model string) []string {
+	name := strings.ToLower(strings.TrimSpace(model))
+	if name == "" {
+		return nil
+	}
+	return []string{name, dateSuffixRE.ReplaceAllString(name, "")}
 }
 
 // usage is one call's usage as a provider reported it.

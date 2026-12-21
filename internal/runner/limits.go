@@ -4,12 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	harnessapi "github.com/standardax/sax/internal/harness"
+	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/sandbox"
 )
 
@@ -362,7 +363,7 @@ func (r *run) refuseUnpriced() error {
 // refuseUnpricedMetered is refuseUnpriced for a harness that reports its own cost: refused only
 // when its calls are metered (the proxy refuses each naming a model the table lacks, under a
 // cap) and the model it asks for, a full ID, is one the table lacks by the meter's own lookup
-// (any case, a trailing date dropped).
+// (proxy.MeterNames).
 func (r *run) refuseUnpricedMetered() error {
 	s := r.spec
 	metered := false
@@ -373,16 +374,14 @@ func (r *run) refuseUnpricedMetered() error {
 	if !metered || !strings.Contains(model, "-") {
 		return nil
 	}
+	names := proxy.MeterNames(model)
 	for n := range r.prices {
-		if l := strings.ToLower(n); l == model || l == meterDateRE.ReplaceAllString(model, "") {
+		if slices.Contains(names, strings.ToLower(n)) {
 			return nil
 		}
 	}
 	return fmt.Errorf("case %s: a spend cap applies and sax has no price for %s's model %s, so the proxy would refuse its model calls: run a model sax prices (the harness's default is one)", s.CaseID, s.Harness, model)
 }
-
-// meterDateRE is a model name's trailing date, as the proxy's meter drops it (proxy dateSuffixRE).
-var meterDateRE = regexp.MustCompile(`-(\d{8}|\d{4}-\d{2}-\d{2})$`)
 
 // priceModel is the name the run's turns are priced under, as far as it's known before they run
 // (harness.Def.PriceName): the model asked for, else the harness's default or the one it's known
