@@ -1,6 +1,10 @@
 package sax
 
-import "github.com/standardax/sax/internal/runfiles"
+import (
+	"slices"
+
+	"github.com/standardax/sax/internal/runfiles"
+)
 
 // What an assertion reads, and what its holding proves (verdict.Assertion.Reads and Proves):
 // computed where assertions, sets, values and matchers are built, never from what the agent said.
@@ -89,10 +93,21 @@ func opClass(live bool, os ...operand) mClass {
 // part can.
 func allClass(ms []Matcher) mClass { return allClassAt(ms, false) }
 
-func allClassAt(ms []Matcher, live bool) mClass {
+func allClassAt(ms []Matcher, live bool) mClass { return allClassPaired(ms, live, false) }
+
+// allClassPaired is allClassAt; with pair (an AllOf's parts, which all read the same value), an
+// OnlyAddresses(m) beside HasAddresses holds only on at least one address m matches, so it proves
+// what m's operand does (alone it matches no address, and proves nothing). Fields' parts read
+// different fields, so never pair.
+func allClassPaired(ms []Matcher, live, pair bool) mClass {
 	out := mClass{neg: len(ms) > 0}
+	addrs := pair && slices.ContainsFunc(ms, func(m Matcher) bool { _, ok := m.(hasAddrsM); return ok })
 	for _, m := range ms {
 		c := classOfMAt(m, live)
+		if o, ok := m.(onlyAddrM); ok && addrs {
+			c = classOfMAt(o.m, live)
+			c.neg = true
+		}
 		out.reads, out.proves = stronger(out.reads, c.reads), stronger(out.proves, c.proves)
 		out.neg = out.neg && c.neg
 	}
@@ -148,6 +163,7 @@ func (m oneOfM) classes(live bool) mClass {
 }
 
 func (m presentM) classes(bool) mClass   { return mClass{neg: !m.want} }
+func (hasAddrsM) classes(bool) mClass    { return mClass{} }
 func (m addrM) classes(live bool) mClass { return classOfMAt(m.m, live) }
 func (m onlyAddrM) classes(live bool) mClass {
 	c := classOfMAt(m.m, live)
@@ -155,7 +171,7 @@ func (m onlyAddrM) classes(live bool) mClass {
 }                                       // matches an absent value
 func (m hasM) classes(live bool) mClass { return classOfMAt(m.m, live) }
 func (m lenM) classes(live bool) mClass { return classOfMAt(m.m, live) }
-func (m allM) classes(live bool) mClass { return allClassAt(m.ms, live) }
+func (m allM) classes(live bool) mClass { return allClassPaired(m.ms, live, true) }
 func (m anyM) classes(live bool) mClass { return anyClass(m.ms, live) }
 func (m notM) classes(live bool) mClass {
 	c := classOfMAt(m.m, live)

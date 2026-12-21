@@ -325,6 +325,9 @@ func (l *loader) filter(kind, k string, v *node, c ctx) filterB {
 		}
 		var ms []pm
 		for _, p := range v.keys {
+			if c != ctxGuard && c != ctxSegment {
+				l.lintAddresses(p, v.obj[p])
+			}
 			mb := l.matcher(v.obj[p], c)
 			if mb == nil {
 				return nil

@@ -438,6 +438,9 @@ func sentTie(m Matcher) bool {
 		}
 		return len(x.os) > 0
 	case allM:
+		if inner, ok := pairedAddrs(x.ms); ok && sentTie(inner) {
+			return true
+		}
 		return slices.ContainsFunc(x.ms, sentTie)
 	case anyM:
 		for _, p := range x.ms {
@@ -461,6 +464,22 @@ func sentTie(m Matcher) bool {
 	return false
 }
 
+// pairedAddrs is the inner matcher of an OnlyAddresses that sits beside HasAddresses in ms: the
+// pair holds only on at least one address, every one matching it.
+func pairedAddrs(ms []Matcher) (Matcher, bool) {
+	var inner Matcher
+	has := false
+	for _, m := range ms {
+		switch x := m.(type) {
+		case hasAddrsM:
+			has = true
+		case onlyAddrM:
+			inner = x.m
+		}
+	}
+	return inner, has && inner != nil
+}
+
 // tiesToken reports whether m positively matches the run's token ({"run_token": true}): Eq or a
 // text matcher of it, OneOf values that each hold it, Address of one, or a combination that holds
 // one on every alternative.
@@ -478,6 +497,9 @@ func tiesToken(m Matcher) bool {
 	case textM:
 		return isRunToken(x.o)
 	case allM:
+		if inner, ok := pairedAddrs(x.ms); ok && tiesToken(inner) {
+			return true
+		}
 		return slices.ContainsFunc(x.ms, tiesToken)
 	case anyM:
 		for _, p := range x.ms {

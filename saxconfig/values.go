@@ -345,7 +345,7 @@ func isVals(l *loader, n *node) bool {
 var matcherKinds = map[string][]string{
 	"eq": nil, "contains": nil, "contains_fold": nil, "word": nil, "prefix": nil, "suffix": nil, "fold": nil,
 	"same_code": nil, "regex": nil, "in": nil, "one_of": nil, "in_state": nil, "address": nil,
-	"only_addresses": nil, "present": nil, "absent": nil, "has": nil, "each": nil, "includes": nil, "fields": nil,
+	"only_addresses": nil, "has_addresses": nil, "present": nil, "absent": nil, "has": nil, "each": nil, "includes": nil, "fields": nil,
 	"len": nil, "chars": nil, "gte": nil, "lte": nil, "between": nil, "after": nil, "not_after": nil,
 	"near": {"within_seconds"}, "semver": nil, "amount": {"tolerance"}, "not": nil, "all_of": nil, "any_of": nil,
 	"use": nil, "hook": nil, "contains_any": nil, "mention": nil,
@@ -508,14 +508,12 @@ func (l *loader) matcherOf(n *node, c ctx) matchB {
 		return list(sax.AllOf)
 	case "any_of":
 		return list(sax.AnyOf)
-	case "present", "absent":
+	case "present", "absent", "has_addresses":
 		if !l.isTrue(v) {
 			return nil
 		}
-		if k == "present" {
-			return func(env) sax.Matcher { return sax.Present() }
-		}
-		return func(env) sax.Matcher { return sax.Absent() }
+		m := map[string]sax.Matcher{"present": sax.Present(), "absent": sax.Absent(), "has_addresses": sax.HasAddresses()}[k]
+		return func(env) sax.Matcher { return m }
 	case "fields":
 		if v.kind != 'o' {
 			l.bad(v.path, "fields: want an object of keys and matchers")

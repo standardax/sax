@@ -118,7 +118,12 @@ array, the array itself not being an address, and so blocks a valid `"to": ["del
 `"a@mail.example, x@gmail.com"` through, read as one address.
 `Address(m)` reads exactly one address (domain lowercased): a recipient list never matches it, so `Not(Address(...))`
 refuses a list rather than reading it as one address, but only `OnlyAddresses` reads every address in it. Tested in
-`TestOnlyAddressesGuard` (`internal/proxy`) and `TestMatchers`.
+`TestOnlyAddressesGuard` (`internal/proxy`) and `TestMatchers`. `HasAddresses()` (at least one address) is a check's
+matcher, not a guard's: it doesn't match a value it can't read, so a guard built on it would let `{"email": …}`
+through; guards are refused with it. Put each recipients field in its own guard: one guard whose `when` holds `to`
+and `cc` blocks only a send whose `to` and `cc` are both outside the allowed addresses (config check warns). A check
+that proves a message went to the test address ([checks](checks.md#matchers)) says nothing of `cc` or `bcc`: guard
+them whenever you guard `to`.
 
 ## Vendor spend
 
