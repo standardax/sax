@@ -25,6 +25,9 @@ import (
 
 func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
 	arrived := time.Now().UTC() // the line's time, however long the lookup or the tunnel takes
+	// Its stage: its connection's, as accepted (stage.go), so a tunnel that closes later, or fails
+	// its handshake, is still recorded in the stage it arrived in.
+	stage := p.stageFor(p.source(r), connAcceptStage(r.Context()))
 	target := r.Host
 	if _, _, err := net.SplitHostPort(target); err != nil {
 		target = net.JoinHostPort(strings.Trim(target, "[]"), "443")
@@ -32,7 +35,7 @@ func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
 	if oddPort(target) {
 		// "host:0443": the dialer would read 443 while the patterns read the text (oddPort).
 		http.Error(w, "bad request", http.StatusBadRequest)
-		p.connectLine(arrived, target, p.source(r), http.StatusBadRequest)
+		p.connectLine(arrived, target, p.source(r), stage, http.StatusBadRequest)
 		return
 	}
 	if p.rec.broken() {
@@ -67,7 +70,7 @@ func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
 		if status == connectFiltered || status == connectFilteredName {
 			refused = rec.RefusedAddress // not a lookup's failure: the egress filter's
 		}
-		p.connectLineLookup(arrived, target, source, http.StatusBadGateway, refused, lookup, detail)
+		p.connectLineLookup(arrived, target, source, stage, http.StatusBadGateway, refused, lookup, detail)
 		return
 	}
 	established := "HTTP/1.1 200 Connection established\r\n\r\n"
@@ -82,7 +85,7 @@ func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
 	}
 	ua := r.Header.Get("User-Agent") // kept for the line of a client that rejects the certificate
 	ex := connAcceptMark(r.Context())
-	go p.tunnel(&peekConn{Conn: c, r: brw.Reader}, arrived, target, source, ua, strict, ex)
+	go p.tunnel(&peekConn{Conn: c, r: brw.Reader}, arrived, target, source, stage, ua, strict, ex)
 }
 
 // connectRefusal is the status line refusing a CONNECT to target before its tunnel is accepted,
@@ -195,21 +198,21 @@ func lookupKind(err error) string {
 
 // connectLine records a CONNECT that carried no request (refused, or closed before one came) at
 // the time it arrived, as every line is stamped.
-func (p *Proxy) connectLine(arrived time.Time, target, source string, status int) {
-	p.connectLineRefused(arrived, target, source, status, "", "")
+func (p *Proxy) connectLine(arrived time.Time, target, source, stage string, status int) {
+	p.connectLineRefused(arrived, target, source, stage, status, "", "")
 }
 
 // connectLineRefused is connectLine with the Refused kind of a CONNECT the egress filter refused,
 // or the Lookup kind of one whose host couldn't be looked up.
-func (p *Proxy) connectLineRefused(arrived time.Time, target, source string, status int, refused, lookup string) {
-	p.connectLineLookup(arrived, target, source, status, refused, lookup, "")
+func (p *Proxy) connectLineRefused(arrived time.Time, target, source, stage string, status int, refused, lookup string) {
+	p.connectLineLookup(arrived, target, source, stage, status, refused, lookup, "")
 }
 
 // connectLineLookup is connectLineRefused with what the record says of a failed lookup
 // (lookupDetail).
-func (p *Proxy) connectLineLookup(arrived time.Time, target, source string, status int, refused, lookup, detail string) {
+func (p *Proxy) connectLineLookup(arrived time.Time, target, source, stage string, status int, refused, lookup, detail string) {
 	_ = p.rec.line(Line{T: arrived, Request: rec.Request{Method: "CONNECT", URL: p.sec.redactURL("https://" + target), Status: status, Source: source,
-		Refused: refused, Lookup: lookup, LookupDetail: detail}})
+		Refused: refused, Lookup: lookup, LookupDetail: detail, Stage: stage}})
 }
 
 // connectFiltered is connectRefusal's status for an IP address the egress filter refuses
@@ -246,18 +249,18 @@ func statusLine(status string) string {
 // handshake the client failed by rejecting the proxy's certificate (certRejection) is recorded as
 // such, with the CONNECT's User-Agent (ua), if it had one. ex is the mark of the connection the
 // CONNECT came on (exercise.go).
-func (p *Proxy) tunnel(c *peekConn, arrived time.Time, target, source, ua string, strict bool, ex acceptMark) {
+func (p *Proxy) tunnel(c *peekConn, arrived time.Time, target, source, stage, ua string, strict bool, ex acceptMark) {
 	defer p.pend.done(c.Conn)
 	c.SetReadDeadline(time.Now().Add(time.Minute))
 	first, err := c.r.Peek(1)
 	if err != nil {
 		c.Close()
-		p.connectLine(arrived, target, source, http.StatusOK)
+		p.connectLine(arrived, target, source, stage, http.StatusOK)
 		return
 	}
 	if first[0] != 0x16 { // not a TLS handshake: plain HTTP through the tunnel
 		c.SetReadDeadline(time.Time{})
-		p.innerLn.push(&tunnelConn{Conn: c, scheme: "http", target: target, source: source, p: p, arrived: arrived, strict: strict, exercise: ex})
+		p.innerLn.push(&tunnelConn{Conn: c, scheme: "http", target: target, source: source, p: p, arrived: arrived, strict: strict, exercise: ex, stage: stage})
 		return
 	}
 	certHost, _, _ := net.SplitHostPort(target)
@@ -286,18 +289,18 @@ func (p *Proxy) tunnel(c *peekConn, arrived time.Time, target, source, ua string
 		}
 		if alert, ok := certRejection(err, sent, time.Now()); ok {
 			l := Line{T: arrived, Request: rec.Request{Method: "CONNECT", URL: p.sec.redactURL("https://" + target), Status: http.StatusOK,
-				Source: source, TLS: rec.TLSClientRejectedCert, TLSAlert: alert}}
+				Source: source, TLS: rec.TLSClientRejectedCert, TLSAlert: alert, Stage: stage}}
 			if ua != "" {
 				l.Request.Header = p.sec.redactHeader(http.Header{"User-Agent": {ua}}, certHost)
 			}
 			_ = p.rec.line(l)
 			return
 		}
-		p.connectLine(arrived, target, source, http.StatusOK)
+		p.connectLine(arrived, target, source, stage, http.StatusOK)
 		return
 	}
 	c.SetDeadline(time.Time{})
-	p.innerLn.push(&tunnelConn{Conn: tc, scheme: "https", target: target, source: source, p: p, arrived: arrived, strict: strict, exercise: ex})
+	p.innerLn.push(&tunnelConn{Conn: tc, scheme: "https", target: target, source: source, p: p, arrived: arrived, strict: strict, exercise: ex, stage: stage})
 }
 
 // certAlerts are the TLS alerts a client sends rejecting a certificate (RFC 8446, section 6.2),
@@ -355,6 +358,9 @@ type tunnelConn struct {
 	// exercise: what its acceptance (its CONNECT's connection's) said of the exercise, so its
 	// requests may be the exercised app's (exercise.go).
 	exercise acceptMark
+	// stage: the stage its acceptance (its CONNECT's, a transparent connection's) was in, for its
+	// requests and its own line (stage.go).
+	stage string
 
 	// p, set on a CONNECT tunnel's, records the CONNECT when the tunnel closes having carried no
 	// request (served false), so the lookup accepting it is in the record, at arrived.
@@ -368,7 +374,7 @@ func (c *tunnelConn) Close() error {
 	err := c.Conn.Close()
 	c.once.Do(func() {
 		if c.p != nil && !c.served.Load() {
-			c.p.connectLine(c.arrived, c.target, c.source, http.StatusOK)
+			c.p.connectLine(c.arrived, c.target, c.source, c.stage, http.StatusOK)
 		}
 	})
 	return err

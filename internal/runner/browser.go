@@ -137,6 +137,12 @@ func (r *run) closeBrowserPages(ctx context.Context) {
 	if err != nil {
 		r.notes = append(r.notes, "browser: the agent's pages couldn't be closed before the record was read, so a page still loading may have made requests after it: "+err.Error())
 		r.sidecarLeftRunning("the browser's pages couldn't be closed: " + err.Error())
+		if r.hooks.Grade != nil {
+			// A page of the agent's still loading during Grade would be stamped with a grading
+			// command's stage (the browser's requests take the stage they arrive in), its requests
+			// filed as the command's: the run can't be graded as whole.
+			r.markIncomplete("the browser's pages couldn't be closed before grading, so a request of the agent's could be filed as a grading command's: " + err.Error())
+		}
 	}
 }
 

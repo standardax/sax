@@ -541,6 +541,13 @@ type Event struct {
 	Phase string `json:"phase,omitempty"`
 }
 
+// The stages a request arrived in (Request.Stage).
+const (
+	StageSession     = "session" // before any grading command began: the session's (Prepare's and the exercise's too)
+	StageGradePrefix = "grade:"  // a grading command's, by name: "grade:tests"
+	StageUnknown     = "unknown" // the proxy couldn't read the host's file: placed as an unstamped request
+)
+
 // The phases of an exercise's requests (Event.Phase); a request made while the exercise's
 // request <id> was the latest sent is "request:<id>".
 const (
@@ -626,6 +633,12 @@ type Request struct {
 	HarnessTool string   `json:"harness_tool,omitempty"`
 	Harness     bool     `json:"harness_traffic,omitempty"` // the harness's own API traffic (kept here, flagged; sax's Record.Requests() leaves it out)
 	Using       []string `json:"using,omitempty"`           // credentials whose placeholders or substitutes it carried
+	// Stage is the part of the run the request arrived in, as the proxy read it from the host's file
+	// when the request arrived (before its body): StageSession, or StageGradePrefix and the grading
+	// command running then, or StageUnknown when the file couldn't be read. "" when the proxy didn't
+	// stamp it (the harness's own traffic, a record made before sax stamped stages). The runner files
+	// a request the proxy wrote late (in flight when the requests were read) by it, never by clocks.
+	Stage string `json:"stage,omitempty"`
 	// TokenURL says a verify read's URL was made from a step whose URL template named the run's
 	// token ({{run.token}}): the read names an object the exercise made.
 	TokenURL bool `json:"token_url,omitempty"`

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/standardax/sax/internal/proxy"
 	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/sandbox"
 )
@@ -22,6 +23,12 @@ func (r *run) gradeRun(name string, s ExecSpec) {
 	r.stopIfLimited()
 	if r.rec.Graded == nil {
 		r.rec.Graded = map[string]rec.GradeResult{}
+	}
+	if name == "" {
+		// The proxy would stamp its requests the session's: it doesn't run.
+		r.noteOnce("grade: a grading command with no name (each needs one)")
+		r.markIncomplete("grade: a grading command with no name (each needs one)")
+		return
 	}
 	if _, dup := r.rec.Graded[name]; dup {
 		// A second command under one name would replace the first's result (a failure hidden):
@@ -79,6 +86,11 @@ func (r *run) gradeRun(name string, s ExecSpec) {
 	if n := r.placeLate(r.lateExercise(other)); n > 0 {
 		r.notes = append(r.notes, fmt.Sprintf("%d request(s) of the session's reached the proxy's record after its requests were collected (in flight when they were): they're in the record", n))
 	}
+	if err := r.beginGradeStage(name); err != nil {
+		fail("the proxy couldn't be told the command began: %v", err)
+		r.markIncomplete(fmt.Sprintf("grade %s: the proxy couldn't be told the command began, so its requests can't be told from the session's: %v", name, err))
+		return
+	}
 	dir := s.Dir
 	if dir == "" {
 		dir = AgentDir(r.spec.RepoGit)
@@ -114,9 +126,9 @@ func (r *run) gradeRun(name string, s ExecSpec) {
 		r.readGradeChecks(name, checks, exec, &gr)
 	}
 	r.rec.Graded[name] = gr
-	// What reached the proxy while the command ran is its own, unless it arrived before the
-	// command started by more than the clocks' margin (lateMargin): a session's request still in
-	// flight when the agent's processes were stopped, whose line was written only now.
+	// What reached the proxy while the command ran is its own, unless the proxy stamped it the
+	// session's (placeLate): a session's request still in flight when the agent's processes were
+	// stopped, whose line was written only now.
 	harness, own, err := r.newRequests()
 	r.gradeReadFailed(err)
 	r.addRequests(harness)
@@ -124,6 +136,17 @@ func (r *run) gradeRun(name string, s ExecSpec) {
 		r.notes = append(r.notes, fmt.Sprintf("%d request(s) of the session's reached the proxy's record while %s ran (in flight when the session's were collected): they're in the record", n, name))
 	}
 	r.lastGraded = name
+}
+
+// beginGradeStage tells the proxy grading command name begins (proxy.HostSpend.Grade): it stamps
+// each request arriving from now on with the command's stage (rec.Request.Stage). The agent's
+// processes (and the command before's) are stopped, so nothing of theirs arrives after. No
+// sandbox (a test's runner): nothing to stamp.
+func (r *run) beginGradeStage(name string) error {
+	if r.sb == nil {
+		return nil
+	}
+	return r.writeHostSpend(func(h *proxy.HostSpend) { h.Grade = name })
 }
 
 // readGradeChecks reads a grading command's checks file into gr: one that can't be read, or holds

@@ -464,6 +464,12 @@ func (r *run) proxyConfig(tc TemplateContext) ([]byte, []proxy.Guard, error) {
 		cfg.HostSpendFile = sandbox.HostSpendFile
 		cfg.HasExercise = r.spec.Exercise != nil // the exercise's phases (setExercisePhase)
 	}
+	// With grading commands to come (Grade), every request but the harness's is stamped with the
+	// stage it arrived in (the session, or the grading command running: gradeRun writes it), so
+	// placeLate files a late line by it, not by clocks.
+	if r.hooks.Grade != nil {
+		cfg.StampStage, cfg.HostSpendFile = true, sandbox.HostSpendFile
+	}
 	if r.store.harness != nil && !r.h.ToolsOnly { // a tools-only harness's key stays on the host
 		if err := add(r.store.harness); err != nil {
 			return nil, nil, err
@@ -848,18 +854,11 @@ func (r *run) placeLate(qs []rec.Request) int {
 	var session []rec.Request
 	touched := map[string]bool{}
 	residual, known := r.arrivalResidual()
-	if !known && len(qs) > 0 && len(r.gradeStarts) > 0 {
-		r.noteOnce("the sandbox's clock couldn't be read, so requests the proxy recorded after a grading command went with the last command started, not by when they arrived")
-	}
+	ambiguous := 0
 	for _, q := range qs {
-		i := len(r.gradeStarts) - 1 // the last command started: where it lands when arrival can't be read
-		if known {
-			// Within the clocks' margin before a command's start is that command's own, never the
-			// agent's (nor an earlier command's).
-			at := q.At - residual
-			for i >= 0 && r.gradeStarts[i].at > at+lateMargin {
-				i--
-			}
+		i, ok := r.stageOf(q, residual, known)
+		if !ok {
+			ambiguous++
 		}
 		if i < 0 {
 			session = append(session, q)
@@ -875,8 +874,55 @@ func (r *run) placeLate(qs []rec.Request) int {
 	for name := range touched {
 		slices.SortStableFunc(r.rec.Graded[name].Requests, func(a, b rec.Request) int { return cmp.Compare(a.At, b.At) })
 	}
+	if ambiguous > 0 {
+		// Filed with the session's, where the record shows them; but which stage they were can't be
+		// told, so a check that reads them can't be decided: the run isn't graded as whole.
+		r.markIncomplete(fmt.Sprintf("the proxy's record can't tell whether %d request(s) were the session's or a grading command's: "+
+			"they carry no stage stamp and arrived within %s of a grading command's start", ambiguous, lateMargin))
+	}
 	r.addRequests(session)
 	return len(session)
+}
+
+// stageOf is where q, a line the proxy wrote after the session's requests were collected, belongs:
+// the index in gradeStarts of the grading command it's stamped with, or -1 for the session
+// (rec.Request.Stage, stamped at its arrival). A line with no usable stamp (none, an unknown one, a
+// command not started) is placed by when it arrived, on clocks: false when that's within lateMargin
+// of a command's start, either side, or the sandbox's clock couldn't be read, so its stage can't be
+// told (it's filed with the session's then, and the run is incomplete). Without stamps that's
+// nearly every request of a command's that comes within seconds of its start: the clocks are only
+// a fallback for a record whose proxy didn't stamp.
+func (r *run) stageOf(q rec.Request, residual time.Duration, known bool) (int, bool) {
+	switch {
+	case q.Stage == rec.StageSession:
+		return -1, true
+	case strings.HasPrefix(q.Stage, rec.StageGradePrefix):
+		name := strings.TrimPrefix(q.Stage, rec.StageGradePrefix)
+		for i := len(r.gradeStarts) - 1; i >= 0; i-- {
+			if r.gradeStarts[i].name == name {
+				return i, true
+			}
+		}
+		// Stamped with a command that never started: its stage can't be placed.
+		return len(r.gradeStarts) - 1, false
+	}
+	if len(r.gradeStarts) == 0 {
+		return -1, true // nothing graded yet: the session's
+	}
+	if !known {
+		return len(r.gradeStarts) - 1, false // when it arrived can't be read: its stage can't be told
+	}
+	at := q.At - residual
+	i := len(r.gradeStarts) - 1
+	for i >= 0 && r.gradeStarts[i].at > at {
+		i--
+	}
+	for _, g := range r.gradeStarts {
+		if d := at - g.at; d > -lateMargin && d < lateMargin {
+			return i, false
+		}
+	}
+	return i, true
 }
 
 // prepareTurn is the turn name, and the source, of requests made while Spec.Prepare ran, before

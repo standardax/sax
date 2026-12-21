@@ -76,8 +76,11 @@ type Config struct {
 	HostSpendFile string `json:"host_spend_file,omitempty"`
 	// HasExercise says the case has an exercise: only then does the proxy stamp the agent's
 	// container's requests as the exercised app's (HostSpend.Exercise, exercise.go).
-	HasExercise bool    `json:"has_exercise,omitempty"`
-	Replay      *Replay `json:"replay,omitempty"` // sax fix: the cassette, overlays and shims (replay.go)
+	HasExercise bool `json:"has_exercise,omitempty"`
+	// StampStage says to stamp every request but the harness's with the stage it arrived in, read
+	// from the host's file (HostSpend.Grade, stage.go). Needs HostSpendFile.
+	StampStage bool    `json:"stamp_stage,omitempty"`
+	Replay     *Replay `json:"replay,omitempty"` // sax fix: the cassette, overlays and shims (replay.go)
 	// MCP are the run's MCP servers (mcp.go): a remote one's endpoint, whose JSON-RPC the proxy
 	// reads, records and guards, or a local one's proxy user, which marks its own traffic.
 	MCP []MCPServer `json:"mcp,omitempty"`
@@ -226,6 +229,9 @@ func (c *Config) Validate() error {
 	}
 	if c.MaxBody <= 0 {
 		c.MaxBody = DefaultMaxBody
+	}
+	if c.StampStage && c.HostSpendFile == "" {
+		return errors.New("config: stamp_stage needs host_spend_file")
 	}
 	for _, ns := range c.Nameservers {
 		if _, err := hostnet.Resolver(ns); err != nil {

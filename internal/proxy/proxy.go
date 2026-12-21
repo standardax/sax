@@ -501,6 +501,16 @@ func (p *Proxy) prepare(r *http.Request, scheme, target, source string) *entry {
 	if source == "" && !harness {
 		exPhase = p.requestPhase(acceptedMark(r))
 	}
+	// The run's stage (stage.go): the agent's container's request is in its connection's, as
+	// accepted; the browser's in the one it arrives in.
+	stage := ""
+	if !harness {
+		accepted := connAcceptStage(r.Context())
+		if tc, ok := r.Context().Value(tunnelKey{}).(*tunnelConn); ok {
+			accepted = tc.stage
+		}
+		stage = p.stageFor(source, accepted)
+	}
 
 	src := io.Reader(r.Body)
 	var held *budgetReader
@@ -538,7 +548,7 @@ func (p *Proxy) prepare(r *http.Request, scheme, target, source string) *entry {
 		Harness: harness,
 		Using:   p.sec.using(e.requestHay()),
 	}
-	e.line.Request.Source = source
+	e.line.Request.Source, e.line.Request.Stage = source, stage
 	if exPhase != "" {
 		// After the agent's processes were stopped, the exercise's app is the only one left in the
 		// agent's container: the host's file says so, and in which phase (its time is the proxy's).
