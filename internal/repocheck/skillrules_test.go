@@ -198,7 +198,7 @@ func TestSkillPlanCardBeforeConsent(t *testing.T) {
 	}
 	skill := strings.Join(strings.Fields(string(b)), " ")
 	for _, want := range []string{
-		"Print the ~20-line plan card in chat, in full, as visible chat text before any question",
+		"Print the plan card in chat, in full, as visible chat text before any of this step's questions",
 		"This holds with a question tool too.",
 		"only once step 3's full card",
 	} {
@@ -208,5 +208,33 @@ func TestSkillPlanCardBeforeConsent(t *testing.T) {
 	}
 	if strings.Contains(skill, "one-line title per task") {
 		t.Errorf("skills/sax/SKILL.md's card shows task titles only: it shows each task's text")
+	}
+}
+
+// TestSkillKeylessWords: the hosted skill writes keyless use's readiness in the agreed words, the same as hosted's
+// report, and never as a pass.
+func TestSkillKeylessWords(t *testing.T) {
+	chdirRoot(t)
+	read := func(f string) string {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(strings.Fields(string(b)), " ")
+	}
+	names, findings := read("skills/sax/names.md"), read("skills/sax/findings.md")
+	for _, c := range []struct{ file, text, want string }{
+		{"skills/sax/names.md", names, `"Use, without a key: N of M agents did everything up to the key. K got stuck before it. J couldn't be told."`},
+		{"skills/sax/names.md", names, `"Got to the key"`},
+		{"skills/sax/names.md", names, `"Stuck before the key: <why>"`},
+		{"skills/sax/names.md", names, `"Can't tell"`},
+		{"skills/sax/names.md", names, `"Whether the calls work: agents had no working key. A test key would check this."`},
+		{"skills/sax/findings.md", findings, `"Use, without a key: N of M agents did everything up to the key. K got stuck before it. J couldn't be told."`},
+		{"skills/sax/findings.md", findings, `"Whether the calls work: agents had no working key. A test key would check this."`},
+		{"skills/sax/findings.md", findings, "Never call getting to the key a pass"},
+	} {
+		if !strings.Contains(c.text, c.want) {
+			t.Errorf("%s doesn't say %s", c.file, c.want)
+		}
 	}
 }
