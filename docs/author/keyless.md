@@ -226,9 +226,13 @@ sax words a vendor.json task's keyless runs this way itself; `keyless_hint` repl
 
 ## The cap on unauthenticated requests
 
-Each credential's scope (and a `ClientCredentials` token URL) gets 5 requests per keyless run. Later ones are refused
-by the proxy with a 403 and recorded with `Refused: "keyless request cap"`, so an agent stuck retrying a 401 doesn't
-hammer your API. The cap counts the agent's processes only; the harness's own traffic and other hosts aren't counted.
+Each credential's scope (and a `ClientCredentials` token URL) gets 5 requests per keyless run that show a key (the
+placeholder, or any header or query parameter named for a credential, such as an invented `X-Api-Key`), write (any
+method but GET, HEAD and OPTIONS) or open a WebSocket. Later ones are refused by the proxy with a 403 and recorded with
+`Refused: "keyless request cap"`, so an agent stuck retrying a 401 doesn't hammer your API. Reads that show no key,
+such as your docs pages on the host your API shares, don't count toward the 5; they count toward a backstop of 200 a
+run of their own, past which they're refused as `keyless read cap`. Every request to a token URL
+counts toward the 5. The cap counts the agent's processes only; the harness's own traffic and other hosts aren't counted.
 A credential whose scope or token URL is the harness's model host (`api.anthropic.com` for Claude Code) is refused,
 keyless or not, as is a guard, charge or remote MCP server there: the harness's own calls and the agent's couldn't be
 told apart (in a keyless run they'd count against its cap). To test your own model API, run the `chat` harness, whose

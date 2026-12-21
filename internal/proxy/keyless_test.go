@@ -100,6 +100,77 @@ func TestKeylessDefaultCapAndTokenURL(t *testing.T) {
 	}
 }
 
+// A keyless credential's scope may be a host its product's pages share (a free test scopes the key to the domain and
+// api.<domain>): a read that shows no key and writes nothing (its pages, robots.txt, a crawler) doesn't count against
+// the cap, up to KeylessReadCap; one with the placeholder, any credential's header or query parameter (an invented
+// key), a write or a WebSocket upgrade does.
+func TestKeylessCapCountsKeysNotPageReads(t *testing.T) {
+	cfg := viaJSON(t, Config{Keyless: []Keyless{{Name: "vendor", Scope: []pattern.Spec{spec("vendor.test", "/*")},
+		Placeholders: []string{phKey}, Cap: 2}}})
+	e := newEnv(t, cfg, map[string]http.HandlerFunc{"vendor.test": echo})
+	status := func(resp *http.Response, _ []byte) int { return resp.StatusCode }
+	for i := 0; i < 10; i++ {
+		if got := status(e.get("https://vendor.test/docs/page")); got != 200 {
+			t.Fatalf("page read %d: %d", i, got)
+		}
+		req, _ := http.NewRequest("HEAD", "https://vendor.test/", nil)
+		if i%2 == 1 { // a CORS preflight is a read too
+			req, _ = http.NewRequest("OPTIONS", "https://vendor.test/v1/jobs", nil)
+		}
+		if got := status(e.do(req)); got != 200 {
+			t.Fatalf("HEAD %d: %d", i, got)
+		}
+	}
+	// Each of these shows a key or writes: two go through, the rest are refused.
+	shown := []func() int{
+		func() int { return status(e.get("https://vendor.test/v1/jobs", "Authorization", "Bearer "+phKey)) },
+		func() int { return status(e.get("https://vendor.test/v1/jobs", "X-Api-Key", "YOUR_API_KEY")) },
+		func() int { return status(e.get("https://vendor.test/v1/jobs?api_key=YOUR_API_KEY")) },
+		func() int { return status(e.get("https://vendor.test/v1/jobs?q=" + phKey)) },
+		func() int { return status(e.post("https://vendor.test/v1/jobs", "application/json", []byte(`{}`))) },
+		func() int {
+			return status(e.get("https://vendor.test/v1/stream", "Connection", "Upgrade", "Upgrade", "websocket"))
+		},
+	}
+	var got []int
+	for _, f := range shown {
+		got = append(got, f())
+	}
+	if want := []int{200, 200, 403, 403, 403, 403}; !equalInts(got, want) {
+		t.Errorf("statuses %v, want %v", got, want)
+	}
+	// Page reads still go through past the key's cap, up to KeylessReadCap reads: the two never draw on each other.
+	refused := 0
+	for i := 0; i < KeylessReadCap; i++ {
+		if status(e.get("https://vendor.test/docs/page")) == 403 {
+			refused++
+		}
+	}
+	// The 20 reads above count toward it, the key's requests don't: the loop's last 20 are refused.
+	if want := 20; refused != want {
+		t.Errorf("past the read cap: %d refused, want %d", refused, want)
+	}
+	// The key's refusals and the backstop's are told apart in the record.
+	kinds := map[string]int{}
+	for _, l := range e.lines(20 + len(shown) + KeylessReadCap) {
+		kinds[stop(l.Request)]++
+	}
+	if kinds[rec.RefusedKeylessCap] != 4 || kinds[rec.RefusedKeylessReadCap] != 20 {
+		t.Errorf("refusals %v", kinds)
+	}
+	// A page's own names don't read as a credential's.
+	for _, name := range []string{"author", "X-Author", "pageToken", "X-CSRF-Token", "Cookie", "Accept", "sort_key", "cache_key"} {
+		if credentialWordRE.MatchString(name) {
+			t.Errorf("%s reads as a credential's name", name)
+		}
+	}
+	for _, name := range []string{"Authorization", "X-Api-Key", "api_key", "access_token", "token", "client_secret", "X-Auth-Token", "X-Api-Token", "password", "key", "access_key"} {
+		if !credentialWordRE.MatchString(name) {
+			t.Errorf("%s doesn't read as a credential's name", name)
+		}
+	}
+}
+
 // The same placeholder held as a credential is swapped: the keyless path is what keeps it from
 // being (the keyed run, unchanged).
 func TestKeyedStillSwaps(t *testing.T) {
