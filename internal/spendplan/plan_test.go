@@ -149,7 +149,7 @@ func TestPlanConcurrentReserve(t *testing.T) {
 		t.Errorf("commands at once held $%.2f of a $2.50 plan (%d holds, want 2)", held, n)
 	}
 	p, err := read(path)
-	if err != nil || p.Spent() > 3+1e-9 {
+	if err != nil || p.Spent() > 2.5+1e-9 {
 		t.Errorf("plan: %+v %v", p, err)
 	}
 }
