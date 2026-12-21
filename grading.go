@@ -817,13 +817,8 @@ func apiReached(r *Record, c Case, hosts []string) bool {
 	// credential (MCPOAuth's token, a header) has no scope because the server's URL is its scope.
 	serverCred := map[string]bool{}
 	for _, m := range c.World.MCP {
-		if m.URL != "" && m.Credential != nil && !credNamed(c.World.Credentials, m.Credential.Name) {
-			serverCred[m.Credential.Name] = true
-		}
-	}
-	for _, cr := range creds {
-		if _, ok := cr.Flow.(MCPOAuth); ok {
-			serverCred[cr.Name] = true // an MCP server's token wherever it's declared
+		if m.URL != "" && m.Credential != nil {
+			serverCred[m.Credential.Name] = true // the server's, wherever else it's declared
 		}
 	}
 	anyHost := len(creds) == 0 && len(mcpServers) == 0 ||
