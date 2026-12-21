@@ -1098,16 +1098,18 @@ func (b *packBuilder) fetchedPages(graded *item) map[string]*Request {
 		if u == nil || f.f.Status < 200 || f.f.Status > 299 || f.at > limit {
 			continue
 		}
+		// The first hop matches the fetch's URL loosely (a trailing slash, an upgraded scheme); a
+		// redirect's target exactly, so /docs to /docs/ is followed and a loop isn't.
 		key, at, seen := pageKey(u), f.at, map[string]bool{}
-		for hop := 0; hop < 10 && !seen[key]; hop++ {
-			seen[key] = true
+		match := func(cu *url.URL) bool { return pageKey(cu) == key }
+		for hop := 0; hop < 10; hop++ {
 			var q *Request
 			var qu *url.URL
 			for _, c := range cands {
 				if used[c] || c.At < at-5*time.Second || c.At > at+2*time.Minute {
 					continue
 				}
-				if cu, _ := url.Parse(c.URL); pageKey(cu) == key {
+				if cu, _ := url.Parse(c.URL); match(cu) && !seen[exactKey(cu)] {
 					q, qu = c, cu
 					break
 				}
@@ -1115,10 +1117,11 @@ func (b *packBuilder) fetchedPages(graded *item) map[string]*Request {
 			if q == nil {
 				break
 			}
-			used[q] = true
+			used[q], seen[exactKey(qu)] = true, true
 			if q.Status >= 200 && q.Status <= 299 {
 				body, h := decodeBody(q.RespBody), canonical(q.RespHeader)
-				if a.docsPage(qu) && apianswer.EdgeBlockOf(q.Status, h, q.RespBody) == "" && isText(head(body, 4096)) && docBody(qu, h, body) {
+				// An edge's challenge can come with a 2xx, which EdgeBlockOf passes: its marks are read as a 403's.
+				if a.docsPage(qu) && apianswer.EdgeBlockOf(http.StatusForbidden, h, q.RespBody) == "" && isText(head(body, 4096)) && docBody(qu, h, body) {
 					out[f.id] = q
 				}
 				break
@@ -1128,7 +1131,11 @@ func (b *packBuilder) fetchedPages(graded *item) map[string]*Request {
 			if q.Status < 300 || q.Status > 399 || raw == "" || err != nil || site(loc) != site(qu) {
 				break
 			}
-			key, at = pageKey(loc), q.At
+			target := exactKey(loc)
+			if seen[target] {
+				break
+			}
+			match, at = func(cu *url.URL) bool { return exactKey(cu) == target }, q.At
 		}
 	}
 	return out
@@ -1146,4 +1153,9 @@ func pageKey(u *url.URL) string {
 		return ""
 	}
 	return pattern.CanonHost(u.Scheme, u.Host) + strings.TrimSuffix(u.EscapedPath(), "/") + "?" + u.RawQuery
+}
+
+// exactKey is a URL as a redirect names it: its scheme, canonical host and port, path and query.
+func exactKey(u *url.URL) string {
+	return strings.ToLower(u.Scheme) + "://" + pattern.CanonHost(u.Scheme, u.Host) + u.EscapedPath() + "?" + u.RawQuery
 }

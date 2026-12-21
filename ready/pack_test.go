@@ -305,7 +305,19 @@ func TestPackFetchedPageRules(t *testing.T) {
 		{"a redirect loop ends", []results.Fetch{fetch(1, "https://docs.example.com/a", 200)}, []results.Request{
 			func() results.Request {
 				q := tool(1, "GET", "https://docs.example.com/a", 302, "text/plain", "")
-				q.RespHeader["Location"] = []string{"/a/"}
+				q.RespHeader["Location"] = []string{"/a"}
+				return q
+			}()}, map[string]bool{"fetch:1": false}},
+		{"a trailing-slash redirect is followed", []results.Fetch{fetch(1, "https://docs.example.com/api", 200)}, []results.Request{
+			func() results.Request {
+				q := tool(1, "GET", "https://docs.example.com/api", 301, "text/plain", "")
+				q.RespHeader["Location"] = []string{"/api/"}
+				return q
+			}(), tool(1, "GET", "https://docs.example.com/api/", 200, "text/markdown", md)}, map[string]bool{"fetch:1": true}},
+		{"an edge's challenge with a 202", []results.Fetch{fetch(1, "https://docs.example.com/api", 200)}, []results.Request{
+			func() results.Request {
+				q := tool(1, "GET", "https://docs.example.com/api", 202, "text/markdown", md)
+				q.RespHeader["X-Amzn-Waf-Action"] = []string{"challenge"}
 				return q
 			}()}, map[string]bool{"fetch:1": false}},
 		{"a request that carried the key", []results.Fetch{fetch(1, "https://docs.example.com/api", 200)}, []results.Request{
