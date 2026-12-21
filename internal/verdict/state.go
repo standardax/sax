@@ -234,15 +234,18 @@ func Failing(v *Run) Failures {
 	return f
 }
 
-// judgeOnly reports whether every failure of v (fl, Failing) rests on a judgment left undecided:
-// nothing else fails it (the request cap, the exercise, the key rules), and each failing deciding
-// assertion is undecided, not answered.
+// judgeOnly reports whether every failure of v (fl, Failing) rests on a judgment a judge's outage
+// left undecided: nothing else fails it (the request cap, the exercise, the key rules), and each
+// failing deciding assertion is undecided because of the outage (Assertion.Outage), not answered,
+// and not left undecided by a judge's own answer (a tie) or for want of evidence, which fails the
+// run as it would without the outage. A verdict written before sax marked lost judgments
+// (Run.OutagesMarked) reads as it did then: any undecided failing assertion rests on the outage.
 func judgeOnly(v *Run, fl Failures) bool {
 	if fl.RequestCap || v.ExerciseFailed != "" || v.NoKeyedCall != "" || v.AskedForKey != "" {
 		return false
 	}
 	for _, a := range fl.Assertions {
-		if !a.Undecided {
+		if !a.Undecided || v.OutagesMarked && !a.Outage {
 			return false
 		}
 	}

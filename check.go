@@ -71,8 +71,10 @@ func (t *T) Run(name string, body func(t *T)) {
 	}
 }
 
-// Holds evaluates a, for metrics and notes. It never records a verdict.
-func (t *T) Holds(a Assertion) bool { return t.st.rec.Holds(a) }
+// Holds evaluates a, for metrics and notes. It never records a verdict, and a judge's outage on it
+// voids nothing (as with Metric). To branch on an assertion, use Branch, When or Switch (an
+// undecided condition voids or fails what it gates), or Record.Holds, whose outage voids the run.
+func (t *T) Holds(a Assertion) bool { return t.st.rec.holds(a, false) }
 
 // Metric records a value for reports and comparisons: a number, a bool, a string, a Val or an
 // Assertion (1 when it holds). sax report summarizes numbers (mean, median, min, max), bools as a
@@ -812,10 +814,12 @@ func bothA(as []Assertion) Assertion {
 			var pending outcome
 			var held []string
 			allNo := true // every part that held proves nothing on this record (outcome.noProof)
+			kept := false // a part left undecided by something other than an outage (a judge's own tie)
 			for _, a := range as {
 				o := a.evalOn(r)
 				if o.undecided {
 					undecidedOf(&pending, o)
+					kept = kept || o.outage == "" && !o.notJudged // a judge's own answer, not a lost or missing judge
 					continue
 				}
 				if !o.ok {
@@ -838,6 +842,11 @@ func bothA(as []Assertion) Assertion {
 				}
 			}
 			if pending.undecided {
+				if kept {
+					// Both stays undecided whatever the lost judgment would have said: it doesn't rest
+					// on the outage.
+					pending.outage = ""
+				}
 				return outcome{undecided: true, notJudged: pending.notJudged, j: pending.j, outage: pending.outage}
 			}
 			// held: the strongest class among the parts that proves the case's task, else their
@@ -1443,7 +1452,7 @@ func (st *judgeState) verdict(canDecide bool) verdict.Run {
 			va.Reason = r.out.failed
 		}
 		if r.applied && r.out.undecided {
-			va.Undecided, va.NotJudged = true, r.out.notJudged
+			va.Undecided, va.NotJudged, va.Outage = true, r.out.notJudged, r.out.outage != ""
 			va.Holds, va.Pass = false, false
 			if r.out.notJudged {
 				va.Reason = "not judged: no judge was available"
@@ -1618,7 +1627,7 @@ func (st *judgeState) undecidedConditions() (out []verdict.Assertion, fromBaseli
 		}
 		va := verdict.Assertion{
 			Kind: "require", Description: "the condition is decided: when " + a.cond.desc, Name: a.cond.name,
-			Group: a.group, Branch: st.armConds(a.parents), Applied: true, Undecided: true, NotJudged: a.notJudged,
+			Group: a.group, Branch: st.armConds(a.parents), Applied: true, Undecided: true, NotJudged: a.notJudged, Outage: a.outage != "",
 			File: a.file, Line: a.line, Source: verdict.SourceCode, Role: verdict.RoleDecides, Custom: a.cond.custom,
 			Reason: "undecided: which requirements apply isn't known",
 		}

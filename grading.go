@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/standardax/sax/apianswer"
 	"github.com/standardax/sax/internal/bundle"
 	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/proctrace"
@@ -791,16 +792,37 @@ func failedProbe(q rec.Request) bool {
 // a verify read's, the harness's fetch tool's or an Ask turn's request: by keyedCall's source rules.
 func apiReached(r *Record, c Case, hosts []string) bool {
 	rr := r.r
-	var mcpHosts []string
+	// A remote MCP server is its URL's host and path: a docs page on the same host isn't the server
+	// answering. An SSE server's (its URL ends in /sse) posts its messages elsewhere on the host,
+	// so its path's parent stands for it.
+	type mcpAt struct{ host, path string }
+	var mcpServers []mcpAt
 	for _, m := range c.World.MCP {
 		if u, err := url.Parse(m.URL); err == nil && u.Hostname() != "" {
-			mcpHosts = append(mcpHosts, strings.ToLower(u.Hostname()))
+			p := strings.TrimSuffix(u.Path, "/")
+			if strings.HasSuffix(p, "/sse") {
+				p = strings.TrimSuffix(p, "/sse")
+			}
+			mcpServers = append(mcpServers, mcpAt{strings.ToLower(u.Hostname()), p})
 		}
+	}
+	atServer := func(u *url.URL) bool {
+		return slices.ContainsFunc(mcpServers, func(m mcpAt) bool {
+			return strings.EqualFold(u.Hostname(), m.host) && (m.path == "" || u.Path == m.path || strings.HasPrefix(u.Path, m.path+"/"))
+		})
 	}
 	creds := worldCredentials(c.World)
 	// A credential with no scope reaches anywhere: the product's hosts stand for its API then, as
-	// they do for a case with neither a scope nor an MCP server.
-	anyHost := len(creds) == 0 || slices.ContainsFunc(creds, func(cr Credential) bool { return len(cr.Scope) == 0 })
+	// they do for a case with neither a credential nor an MCP server. A remote MCP server's own
+	// credential (MCPOAuth's token, a header) has no scope because the server's URL is its scope.
+	serverCred := map[string]bool{}
+	for _, m := range c.World.MCP {
+		if m.URL != "" && m.Credential != nil {
+			serverCred[m.Credential.Name] = true // the server's, wherever else it's declared
+		}
+	}
+	anyHost := len(creds) == 0 && len(mcpServers) == 0 ||
+		slices.ContainsFunc(creds, func(cr Credential) bool { return len(cr.Scope) == 0 && !serverCred[cr.Name] })
 	ask := askTurns(rr)
 	qs := rr.Requests
 	if rr.Exercise != nil {
@@ -809,8 +831,9 @@ func apiReached(r *Record, c Case, hosts []string) bool {
 	for _, q := range qs {
 		if !agentsOwn(q) || ask[q.Turn] || q.Source == string(FromHarness) || q.Source == string(FromVerify) ||
 			q.Status == 0 || q.Method == "CONNECT" || q.Blocked != "" || q.Refused != "" || q.Lookup != "" ||
-			q.Status == 502 && string(q.RespBody) == rec.BadGatewayBody || q.Replay != "" && q.Replay != "miss" || edgeMarkedHeader(q.RespHeader) {
-			continue
+			q.Status == 502 && string(q.RespBody) == rec.BadGatewayBody || q.Replay != "" && q.Replay != "miss" || edgeMarkedHeader(q.RespHeader) ||
+			apianswer.EdgeBlockOf(q.Status, cloneHeader(q.RespHeader), q.RespBody) != "" {
+			continue // an edge's answer (a challenge, Cloudflare's "error code: 1010"), not the API's
 		}
 		u, err := url.Parse(q.URL)
 		if err != nil {
@@ -819,7 +842,7 @@ func apiReached(r *Record, c Case, hosts []string) bool {
 		if anyHost && onHosts(u.Hostname(), hosts) {
 			return true
 		}
-		if slices.Contains(mcpHosts, strings.ToLower(u.Hostname())) {
+		if atServer(u) {
 			return true
 		}
 		for _, cr := range creds {

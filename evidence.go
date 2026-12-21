@@ -752,6 +752,7 @@ func judgeFacts(r *Record, st *judgeState, v *verdict.Run) {
 	if outage != "" {
 		v.Faults = append(v.Faults, verdict.Fault{Kind: verdict.FaultInfra, Subkind: verdict.SubJudge, Effect: verdict.FaultVoid,
 			Note: outage, Steered: r.judgeSteered})
+		v.OutagesMarked = true // each undecided assertion it lost says so (Assertion.Outage)
 	}
 }
 

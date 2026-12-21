@@ -366,7 +366,7 @@ needs its row in the table, by hand.
 
 <!-- generated: begin (go generate ./... writes this list; don't edit it) -->
 
-- `sax` (root): ~21k lines; imports appfile, bundle, cli, conffmt, detect, endpoint, gradetrust, harness, inbox, llm, manifest, mcp, measure, mention, netguard, pattern, proctrace, proxy, query, ready, rec, redact, runfiles, runner, sandbox, saxhook, saxlock, secrets, srcscan, standin, suite, verdict.
+- `sax` (root): ~21k lines; imports apianswer, appfile, bundle, cli, conffmt, detect, endpoint, gradetrust, harness, inbox, llm, manifest, mcp, measure, mention, netguard, pattern, proctrace, proxy, query, ready, rec, redact, runfiles, runner, sandbox, saxhook, saxlock, secrets, srcscan, standin, suite, verdict.
 
 - `apianswer`: 300 lines; imports nothing from the module.
 

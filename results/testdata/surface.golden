@@ -119,6 +119,7 @@ type Assertion (not comparable) struct
 	Errored bool `json:"errored,omitempty"`
 	Undecided bool `json:"undecided,omitempty"`
 	NotJudged bool `json:"not_judged,omitempty"`
+	Outage bool `json:"outage,omitempty"`
 	Reads string `json:"reads,omitempty"`
 	Basis string `json:"basis,omitempty"`
 	Proves bool `json:"proves,omitempty"`
@@ -1573,6 +1574,7 @@ type Verdict (not comparable) struct
 	Keyless bool `json:"keyless,omitempty"`
 	ReadyUpToAuth *Readiness `json:"ready_up_to_auth,omitempty"`
 	NoProvingCheck bool `json:"no_proving_check,omitempty"`
+	OutagesMarked bool `json:"outages_marked,omitempty"`
 	ReadyJudgeRuns []ReadyJudgeRun `json:"ready_judge_runs,omitempty"`
 	ProcessBasis string `json:"process_basis,omitempty"`
 	Process *ProcessCompare `json:"process,omitempty"`
