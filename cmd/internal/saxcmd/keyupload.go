@@ -17,6 +17,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -85,6 +86,9 @@ func shownEnv(env string) string {
 	}
 	return fmt.Sprintf("--env (%d characters, not shown)", len(env))
 }
+
+// keySubRE is a command name sax key prints back when it isn't one: a short lower-case word.
+var keySubRE = regexp.MustCompile(`^[a-z]{1,12}$`)
 
 // parseFlagErrRE are the flag errors printed as they are: a known flag without its value, or an unknown flag whose
 // name is short lower-case words. Any other (a value in a bool flag, a flag that's a key) is described, never printed.
@@ -225,9 +229,10 @@ func runKeyCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		return 0
 	}
 	if args[0] != "upload" {
-		sub := shownName(args[0])
-		if keyShapedEnv(args[0]) {
-			sub = fmt.Sprintf("an entry (%d characters, not shown)", len(args[0]))
+		// Only a short word is printed: anything else could be a key pasted in the command's place.
+		sub := fmt.Sprintf("an entry (%d characters, not shown)", len(args[0]))
+		if keySubRE.MatchString(args[0]) {
+			sub = strconv.Quote(args[0])
 		}
 		fmt.Fprintf(stderr, "key %s: no such command\n%s\n", sub, keyUsage)
 		return 2

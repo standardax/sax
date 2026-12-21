@@ -53,6 +53,7 @@ func TestKeyUploadFlagErrorsNeverEchoed(t *testing.T) {
 		{"key", "upload", "---" + key},
 		{"key", key},
 		{"key", "abc123def456ghi"},
+		{"key", "abcdefghijklmnopqrst"},
 	} {
 		var out, errb bytes.Buffer
 		if code := run(context.Background(), args, &out, &errb); code != 2 {
