@@ -234,19 +234,48 @@ func Failing(v *Run) Failures {
 	return f
 }
 
-// judgeOnly reports whether every failure of v (fl, Failing) rests on a judgment left undecided:
-// nothing else fails it (the request cap, the exercise, the key rules), and each failing deciding
-// assertion is undecided, not answered.
+// judgeOnly reports whether every failure of v (fl, Failing) rests on a judgment a judge's outage
+// left undecided: nothing else fails it (the request cap, the exercise, the key rules), and each
+// failing deciding assertion is undecided because of the outage (lostToOutage), not answered, and
+// not left undecided by a judge's own answer (a tie) or for want of evidence, which fails the run
+// as it would without the outage.
 func judgeOnly(v *Run, fl Failures) bool {
 	if fl.RequestCap || v.ExerciseFailed != "" || v.NoKeyedCall != "" || v.AskedForKey != "" {
 		return false
 	}
+	legacy := !slices.ContainsFunc(v.Assertions, func(a Assertion) bool { return a.Outage })
 	for _, a := range fl.Assertions {
-		if !a.Undecided {
+		if !lostToOutage(a, legacy) {
 			return false
 		}
 	}
 	return true
+}
+
+// lostToOutage reports whether a is undecided because a judge's outage lost its judgment
+// (Assertion.Outage). A verdict written before sax recorded that (legacy: none of its assertions
+// carries it) is read from a's samples: an outage among them and no majority of answers.
+func lostToOutage(a Assertion, legacy bool) bool {
+	if !a.Undecided {
+		return false
+	}
+	if a.Outage || !legacy || a.Judge == nil {
+		return a.Outage
+	}
+	lost, pass, fail := false, 0, 0
+	for _, s := range a.Judge.Samples {
+		switch {
+		case s.Outage:
+			lost = true
+		case s.Undecided:
+		case s.Pass:
+			pass++
+		default:
+			fail++
+		}
+	}
+	n := len(a.Judge.Samples)
+	return lost && pass*2 <= n && fail*2 <= n
 }
 
 // JudgeVoids reports whether a judge's outage (a SubJudge fault that isn't Steered) can void v:

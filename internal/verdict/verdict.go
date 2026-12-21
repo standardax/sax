@@ -256,6 +256,10 @@ type Assertion struct {
 	Undecided bool `json:"undecided,omitempty"`
 	// NotJudged: no judge was available (saxtest without a stub, offline validation).
 	NotJudged bool `json:"not_judged,omitempty"`
+	// Outage: an undecided assertion whose judgment a judge's outage lost (sax couldn't reach the
+	// judge: Sample.Outage), so an answer might have decided it. A judge's own undecided answer (a
+	// tie, an unreadable answer) isn't one. Verdicts written before it carry none (judgeOnly).
+	Outage bool `json:"outage,omitempty"`
 
 	// Reads is what the assertion reads: "vendor_state" (sax's own query of the vendor after the
 	// session), "program_output" (the delivered program's output, or the output file a task

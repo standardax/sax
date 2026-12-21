@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/standardax/sax/apianswer"
 	"github.com/standardax/sax/internal/bundle"
 	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/proctrace"
@@ -799,8 +800,16 @@ func apiReached(r *Record, c Case, hosts []string) bool {
 	}
 	creds := worldCredentials(c.World)
 	// A credential with no scope reaches anywhere: the product's hosts stand for its API then, as
-	// they do for a case with neither a scope nor an MCP server.
-	anyHost := len(creds) == 0 || slices.ContainsFunc(creds, func(cr Credential) bool { return len(cr.Scope) == 0 })
+	// they do for a case with neither a credential nor an MCP server. A remote MCP server's own
+	// credential (MCPOAuth's token, a header) has no scope because the server's URL is its scope.
+	serverCred := map[string]bool{}
+	for _, m := range c.World.MCP {
+		if m.URL != "" && m.Credential != nil && !credNamed(c.World.Credentials, m.Credential.Name) {
+			serverCred[m.Credential.Name] = true
+		}
+	}
+	anyHost := len(creds) == 0 && len(mcpHosts) == 0 ||
+		slices.ContainsFunc(creds, func(cr Credential) bool { return len(cr.Scope) == 0 && !serverCred[cr.Name] })
 	ask := askTurns(rr)
 	qs := rr.Requests
 	if rr.Exercise != nil {
@@ -809,8 +818,9 @@ func apiReached(r *Record, c Case, hosts []string) bool {
 	for _, q := range qs {
 		if !agentsOwn(q) || ask[q.Turn] || q.Source == string(FromHarness) || q.Source == string(FromVerify) ||
 			q.Status == 0 || q.Method == "CONNECT" || q.Blocked != "" || q.Refused != "" || q.Lookup != "" ||
-			q.Status == 502 && string(q.RespBody) == rec.BadGatewayBody || q.Replay != "" && q.Replay != "miss" || edgeMarkedHeader(q.RespHeader) {
-			continue
+			q.Status == 502 && string(q.RespBody) == rec.BadGatewayBody || q.Replay != "" && q.Replay != "miss" || edgeMarkedHeader(q.RespHeader) ||
+			apianswer.EdgeBlockOf(q.Status, cloneHeader(q.RespHeader), q.RespBody) != "" {
+			continue // an edge's answer (a challenge, Cloudflare's "error code: 1010"), not the API's
 		}
 		u, err := url.Parse(q.URL)
 		if err != nil {

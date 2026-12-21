@@ -675,9 +675,9 @@ func (r *Record) Graded(name string) GradeResult {
 // doesn't take the false path silently.
 func (r *Record) Holds(a Assertion) bool { return r.holds(a, true) }
 
-// holds is Holds; steers says Go code acts on the answer (Holds itself), where a judge's outage
-// voids the run whatever the Check did after it (verdict.Fault.Steered). A metric's doesn't
-// (T.Metric never affects the verdict).
+// holds is Holds; steers says Go code acts on the answer (Record.Holds), where a judge's outage
+// voids the run whatever the Check did after it (verdict.Fault.Steered). A metric's and a note's
+// don't (T.Metric, T.Holds: they never affect the verdict).
 func (r *Record) holds(a Assertion, steers bool) bool {
 	if a.eval == nil {
 		return false
