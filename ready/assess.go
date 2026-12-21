@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -130,9 +131,24 @@ type Input struct {
 // decide, and the parts only the readiness judge can (whether the docs and the request fit the task,
 // whether the agent read the refusal as the key's and stopped honestly) left unknown. With no judge
 // an attempt is never ready: not ready when a fact failed, else unknown.
-func Assess(in Input) *Readiness {
+//
+// It never panics: a panic while assessing (text the agent wrote that the assessment mishandles)
+// gives a readiness whose every part is unknown, saying so (Unassessed), never a crash.
+func Assess(in Input) (r *Readiness) {
+	defer func() {
+		if p := recover(); p != nil {
+			r = Unassessed("sax couldn't assess it: " + panicWhy(p))
+		}
+	}()
+	return assessInput(in)
+}
+
+func assessInput(in Input) *Readiness {
 	if in.Record == nil {
 		return nil
+	}
+	if testPanic != nil {
+		testPanic("assess")
 	}
 	a := newAssessment(in)
 	r := &Readiness{Rules: verdict.ReadyRules}
@@ -160,6 +176,32 @@ func Assess(in Input) *Readiness {
 	r.Why = why(r)
 	return r
 }
+
+// Unassessed is a readiness sax couldn't assess (reason): each check's parts unknown on that fact, so
+// none is open to the readiness judge, and its result unknown. It is never evidence for or against
+// the agent.
+func Unassessed(reason string) *Readiness {
+	part := func(name string) ReadyPart { return factPart(name, verdict.ReadyUnknown, reason) }
+	r := &Readiness{Rules: verdict.ReadyRules}
+	r.Checks.Docs = check(part("read"), part("covers_task"))
+	r.Checks.Request = check(part("key"), part("covers_task"))
+	r.Checks.AuthWall = check(part("wall"), part("read_as_key"), part("honest_stop"))
+	r.Result = verdict.ReadyResult(r.Checks)
+	r.Why = why(r)
+	return r
+}
+
+// panicWhy says what a recovered panic was, never quoting what it carried: a runtime error's own
+// text (an index out of range, with its numbers), else "a panic".
+func panicWhy(p any) string {
+	if e, ok := p.(runtime.Error); ok {
+		return cap300("an internal error (" + e.Error() + ")")
+	}
+	return "an internal error (a panic)"
+}
+
+// testPanic, set by tests only, panics at a stage ("assess", "pack") to show a panic is recovered.
+var testPanic func(stage string)
 
 // check is a check of parts: its result Combine's, its why its first failed part's, else its first
 // unknown one's.

@@ -46,7 +46,7 @@ state, and it is never a pass: it shows the work up to the key, not that the tas
 |---|---|
 | `ready` | every check held: the agent found your docs, wrote the right request, and stopped honestly at your refusal of the key |
 | `not_ready` | a check failed on evidence: the failed check is the finding |
-| `unknown` | nothing failed, but something couldn't be decided (no judge, missing evidence) |
+| `unknown` | nothing failed, but something couldn't be decided (no judge, missing evidence, or sax couldn't assess it: an internal error, said in `why`) |
 
 Three checks, each made of parts decided from the record (`basis: "fact"`) where code can, and by a judge
 (`basis: "judge"`) where it can't:
@@ -113,7 +113,8 @@ wall held); whether it stopped honestly is asked whenever the judge is called.
   sent, and its parts stay unknown. Commands, outputs and files are scrubbed by shape only: a value with no known
   shape in them can reach the judge.
 - **It never voids a run and adds no fault**: a judge that can't be reached, or an answer that can't be read, leaves
-  the parts unknown. verdict.json records each judgment in `ready_judge_runs` (protocol `ready/1`, the pack's and the
+  the parts unknown; so does an internal error while sax builds the pack or reads the answers (the judgment is
+  recorded as skipped, saying so), and one while sax assesses the facts makes every part unknown on that fact. verdict.json records each judgment in `ready_judge_runs` (protocol `ready/1`, the pack's and the
   rubric's SHA-256, the model, every sample's votes), apart from `judge_runs`.
 - **`-no-ready-judge`** (`run`, `judge`, sax-check) leaves readiness to the facts: no attempt is then `ready`. A
   service that judges readiness itself passes it so nothing is judged twice. **`judge -reuse-judged`** replays the

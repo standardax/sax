@@ -27,6 +27,7 @@ func ParseAnswer([]string) func(string) (Sample, error)
 func RubricSHA256() string
 func SHA256([]byte) string
 func Tally(string, []Sample) (string, []string, string)
+func Unassessed(string) *Readiness
 func ValidateCites(string, *Pack, PartVote) string
 func Wall(*Request, Scope) (WallKind, bool)
 

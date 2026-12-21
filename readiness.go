@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -18,10 +19,21 @@ import (
 // ready.Assess decides from the record. A local case's work and a key-optional case's never needs
 // the key; a run given no credential has no key to refuse; a case with Ready off opts out. The
 // credentials' declared refusals and the case's Ready declaration go to Assess. verdict.Settle limits it by the state.
+//
+// A panic while assessing leaves the readiness unknown, saying so (ready.Unassessed): never a crash,
+// and never anything of the run's state.
 func readinessFacts(r *Record, c Case, s *Suite, v *verdict.Run) {
 	rr := r.r
 	if !v.Keyless || c.Local || c.KeyOptional || c.ReadyOff {
 		return
+	}
+	defer func() {
+		if p := recover(); p != nil {
+			v.ReadyUpToAuth, r.readyIn = ready.Unassessed("sax couldn't assess it: "+panicWhy(p)), nil
+		}
+	}()
+	if readyPanic != nil {
+		readyPanic("facts")
 	}
 	given := givenCredentials(rr, c)
 	if len(given) == 0 {
@@ -84,12 +96,30 @@ const readyFileMax = 256 << 10
 // (-no-ready-judge), when the facts already decide (not ready), or when the run's state would drop
 // or decide the readiness anyway (void, a pick, a failure: settled on a copy first). The pack is
 // built from the record, the task and the files the agent changed, read redacted through the
-// workspace; one that can't be sent safely isn't, and the parts stay unknown.
+// workspace; one that can't be sent safely isn't, and the parts stay unknown. A panic while judging
+// (on the pack, or on the judge's answers) leaves the readiness as the facts gave it and records a
+// skipped judgment saying so: never a crash, and never anything of the run's state.
 func judgeReadiness(r *Record, v *verdict.Run) {
 	rd := v.ReadyUpToAuth
 	if rd == nil || r.readyIn == nil {
 		return
 	}
+	// A panic anywhere below keeps the facts' readiness; once the judge would be asked (asking), the
+	// judgment is recorded as skipped, saying so.
+	facts := cloneReadiness(rd)
+	runs := len(v.ReadyJudgeRuns)
+	var asking *verdict.ReadyJudgeRun
+	defer func() {
+		if p := recover(); p != nil {
+			*rd = *facts
+			v.ReadyJudgeRuns = v.ReadyJudgeRuns[:runs:runs]
+			if asking != nil {
+				run := *asking
+				run.PackSHA256, run.Samples, run.Skipped = "", nil, "not judged: "+panicWhy(p)
+				v.ReadyJudgeRuns = append(v.ReadyJudgeRuns, run)
+			}
+		}
+	}()
 	asked := ready.OpenParts(rd)
 	if len(asked) == 0 {
 		return
@@ -107,6 +137,10 @@ func judgeReadiness(r *Record, v *verdict.Run) {
 		return
 	}
 	run := verdict.ReadyJudgeRun{Protocol: verdict.ReadyRules, RubricSHA256: ready.RubricSHA256(), Model: eng.Model(), Parts: asked}
+	asking = &run
+	if readyPanic != nil {
+		readyPanic("judge")
+	}
 	if err := llm.CanJudgeParts(eng.Provider()); err != nil {
 		run.Skipped = "not judged: " + err.Error()
 		v.ReadyJudgeRuns = append(v.ReadyJudgeRuns, run)
@@ -158,3 +192,37 @@ func (r *Record) workspaceMissing() bool {
 	}
 	return false
 }
+
+// cloneReadiness is a copy of r that shares none of its parts.
+func cloneReadiness(r *verdict.Readiness) *verdict.Readiness {
+	c := *r
+	c.Checks.Docs.Parts = cloneParts(r.Checks.Docs.Parts)
+	c.Checks.Request.Parts = cloneParts(r.Checks.Request.Parts)
+	c.Checks.AuthWall.Parts = cloneParts(r.Checks.AuthWall.Parts)
+	if r.Wall != nil {
+		w := *r.Wall
+		c.Wall = &w
+	}
+	return &c
+}
+
+func cloneParts(ps []verdict.ReadyPart) []verdict.ReadyPart {
+	out := slices.Clone(ps)
+	for i := range out {
+		out[i].Evidence = slices.Clone(out[i].Evidence)
+	}
+	return out
+}
+
+// panicWhy says what a recovered panic was, never quoting what it carried: a runtime error's own
+// text (an index out of range, with its numbers), else "a panic".
+func panicWhy(p any) string {
+	if e, ok := p.(runtime.Error); ok {
+		return "an internal error (" + e.Error() + ")"
+	}
+	return "an internal error (a panic)"
+}
+
+// readyPanic, set by tests only, panics at a stage of readiness ("facts", "judge") to show a panic is
+// recovered.
+var readyPanic func(stage string)

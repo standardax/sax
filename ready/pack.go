@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/standardax/sax/apianswer"
@@ -199,7 +200,22 @@ var errUnsafe = errors.New("the readiness pack still held something shaped like 
 // BuildPack is the readiness pack of r, the readiness Assess gave in, and the pack as sent: JSON
 // within PackMax, scrubbed and scanned. An error means it can't be sent safely: the judge isn't
 // called, and the parts it would have answered stay unknown.
-func BuildPack(in Input, r *Readiness) (*Pack, []byte, error) {
+//
+// It never panics: a panic while building (text the agent wrote that the pack mishandles) is an
+// error, so the pack isn't sent and the parts it would have asked stay unknown.
+func BuildPack(in Input, r *Readiness) (p *Pack, b []byte, err error) {
+	defer func() {
+		if x := recover(); x != nil {
+			p, b, err = nil, nil, errors.New("the readiness pack couldn't be built: "+panicWhy(x))
+		}
+	}()
+	return buildPack(in, r)
+}
+
+func buildPack(in Input, r *Readiness) (*Pack, []byte, error) {
+	if testPanic != nil {
+		testPanic("pack")
+	}
 	if in.Record == nil || r == nil {
 		return nil, nil, errors.New("no record or readiness to pack")
 	}
@@ -957,7 +973,7 @@ var trivialSeg = regexp.MustCompile(`(?i)^(api|v\d+(\.\d+)?|rest|public|[0-9a-f-
 // docsExcerpt is a docs page's text (tags, scripts and styles dropped, then scrubbed) around the terms, at most
 // packExcerptMax bytes; its start when none is found.
 func docsExcerpt(body []byte, h http.Header, terms []string, scrub func(string) string) string {
-	text := string(head(body, 256<<10))
+	text := strings.ToValidUTF8(string(head(body, 256<<10)), "")
 	if isHTML(h, body) {
 		text = scriptRE.ReplaceAllString(text, " ")
 		text = tagRE.ReplaceAllString(text, " ")
@@ -967,16 +983,22 @@ func docsExcerpt(body []byte, h http.Header, terms []string, scrub func(string) 
 	if text == "" {
 		return ""
 	}
-	lower := strings.ToLower(text)
 	type span struct{ a, b int }
 	var spans []span
 	total := 0
+	ft := newFoldText(text) // offsets in text itself (foldText says why)
 	for _, t := range terms {
-		i := strings.Index(lower, strings.ToLower(t))
+		i, j := ft.index(t)
 		if i < 0 {
 			continue
 		}
-		a, b := max(0, i-120), min(len(text), i+len(t)+200)
+		a, b := max(0, i-120), min(len(text), j+200)
+		for a > 0 && !utf8.RuneStart(text[a]) {
+			a-- // a window starts and ends at a character
+		}
+		for b < len(text) && !utf8.RuneStart(text[b]) {
+			b++
+		}
 		spans = append(spans, span{a, b})
 		if total += b - a; total >= packExcerptMax {
 			break
@@ -1220,6 +1242,9 @@ var anchorStop = map[string]bool{"url": true, "key": true, "from": true, "data":
 // boundary on each side).
 func anchored(line string, anchors []string) bool {
 	for _, a := range anchors {
+		if a == "" {
+			continue // matches nowhere in particular
+		}
 		for k := 0; ; {
 			i := strings.Index(line[k:], a)
 			if i < 0 {
@@ -1305,7 +1330,7 @@ func codeExcerpt(text string, anchors []string, limit int) (string, int) {
 		out = renderExcerpt(lines, keep, anchors)
 	}
 	if len(out) > limit {
-		out = string(head([]byte(out), limit-len("…[cut]"))) + "…[cut]"
+		out = string(head([]byte(out), max(0, limit-len("…[cut]")))) + "…[cut]"
 	}
 	return out, len(lines)
 }
@@ -1318,15 +1343,18 @@ func longLine(l string, anchors []string) string {
 		return l
 	}
 	at := -1
-	low := strings.ToLower(l)
+	ft := newFoldText(l) // offsets in l itself (foldText says why)
 	for _, a := range anchors {
-		if i := strings.Index(low, a); i >= 0 && (at < 0 || i < at) {
+		if a == "" {
+			continue
+		}
+		if i, _ := ft.index(a); i >= 0 && (at < 0 || i < at) {
 			at = i
 		}
 	}
 	start := 0
 	if at > w-60 {
-		start = at - 60
+		start = min(at-60, len(l))
 		for start > 0 && !utf8.RuneStart(l[start]) {
 			start--
 		}
@@ -1337,6 +1365,61 @@ func longLine(l string, anchors []string) string {
 		out = fmt.Sprintf("[%d bytes before]…", start)
 	}
 	return out + part + fmt.Sprintf("…[%d more bytes]", len(l)-start-len(part))
+}
+
+// foldText is a text lowered for a case-insensitive search, with each lowered byte's offset in the
+// text: a match's offsets are the text's own, where strings.Index over strings.ToLower(s) gives
+// offsets in the lowered copy, which differs in length when lowering changes a character's ("Ⱥ"
+// grows from 2 bytes to 3, "K" (Kelvin) shrinks to "k"). It's built once per text, and each
+// search is strings.Index's.
+type foldText struct {
+	s, low string
+	at     []int32 // at[i]: the offset in s of the character low[i] came from; nil when low is as long (ASCII)
+}
+
+func newFoldText(s string) foldText {
+	if ascii(s) {
+		return foldText{s: s, low: strings.ToLower(s)}
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	at := make([]int32, 0, len(s)+len(s)/8)
+	for i, r := range s { // an invalid byte is utf8.RuneError, one byte wide
+		n, _ := b.WriteRune(unicode.ToLower(r))
+		for range n {
+			at = append(at, int32(i))
+		}
+	}
+	return foldText{s: s, low: b.String(), at: at}
+}
+
+// index is the offsets in the text of the first match of sub, case-insensitive (each character
+// lowered), or -1, -1. An empty sub is at 0.
+func (f foldText) index(sub string) (start, end int) {
+	ls := strings.Map(unicode.ToLower, sub)
+	i := strings.Index(f.low, ls)
+	switch {
+	case i < 0:
+		return -1, -1
+	case f.at == nil:
+		return i, i + len(ls)
+	case i+len(ls) >= len(f.low):
+		return int(f.at[i]), len(f.s)
+	}
+	return int(f.at[i]), int(f.at[i+len(ls)])
+}
+
+// indexFold is newFoldText(s).index(sub), for one search.
+func indexFold(s, sub string) (start, end int) { return newFoldText(s).index(sub) }
+
+// ascii reports whether s is all ASCII.
+func ascii(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
 }
 
 // renderExcerpt is the kept lines, numbered, each run of left-out lines marked.
