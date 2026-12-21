@@ -246,9 +246,10 @@ func (r Result) Failed() []string {
 		return []string{"not judged"}
 	}
 	out := r.failedAssertions()
-	// The settled state when it adds to them: always unless it's a failure the assertions above
-	// already say (a void, a not graded run, or a fail none of them shows: a key rule, the cap).
-	if r.run.State != "" && r.run.State != verdict.StatePass && (len(out) == 0 || r.run.State != verdict.StateFail) {
+	// The settled state when it adds to them: always unless it's the failure of a deciding check
+	// the assertions above already say (a void, a not graded run, a key rule, the request cap).
+	if r.run.State != "" && r.run.State != verdict.StatePass &&
+		(len(out) == 0 || r.run.State != verdict.StateFail || !strings.HasPrefix(r.run.StateWhy, "a deciding check failed")) {
 		out = append(out, r.run.State+": "+r.run.StateWhy)
 	}
 	return out
