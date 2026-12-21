@@ -144,7 +144,10 @@ prints it). The text holds what `-json` holds, by assertion. Per case with a fai
     its folder.
 
   A run that failed several assertions is a sample under each;
-- `Not counted`: incomplete runs and runs that couldn't be judged, with why;
+- `Failed runs (no failed requirement)`: runs that failed (their state is fail) without a deciding assertion failing:
+  the request cap, a key rule, the exercise, with why;
+- `Not counted`: incomplete runs, runs that couldn't be judged, and runs not graded, void or with no verdict (out of the
+  pass rate, so their assertions aren't listed as failures: a keyless run's requirements fail by design), with why;
 - `Cost:` as the report's, and `Sample:` with where the rest is (`rules: -v · raw JSON: -json`).
 
 `-v` adds each failed row's kind, source and description to the table, and the models' full IDs. `NO_COLOR` or
@@ -154,7 +157,8 @@ prints it). The text holds what `-json` holds, by assertion. Per case with a fai
 sample has its `dir` and `turn`, what it `matched`, the last failures `instead` of a require that matched nothing,
 its `grading`, a judged one's `reason` and `evidence`; the top-level `run_context[dir]` holds the run's `harness`,
 `model`, `wording`, `record`, `verdict` and `turns[turn]` (`narration`, `reply`, `turn_file`), for the runs and turns
-the samples name; `not_counted` lists the runs apart.
+the samples name; `failing_runs` counts the runs whose state is fail, `run_failures` lists those no deciding assertion
+failed in, and `not_counted` lists the runs apart.
 
 Every text taken from the record is redacted of key-shaped strings, Basic credentials, URI passwords and matches of
 the suite's `SecretFormats` (the record is already redacted of the run's own values). A value sax was never given, of no
@@ -187,8 +191,10 @@ paired runs with a stopping rule, use `fix`.
 **`-runs <file>`** (or `-runs -`, to stdout in place of the report) writes each case run as one line of JSON (JSON
 Lines, 0600, replacing a file already at the path, or a symlink to one, never writing into it; a path that
 isn't a file, such as `/dev/stdout`, is refused: use `-runs -`), in the order the report reads them, for jq, pandas (`json_normalize`) or a spreadsheet: `case`,
-`harness`, `model`, `wording`, `dir`, `started`, `suite_commit`, `suite_dirty`, `case_hash`, `passed`, `complete`,
-`incomplete`, `stopped`, `error`, `cost_usd`, `agent_usd`, `judge_usd`, `unpriced`, `judge_unpriced`; `assertions`,
+`harness`, `model`, `wording`, `dir`, `started`, `suite_commit`, `suite_dirty`, `case_hash`, `passed` (its state is
+pass), `complete` (observed whole: neither incomplete nor an error), `state` and `state_why` (pass, fail, not_graded,
+void or no_verdict, and why), `rated` (counted in pass rates: complete, and pass or fail; a keyless run is complete but
+not rated), `ready` (a keyless attempt's readiness up to auth, in words), `incomplete`, `stopped`, `error`, `cost_usd`, `agent_usd`, `judge_usd`, `unpriced`, `judge_unpriced`; `assertions`,
 keyed by the row's name, never cut (unique in the run), each `{"id", "kind", "role", "outcome"}` (`pass`, `fail`, `undecided` or
 `not_applied`; `id` is the same in every run: the kind, group and description hashed, as in verdict.json); and `metrics`, keyed by name
 (`group: name` when two share it; one recorded twice is numbered, `calls (2)`), each the run's raw value. The checklist's averages come from these values.

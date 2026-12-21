@@ -1608,8 +1608,12 @@ RunLine is one line of report -runs: a case run's values, flat where they can be
 | `suite_commit`, omitempty | string | the suite's git commit then (rec.SuiteRev) |
 | `suite_dirty`, omitempty | boolean | its tracked files differed from the commit |
 | `case_hash`, omitempty | string | the case's hash then |
-| `passed` | boolean | every deciding assertion passed |
-| `complete` | boolean | counted in the report: neither incomplete nor an error |
+| `passed` | boolean | its state is pass |
+| `complete` | boolean | observed whole: neither incomplete nor an error (a not graded run is complete, but not rated) |
+| `state`, omitempty | string | its state: pass, fail, not_graded, void or no_verdict ("" when it has no verdict: an error) |
+| `state_why`, omitempty | string | why, in words |
+| `rated` | boolean | counted in pass rates: complete, and its state pass or fail |
+| `ready`, omitempty | string | a keyless attempt's readiness up to auth, in words |
 | `incomplete`, omitempty | string | why sax couldn't observe the run |
 | `stopped`, omitempty | string | the limit that stopped it |
 | `cut_after_pass`, omitempty | boolean | CutAfterPass: the case's spend limit cut it off after every deciding require held; it's counted, decided on what was recorded before the cut (verdict.Run.CutAfterPass). |

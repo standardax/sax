@@ -23,8 +23,10 @@ type (
 func assertionID(a verdict.Assertion) string { return verdict.AssertionID(a) }
 
 func newRunLine(r reportRun) RunLine {
+	complete := r.Error == "" && r.Incomplete == ""
 	l := RunLine{Case: r.Case, Harness: r.Harness, Model: r.Model, Wording: r.Wording, Dir: r.Dir,
-		Passed: r.Passed, Complete: r.Error == "" && r.Incomplete == "", Incomplete: r.Incomplete,
+		Passed: r.Passed, Complete: complete, State: r.State, StateWhy: r.StateWhy, Ready: r.Ready,
+		Rated: complete && (r.State == verdict.StatePass || r.State == verdict.StateFail), Incomplete: r.Incomplete,
 		Stopped: r.Stopped, CutAfterPass: r.CutAfterPass, Error: r.Error, CostUSD: r.CostUSD, AgentUSD: r.AgentUSD, JudgeUSD: r.JudgeUSD,
 		Unpriced: r.Unpriced, JudgeUnpriced: r.JudgeUnpr,
 		Assertions: map[string]RunAssertion{}, Metrics: map[string]any{}}

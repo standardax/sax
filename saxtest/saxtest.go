@@ -204,8 +204,29 @@ type Result struct {
 
 // Passed holds when every deciding assertion that applied passed (none undecided) and the
 // verdict decided something (it isn't incomplete); never when nothing was judged (the case has no
-// Check, or the Result is the zero one).
+// Check, or the Result is the zero one). It reads the assertions, not the settled state: State is
+// what sax run counts.
 func (r Result) Passed() bool { return r.judged && r.run.Passed() }
+
+// State is the run's settled state, as sax run and sax report count it: "pass", "fail",
+// "not_graded", "void" or "no_verdict" (verdict.Settle; docs/run/results.md). It can differ from
+// Passed, which reads the deciding assertions alone: a case whose checks all hold but that nothing
+// proves done (the reply alone) is not graded, and a key rule can fail a run whose checks pass.
+// "" for a Result nothing was judged for.
+func (r Result) State() string {
+	if !r.judged {
+		return ""
+	}
+	return r.run.State
+}
+
+// StateWhy says why the run settled as State, in words; "" for a Result nothing was judged for.
+func (r Result) StateWhy() string {
+	if !r.judged {
+		return ""
+	}
+	return r.run.StateWhy
+}
 
 // Failed says why the result doesn't pass: "not judged" for a Result nothing was judged for;
 // else "incomplete: " and why, for a verdict that decided nothing, then the descriptions of

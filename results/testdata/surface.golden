@@ -1160,6 +1160,10 @@ type RunLine (not comparable) struct
 	CaseHash string `json:"case_hash,omitempty"`
 	Passed bool `json:"passed"`
 	Complete bool `json:"complete"`
+	State string `json:"state,omitempty"`
+	StateWhy string `json:"state_why,omitempty"`
+	Rated bool `json:"rated"`
+	Ready string `json:"ready,omitempty"`
 	Incomplete string `json:"incomplete,omitempty"`
 	Stopped string `json:"stopped,omitempty"`
 	CutAfterPass bool `json:"cut_after_pass,omitempty"`

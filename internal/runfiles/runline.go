@@ -13,8 +13,12 @@ type RunLine struct {
 	SuiteCommit string `json:"suite_commit,omitempty"` // the suite's git commit then (rec.SuiteRev)
 	SuiteDirty  bool   `json:"suite_dirty,omitempty"`  // its tracked files differed from the commit
 	CaseHash    string `json:"case_hash,omitempty"`    // the case's hash then
-	Passed      bool   `json:"passed"`                 // every deciding assertion passed
-	Complete    bool   `json:"complete"`               // counted in the report: neither incomplete nor an error
+	Passed      bool   `json:"passed"`                 // its state is pass
+	Complete    bool   `json:"complete"`               // observed whole: neither incomplete nor an error (a not graded run is complete, but not rated)
+	State       string `json:"state,omitempty"`        // its state: pass, fail, not_graded, void or no_verdict ("" when it has no verdict: an error)
+	StateWhy    string `json:"state_why,omitempty"`    // why, in words
+	Rated       bool   `json:"rated"`                  // counted in pass rates: complete, and its state pass or fail
+	Ready       string `json:"ready,omitempty"`        // a keyless attempt's readiness up to auth, in words
 	Incomplete  string `json:"incomplete,omitempty"`   // why sax couldn't observe the run
 	Stopped     string `json:"stopped,omitempty"`      // the limit that stopped it
 	// CutAfterPass: the case's spend limit cut it off after every deciding require held; it's
