@@ -280,16 +280,21 @@ func TestSkillReportCleanAndRanked(t *testing.T) {
 		{"skills/sax/findings.md", findings, "A test agent skipping clear, reachable docs is not a vendor-facing finding and never a top fix"},
 		{"skills/sax/findings.md", findings, "don't relabel it `unsure` to keep it"},
 		{"skills/sax/findings.md", findings, "when the agent called a retired, renamed or legacy host, endpoint or version"},
-		{"skills/sax/findings.md", findings, "reserve `\"Top fix\"` exclusively for a confirmed `vendor` finding backed by a measured `find` or `use` failure or CDN/WAF block"},
-		{"skills/sax/findings.md", findings, `label it **"Worth checking"** instead of **"Top fix"**`},
-		{"skills/sax/findings.md", findings, "only public discovery and pick ran so far, and a test key is needed to test the API workflow itself"},
+		{"skills/sax/findings.md", findings, "the Top fix gate"},
+		{"skills/sax/findings.md", findings, "a `use` count with `not_ready` above `0`"},
+		{"skills/sax/findings.md", findings, "**Worth checking:** any other `confirmed` rank `1` run finding"},
+		{"skills/sax/findings.md", findings, "Your API workflow goal wasn't fully tested: agents had no working key."},
 		{"skills/sax/findings.md", findings, "every other `confirmed` run finding with fault `vendor` or `unsure`"},
 		{"skills/sax/findings.md", findings, "No confirmed top fix from keyless checks"},
 		{"skills/sax/findings.md", findings, "exempt from the zero-count rule and is always written whole"},
 		{"skills/sax/findings.md", findings, "**Limits and next check**"},
 		{"skills/sax/names.md", names, "write counts in plain words with non-zero outcomes only"},
+		{"skills/sax/names.md", names, "`worth-checking`"},
+		{"skills/sax/names.md", names, "Top fix gate"},
 		{"skills/sax/SKILL.md", skill, "ask plainly in chat rather than putting a dummy option"},
 		{"skills/sax/SKILL.md", skill, "again after every ~3 minutes without a change, naming what's still running"},
+		{"skills/sax/SKILL.md", skill, `Hosted ran; rank 1 is "Worth checking"`},
+		{"skills/sax/SKILL.md", skill, "the keyless API-goal line whenever the goal needs working API calls"},
 	} {
 		if !strings.Contains(c.text, c.want) {
 			t.Errorf("%s doesn't say %q", c.file, c.want)
@@ -300,6 +305,8 @@ func TestSkillReportCleanAndRanked(t *testing.T) {
 		{"skills/sax/SKILL.md", skill, `ending with "Say stop to end here"`},
 		{"skills/sax/findings.md", findings, "Only `vendor` and `agent` are about the product"},
 		{"skills/sax/findings.md", findings, "What more would show"},
+		{"skills/sax/findings.md", findings, "A `pick` finding can be the top fix only when"},
+		{"skills/sax/findings.md", findings, "only public discovery and pick ran so far"},
 		{"skills/sax/names.md", names, "Quote the report's own words"},
 	} {
 		if strings.Contains(c.text, c.forbid) {

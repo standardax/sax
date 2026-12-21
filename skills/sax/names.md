@@ -21,7 +21,8 @@ and one set of verbs, `test`, `fix` and `report` ([commands](https://raw.githubu
 | `consent-question` | "Do you own this product, or have its owner's consent to test it?" | |
 | `re-check` | re-check: test find or pick again once the change is live, and compare. Find and pick findings get this, not `fix` | `fix` for find and pick |
 | `report` | report: what a test found and why | "summary", "results" |
-| `top-fix` | the top fix: the one change the findings say is worth making first | "top finding" |
+| `top-fix` | the rank 1 finding, only when it passes [findings.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/findings.md)'s Top fix gate | "top finding" |
+| `worth-checking` | worth checking: a confirmed rank 1 finding that doesn't pass the Top fix gate (such as a pick insight, cause not known, or a goal-blocking observation) | "top fix" |
 | `hosted-free-test` | the free test: find, pick and use, run by Standard AX hosted on Claude Code and Codex. Free, no account | "free check", "hosted free check" |
 | `find-test-word` | the find test: sax's probe of the public site, free, run on this machine | "free check", "free test" (that's hosted's) |
 | `send-to-fixer` | Send this to whoever can fix it: a short message to paste, with the finding, its evidence and the report link | |
