@@ -2,6 +2,7 @@ package repocheck
 
 import (
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -106,7 +107,7 @@ func TestSkillsFreeListPaysNothing(t *testing.T) {
 
 // TestSkillsPickRegradeIsPaid: sax report <pick folder> --regrade lowers to the pick study's
 // reclassify, a classifier run with an estimate and a cap, so the hard rules never class every
-// --regrade among the commands that take no --max-usd (S2-SA7-2).
+// --regrade among the commands that take no --max-usd.
 func TestSkillsPickRegradeIsPaid(t *testing.T) {
 	chdirRoot(t)
 	b, err := os.ReadFile(skillRuleFiles[0])
@@ -127,7 +128,7 @@ func TestSkillsPickRegradeIsPaid(t *testing.T) {
 
 // TestSkillsCapSentenceNamesCursor: each skill sentence saying the cap counts calls as
 // the proxy meters them also says Cursor's count as Cursor reports them (the proxy doesn't meter
-// them: docs/guarantees.md, "The limits, in short") (S2-SA7-6).
+// them: docs/guarantees.md, "The limits, in short").
 func TestSkillsCapSentenceNamesCursor(t *testing.T) {
 	chdirRoot(t)
 	for _, f := range skillRuleFiles {
@@ -145,7 +146,7 @@ func TestSkillsCapSentenceNamesCursor(t *testing.T) {
 
 // TestSkillHostedStatusContract: the hosted skill asks hosted's status for the product's domain,
 // treats either daily limit as unavailable and keeps the caller's wait, sends a keyless start's key
-// prefix, and rereads a finished test whose read has warnings (S2-SA7-3, -4, -5).
+// prefix, and rereads a finished test whose read has warnings.
 func TestSkillHostedStatusContract(t *testing.T) {
 	chdirRoot(t)
 	read := func(f string) string {
@@ -166,9 +167,23 @@ func TestSkillHostedStatusContract(t *testing.T) {
 		{"skills/sax/names.md", names, "caller_retry_after"},
 		{"skills/sax/names.md", names, "`key_prefix`"},
 		{"skills/sax/names.md", names, "`warnings`"},
+		{"skills/sax/SKILL.md", skill, "never from memory"},
+		{"skills/sax/SKILL.md", skill, "free tests left today from this network"},
+		{"skills/sax/names.md", names, "never from memory"},
 	} {
 		if !strings.Contains(c.text, c.want) {
 			t.Errorf("%s doesn't say %s", c.file, c.want)
+		}
+	}
+	// Unavailable on either daily limit wherever the skill decides it.
+	if n := strings.Count(skill, "`caller_can_start` or `domain_can_start` false") + strings.Count(skill, "`caller_can_start` or `domain_can_start` is false"); n < 2 {
+		t.Errorf("skills/sax/SKILL.md decides hosted availability on both daily limits in %d places, want at least 2", n)
+	}
+	// The daily limits change: no skill states one as a number.
+	num := regexp.MustCompile(`\b\d+ (free )?tests? a day|\b\d+ a day from`)
+	for _, f := range []string{"skills/sax/SKILL.md", "skills/sax/names.md", "skills/sax/findings.md", "skills/sax/local.md"} {
+		if m := num.FindString(read(f)); m != "" {
+			t.Errorf("%s states a daily limit as a number (%q): state it only as hosted-status gives it", f, m)
 		}
 	}
 }
