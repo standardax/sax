@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/standardax/sax/internal/pattern"
@@ -35,6 +36,10 @@ type Call struct {
 	// at the run's model's web search fee, as the harness's driver prices the searches it reports,
 	// and at PerCallUSD (the provider's highest fee) when the model's price has none.
 	WebSearch bool
+	// Body is the API whose request body an unmetered call carries (a Meter* name but
+	// MeterPerCall: a token count's): the proxy reads it before the key goes into it, as it does
+	// a metered call's, for provider-side tools and content the provider would fetch itself.
+	Body string
 }
 
 // The provider-side tool families a harness may be allowed (Def.ProviderTools); the proxy reads
@@ -63,7 +68,7 @@ var Meters = []string{"", MeterAnthropic, MeterOpenAIResponses, MeterOpenAIChat,
 func anthropicCalls(host, base string) []Call {
 	return []Call{
 		{Method: "POST", Host: host, Path: base + "/messages", Meter: MeterAnthropic},
-		{Method: "POST", Host: host, Path: base + "/messages/count_tokens"},
+		{Method: "POST", Host: host, Path: base + "/messages/count_tokens", Body: MeterAnthropic},
 	}
 }
 
@@ -166,6 +171,9 @@ func checkCalls(who string, scope []Scope, calls []Call) error {
 		}
 		if !known || (c.Meter == MeterPerCall) != (c.PerCallUSD > 0) {
 			return fmt.Errorf("%s: call %s %s%s: meter %q with a per-call price of %v", who, c.Method, c.Host, c.Path, c.Meter, c.PerCallUSD)
+		}
+		if c.Body != "" && (c.Meter != "" || c.WebSocket || c.Method != "POST" || c.Body == MeterPerCall || !slices.Contains(Meters, c.Body)) {
+			return fmt.Errorf("%s: call %s %s%s: body %q: only an unmetered call's, a model API's", who, c.Method, c.Host, c.Path, c.Body)
 		}
 		if c.WebSocket && c.Method != "GET" {
 			return fmt.Errorf("%s: call %s %s%s: a WebSocket call is a GET", who, c.Method, c.Host, c.Path)

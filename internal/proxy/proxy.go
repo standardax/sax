@@ -773,6 +773,9 @@ func (p *Proxy) admit(w http.ResponseWriter, r *http.Request, e *entry) bool {
 		if e.call.Meter != "" && !p.admitMetered(w, r, e) {
 			return false
 		}
+		if e.call.Meter == "" && e.call.Body != "" && !p.admitBody(w, r, e) {
+			return false
+		}
 	}
 	// A keyless credential's placeholders are never swapped: its requests go as the agent sent
 	// them, up to its cap.

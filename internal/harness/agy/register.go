@@ -20,7 +20,7 @@ func init() {
 		KeyCalls: []harness.Call{
 			{Method: "POST", Host: "generativelanguage.googleapis.com", Path: "/v1beta/models/{model}:streamGenerateContent", Meter: harness.MeterGemini},
 			{Method: "POST", Host: "generativelanguage.googleapis.com", Path: "/v1beta/models/{model}:generateContent", Meter: harness.MeterGemini},
-			{Method: "POST", Host: "generativelanguage.googleapis.com", Path: "/v1beta/models/{model}:countTokens"},
+			{Method: "POST", Host: "generativelanguage.googleapis.com", Path: "/v1beta/models/{model}:countTokens", Body: harness.MeterGemini},
 		},
 		// agy's model API (the key in X-Goog-Api-Key), and its Clearcut telemetry, matched by path.
 		// Its updater is off in the image (AGY_CLI_DISABLE_AUTO_UPDATE), so it never calls it.

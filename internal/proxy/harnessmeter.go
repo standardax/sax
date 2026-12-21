@@ -485,6 +485,30 @@ func (p *Proxy) admitMetered(w http.ResponseWriter, r *http.Request, e *entry) b
 	return true
 }
 
+// admitBody reads an unmetered call's body as its API's (HarnessCall.Body: a token count) before
+// the key goes into it, as admitMetered does a metered call's: one that can't be read, or that
+// declares a provider-side tool the harness isn't allowed or content the provider would fetch
+// itself, is refused. It bills nothing, so it takes no slot and meets no cap or price.
+func (p *Proxy) admitBody(w http.ResponseWriter, r *http.Request, e *entry) bool {
+	f, ok := callBody(e)
+	if !ok {
+		p.logf("%s %s: its body can't be read for its tools", r.Method, e.u.String())
+		e.call = nil
+		e.line.Request.Refused, e.line.Request.HarnessRefusal = rec.RefusedHarnessCall, rec.HarnessRefusedUnreadableBody
+		p.forbid(w, e)
+		return false
+	}
+	if tool := p.cfg.Harness.refusedTool(e.call.Body, f); tool != "" {
+		p.logf("%s %s: declares the provider-side tool %s, which its harness isn't allowed", r.Method, e.u.String(), tool)
+		p.hm.refuseTool(tool)
+		e.call = nil
+		e.line.Request.Refused, e.line.Request.HarnessRefusal, e.line.Request.HarnessTool = rec.RefusedHarnessTool, rec.HarnessRefusedProviderTool, tool
+		p.forbid(w, e)
+		return false
+	}
+	return true
+}
+
 // premiumTiers are the request fields that buy a provider's pricier service (a priority tier,
 // a fast mode), billed at a multiple of the table's price: no call may ask for one.
 var premiumTiers = map[string][]string{"service_tier": {"auto", "default", "flex", "standard_only"}, "speed": {"standard"}}
