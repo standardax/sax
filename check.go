@@ -328,6 +328,10 @@ type Val struct {
 	// (agentResponse: World.Prepare's request, a grading command's, a refusal). The class stays
 	// (validate reads it on the empty record); a check holding on it proves nothing (evalOn).
 	noProof bool
+	// liveProves, when hasLive, is what an aggregate (Count, Min, Max, Sum) proves on this record:
+	// its values' (Vals.liveProves), where proves is their static class (Val.from).
+	liveProves string
+	hasLive    bool
 }
 
 // Val's methods, Join and Format are in values.go.
@@ -339,6 +343,9 @@ type Vals struct {
 	org  *origin
 	// reads and proves are what the values were read from, and what their being there proves.
 	reads, proves string
+	// liveProves is proves read live (origin.classesAt(true)): with what the set's filters' operands
+	// prove on this record (an empty Count, World.Prepare's value, as a filter's operand, proves nothing).
+	liveProves string
 }
 
 // Ref is a value known only when a run starts, usable where a Val is: in guards, matchers and
@@ -862,7 +869,7 @@ func thatA(label string, got any, m Matcher) Assertion {
 		proves = mc.proves // an absent value can match: what got was read from isn't proved
 	}
 	_, lgp := classOfOpAt(o, true)
-	lmc := classOfMAt(m, true)
+	lmc := matchLive(m)
 	live := stronger(lgp, lmc.proves)
 	if lmc.neg {
 		live = lmc.proves
@@ -889,7 +896,13 @@ func thatA(label string, got any, m Matcher) Assertion {
 			// An aggregate over nothing recorded (Count() == 0, Sum() == 0), as got or as the
 			// matcher's operand, holds without any evidence of the work: it proves nothing on this
 			// run (liveProves, evalOn).
-			return outcome{ok: bindM(m, r).Match(v)}
+			ok = bindM(m, r).Match(v)
+			if ok && inLowers(m, v) {
+				// In matched only a value World.Prepare (or another event not the agent's) read: only
+				// what got was read from proves.
+				return outcome{ok: true, dyn: true, held: heldClass(lgp), noProof: true}
+			}
+			return outcome{ok: ok}
 		},
 		synth: func(s *synth) bool {
 			org := o.org()

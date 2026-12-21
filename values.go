@@ -69,6 +69,7 @@ func absentVal(desc string, o *origin) Val {
 // from is v read from what vs read (an aggregate of them).
 func (v Val) from(vs Vals) Val {
 	v.reads, v.proves = vs.reads, vs.proves
+	v.liveProves, v.hasLive = vs.liveProves, true
 	v.needs = vs.org.needs()
 	return v
 }
@@ -397,7 +398,7 @@ func (v Vals) All() []Val { return append([]Val(nil), v.vs...) }
 // Distinct keeps the first of each value, comparing them as JSON.
 func (v Vals) Distinct() Vals {
 	seen := map[string]int{}
-	out := Vals{desc: "the distinct values of " + v.Describe(), org: v.org, reads: v.reads, proves: v.proves}
+	out := Vals{desc: "the distinct values of " + v.Describe(), org: v.org, reads: v.reads, proves: v.proves, liveProves: v.liveProves}
 	for _, x := range v.vs {
 		k := canon(x.v)
 		i, ok := seen[k]
@@ -475,7 +476,9 @@ func (v Vals) numbersProve() bool {
 func (v Vals) Min() Val {
 	ns := v.numbers()
 	if len(ns) == 0 {
-		return absentVal("the smallest of "+v.Describe(), nil).from(v)
+		out := absentVal("the smallest of "+v.Describe(), nil).from(v)
+		out.noProof = true // over no numbers: it proves nothing
+		return out
 	}
 	sort.Float64s(ns)
 	out := newVal(ns[0], "the smallest of "+v.Describe(), nil).from(v)
@@ -487,7 +490,9 @@ func (v Vals) Min() Val {
 func (v Vals) Max() Val {
 	ns := v.numbers()
 	if len(ns) == 0 {
-		return absentVal("the largest of "+v.Describe(), nil).from(v)
+		out := absentVal("the largest of "+v.Describe(), nil).from(v)
+		out.noProof = true // over no numbers: it proves nothing
+		return out
 	}
 	sort.Float64s(ns)
 	out := newVal(ns[len(ns)-1], "the largest of "+v.Describe(), nil).from(v)
@@ -518,13 +523,18 @@ func valsClass(v Vals, m Matcher) (reads, proves string) {
 	return stronger(v.reads, mc.reads), proves
 }
 
-// valsLive is valsClass's proves on this record: the values' share only when vprove (a value that
-// held proves something: Val.noProof), and the matcher's operands read live (classedM).
-func valsLive(v Vals, m Matcher, vprove bool) string {
-	mc := classOfMAt(m, true)
-	vp := v.proves
+// valsLive is valsClass's proves on this record: the values' share (as their set's filters read
+// on this record) only when vprove (a value that held proves something: Val.noProof), and the
+// matcher's operands read live (matchLive), an In's only when mprove (it matched a value that
+// proves: inLowers).
+func valsLive(v Vals, m Matcher, vprove, mprove bool) string {
+	mc := matchLive(m)
+	vp := v.liveProves
 	if !vprove {
 		vp = ""
+	}
+	if !mprove {
+		mc.proves = ""
 	}
 	if mc.neg {
 		return mc.proves
@@ -545,18 +555,19 @@ func (v Vals) Has(m Matcher) Assertion {
 		needs:   appendNew(v.org.needs(), needsOfM(m)...),
 		eval: func(r *Record) outcome {
 			bm := bindM(m, r)
-			found, proving := false, false
+			found, live := false, ""
 			for _, x := range v.vs {
 				if x.Matches(bm) {
-					found, proving = true, proving || !x.noProof
+					// What it proves here: the best of the matching values', each its own work's
+					// share (Val.noProof) and the matcher's operands as read on this record (an In
+					// only on a value that proves: inLowers).
+					found, live = true, stronger(live, valsLive(v, m, !x.noProof, !inLowers(m, x.matchValue())))
 				}
 			}
 			if !found {
 				return outcome{}
 			}
-			// What it proves here: a matching value of the agent's own work, and the matcher's
-			// operands as read on this record (evalOn lowers to it).
-			if live := valsLive(v, m, proving); live != proves && runfiles.StrongerReads(proves, live) {
+			if live != proves && runfiles.StrongerReads(proves, live) {
 				return outcome{ok: true, dyn: true, held: heldClass(live), noProof: true}
 			}
 			return outcome{ok: true}
@@ -590,12 +601,14 @@ func (v Vals) Each(m Matcher) Assertion {
 				return outcome{}
 			}
 			bm := bindM(m, r)
+			mprove := true // an In's share only when every value matched one that proves (inLowers)
 			for _, x := range v.vs {
 				if !x.Matches(bm) {
 					return outcome{}
 				}
+				mprove = mprove && !inLowers(m, x.matchValue())
 			}
-			if live := valsLive(v, m, !v.noProof()); live != proves && runfiles.StrongerReads(proves, live) {
+			if live := valsLive(v, m, !v.noProof(), mprove); live != proves && runfiles.StrongerReads(proves, live) {
 				return outcome{ok: true, dyn: true, held: heldClass(live), noProof: true}
 			}
 			return outcome{ok: true}
@@ -663,7 +676,7 @@ func (v Vals) Covers(want ...any) Assertion {
 			// What it proves here: a value found of the agent's own work, and the wanted values as
 			// read on this record (an aggregate over nothing proves nothing).
 			if proving {
-				live = stronger(live, v.proves)
+				live = stronger(live, v.liveProves)
 			}
 			if live != proves && runfiles.StrongerReads(proves, live) {
 				return outcome{ok: true, dyn: true, held: heldClass(live), noProof: true}

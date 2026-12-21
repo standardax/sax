@@ -1409,6 +1409,7 @@ func (s Set[E]) vals(rd reader[E]) Vals {
 	desc := rd.label(s.spec.phrase("each"))
 	out := Vals{desc: desc, org: o}
 	out.reads, out.proves = o.classes()
+	_, out.liveProves = o.classesAt(true)
 	multi := multiPath(rd.arg)
 	for i := range s.items {
 		e, m := s.items[i], s.meta[i]
