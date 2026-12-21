@@ -775,44 +775,17 @@ func (m onlyAddrM) Match(v any) bool {
 	return m.m != nil && query.MatchOnlyAddresses(normAddrs(v), m.m.Match)
 }
 
-// normAddrs turns typed string slices into []any, inside arrays too.
+// normAddrs turns typed string slices into []any.
 func normAddrs(v any) any {
-	n, _ := normAddrsOf(v)
-	return n
-}
-
-// normAddrsOf is normAddrs and whether it changed v (an array is copied only then).
-func normAddrsOf(v any) (any, bool) {
 	switch x := v.(type) {
 	case []string:
 		out := make([]any, len(x))
 		for i, s := range x {
 			out[i] = s
 		}
-		return out, true
-	case [][]string:
-		out := make([]any, len(x))
-		for i, s := range x {
-			out[i], _ = normAddrsOf(s)
-		}
-		return out, true
-	case []any:
-		var out []any
-		for i, e := range x {
-			n, changed := normAddrsOf(e)
-			if changed && out == nil {
-				out = make([]any, len(x))
-				copy(out, x)
-			}
-			if out != nil {
-				out[i] = n
-			}
-		}
-		if out != nil {
-			return out, true
-		}
+		return out
 	}
-	return v, false
+	return v
 }
 
 func (m onlyAddrM) matchAll(vals []any) bool {

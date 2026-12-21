@@ -508,19 +508,12 @@ func (l *loader) matcherOf(n *node, c ctx) matchB {
 		return list(sax.AllOf)
 	case "any_of":
 		return list(sax.AnyOf)
-	case "has_addresses":
+	case "present", "absent", "has_addresses":
 		if !l.isTrue(v) {
 			return nil
 		}
-		return func(env) sax.Matcher { return sax.HasAddresses() }
-	case "present", "absent":
-		if !l.isTrue(v) {
-			return nil
-		}
-		if k == "present" {
-			return func(env) sax.Matcher { return sax.Present() }
-		}
-		return func(env) sax.Matcher { return sax.Absent() }
+		m := map[string]sax.Matcher{"present": sax.Present(), "absent": sax.Absent(), "has_addresses": sax.HasAddresses()}[k]
+		return func(env) sax.Matcher { return m }
 	case "fields":
 		if v.kind != 'o' {
 			l.bad(v.path, "fields: want an object of keys and matchers")

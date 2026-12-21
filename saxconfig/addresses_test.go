@@ -20,6 +20,7 @@ func TestRecipientsLints(t *testing.T) {
 		{"present pairing in a value", `[{"require": {"value": {"resp": "to", "of": {"requests": {"to": "@api"}}}, "is": {"all_of": [{"present": true}, ` + only + `]}}}]`, `"present" holds on []`},
 		{"all_of at a star path", req(`{"*.to": {"all_of": [{"has_addresses": true}, ` + only + `]}}`), `at a multi-valued path (*.to) this holds when one value matches`},
 		{"fields at a star path", req(`{"emails.*": {"fields": {"to": {"all_of": [{"has_addresses": true}, ` + only + `]}}}}`), `at a multi-valued path (emails.*)`},
+		{"present beside has_addresses", req(`{"to": {"all_of": [{"present": true}, {"has_addresses": true}, ` + only + `]}}`), ""},
 		{"recommended", req(`{"to": {"all_of": [{"has_addresses": true}, ` + only + `]}}`), ""},
 		{"recommended batch", req(`{"emails": {"each": {"fields": {"to": {"all_of": [{"has_addresses": true}, ` + only + `]}}}}}`), ""},
 		{"only_addresses alone at a star path reads every value", req(`{"*.to": ` + only + `}`), ""},

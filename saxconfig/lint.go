@@ -563,13 +563,14 @@ func (l *loader) lintPresentPairing(m *node, seen, warned map[string]bool) {
 			return
 		}
 		if k == "all_of" && !warned[v.path] {
-			present, only := false, false
+			present, only, has := false, false, false
 			for _, x := range v.arr {
 				w, xv := l.matcherWord(x, map[string]bool{})
 				present = present || w == "present" && xv.kind == 'b' && xv.b
 				only = only || w == "only_addresses"
+				has = has || w == "has_addresses"
 			}
-			if present && only {
+			if present && only && !has {
 				warned[v.path] = true
 				l.warnOnce(v.path, `"present" holds on [] and on blank text, so this holds with no recipient at all: write {"has_addresses": true} in place of present, which needs at least one address`)
 			}

@@ -52,10 +52,9 @@ func TestHasAddresses(t *testing.T) {
 		}
 	}
 	for v, want := range map[string]bool{"absent": false, "[]string{}": false, "[]string{a}": true,
-		"[][]string{{a}}": true, "[]any{[]string{a}}": true, "[]any{[]string{}}": false, "reply": true, "reply blank": false} {
+		"reply": true, "reply blank": false} {
 		x := map[string]any{"absent": absentV, "[]string{}": []string{}, "[]string{a}": []string{"a@x.dev"},
-			"[][]string{{a}}": [][]string{{"a@x.dev"}}, "[]any{[]string{a}}": []any{[]string{"a@x.dev"}},
-			"[]any{[]string{}}": []any{[]string{}}, "reply": replyText{raw: "**a@x.dev**", plain: "a@x.dev"},
+			"reply":       replyText{raw: "**a@x.dev**", plain: "a@x.dev"},
 			"reply blank": replyText{raw: " ", plain: " "}}[v]
 		if got := HasAddresses().Match(x); got != want {
 			t.Errorf("HasAddresses on %s: %v, want %v", v, got, want)
@@ -145,6 +144,15 @@ func TestHasAddressesProvesRecipients(t *testing.T) {
 	// filter's own (the answer); the class is the same as Present's pairing on a real recipient.
 	if c := classOfM(AllOf(HasAddresses(), only)); c.neg {
 		t.Errorf("the pairing matches an absent value: %+v", c)
+	}
+	// The pair proves its operand's class only within one AllOf (one value): HasAddresses on one
+	// field and OnlyAddresses on another prove nothing of the second.
+	ref := OnlyAddresses(Eq(StateRef("k")))
+	if c := classOfM(AllOf(HasAddresses(), ref)); c.proves == "" {
+		t.Errorf("the pair lost its operand's proof: %+v", c)
+	}
+	if c := classOfM(Fields{"to": HasAddresses(), "cc": ref}); c.proves != "" {
+		t.Errorf("Fields paired across fields: %+v", c)
 	}
 }
 
