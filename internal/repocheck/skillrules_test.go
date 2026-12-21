@@ -198,12 +198,15 @@ func TestSkillPlanCardBeforeConsent(t *testing.T) {
 	}
 	skill := strings.Join(strings.Fields(string(b)), " ")
 	for _, want := range []string{
-		"Print the ~20-line plan card in chat, in full, as its own text before any question",
+		"Print the ~20-line plan card in chat, in full, as visible chat text before any question",
 		"This holds with a question tool too.",
 		"only once step 3's full card",
 	} {
 		if !strings.Contains(skill, want) {
 			t.Errorf("skills/sax/SKILL.md doesn't say %q", want)
 		}
+	}
+	if strings.Contains(skill, "one-line title per task") {
+		t.Errorf("skills/sax/SKILL.md's card shows task titles only: it shows each task's text")
 	}
 }
