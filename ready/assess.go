@@ -124,8 +124,6 @@ type Input struct {
 	// Redact, when set, is the run's own redaction (its real values), applied to every text of the
 	// pack before the pack's own scrubbing and before anything is cut.
 	Redact func(string) string
-	// Selection, when set, adds the chunks a selector picked (SelectionChunks) to the pack.
-	Selection *Selection
 }
 
 // Assess is a keyless use attempt's readiness from the facts its record holds: each part code can
