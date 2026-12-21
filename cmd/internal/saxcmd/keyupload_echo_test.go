@@ -93,10 +93,11 @@ func TestKeyLineShownWithoutTheKey(t *testing.T) {
 		{"--format", "json", "key", "upload", "--via-proxy=" + key},
 		{"--format", "json", "key", "upload", "--test", key},
 		{"--format", "json", "key", "upload", "--env", key},
+		{"--format", "json", "key", "upload", "--env=FAKE_NOT_A_REAL_KEY_0123456789ABCDEF"},
 	} {
 		var out, errb bytes.Buffer
 		run(context.Background(), args, &out, &errb)
-		if strings.Contains(out.String()+errb.String(), key) {
+		if o := out.String() + errb.String(); strings.Contains(o, key) || strings.Contains(o, "0123456789ABCDEF") {
 			t.Errorf("%v printed the key:\n%s%s", args, out.String(), errb.String())
 		}
 	}

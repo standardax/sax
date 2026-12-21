@@ -81,7 +81,7 @@ func keyShapedEnv(env string) bool {
 // shownEnv is how a message names --env: "$NAME" for a variable's name as people write one (secrets.Shown keeps it),
 // else only its length, so a pasted key that passes keyShapedEnv is never printed either.
 func shownEnv(env string) string {
-	if secrets.Shown(env) == env {
+	if !keyShapedEnv(env) && secrets.Shown(env) == env {
 		return "$" + env
 	}
 	return fmt.Sprintf("--env (%d characters, not shown)", len(env))

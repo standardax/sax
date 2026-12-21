@@ -807,7 +807,7 @@ func shownKeyArg(prev, a string) string {
 	hidden := func(v string) string { return fmt.Sprintf("(a value of %d characters, not shown)", len(v)) }
 	switch {
 	case prev == "env":
-		return secrets.Shown(a)
+		return shownEnvName(a)
 	case prev != "":
 		return hidden(a)
 	case a == "upload":
@@ -818,11 +818,20 @@ func shownKeyArg(prev, a string) string {
 		case !hasV:
 			return a
 		case n == "env":
-			return strings.SplitN(a, "=", 2)[0] + "=" + secrets.Shown(v)
+			return strings.SplitN(a, "=", 2)[0] + "=" + shownEnvName(v)
 		}
 		return strings.SplitN(a, "=", 2)[0] + "=" + hidden(v)
 	}
 	return hidden(a)
+}
+
+// shownEnvName is --env's value on a command line: as it is only when secrets.Shown keeps it and keyShapedEnv doesn't
+// refuse it, else by its length.
+func shownEnvName(v string) string {
+	if !keyShapedEnv(v) && secrets.Shown(v) == v {
+		return v
+	}
+	return fmt.Sprintf("(a value of %d characters, not shown)", len(v))
 }
 
 // keyUploadFlags are key upload's flags.
