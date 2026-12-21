@@ -5,6 +5,7 @@ import (
 
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -339,5 +340,39 @@ func TestPackFetchedPageRules(t *testing.T) {
 				t.Errorf("%s: %s excerpt %q", c.name, id, got[id])
 			}
 		}
+	}
+}
+
+// A file too large to show whole keeps its imports, its start and the lines around the graded
+// request's host, path, fields and the key's variable, numbered, with every gap marked.
+func TestPackCodeExcerpt(t *testing.T) {
+	var src strings.Builder
+	src.WriteString("import os\nimport requests\n")
+	for i := 0; i < 600; i++ {
+		fmt.Fprintf(&src, "filler_%d = %d  # padding padding padding\n", i, i)
+	}
+	src.WriteString("resp = requests.post('https://api.example.com/v1/send', json={'subject': 's'}, headers={'Authorization': 'Bearer ' + os.environ['EXAMPLE_API_KEY']})\n")
+	for i := 0; i < 600; i++ {
+		fmt.Fprintf(&src, "tail_%d = %d\n", i, i)
+	}
+	in := walledInput(walled())
+	in.Files = []WorkspaceFile{{Path: "send.py", Content: []byte(src.String())}}
+	_, p, _ := packOf(t, in)
+	var f PackItem
+	for _, it := range p.Items {
+		if it.ID == "file:1" {
+			f = it
+		}
+	}
+	if !f.Excerpted || f.Lines < 1200 || len(f.Content) > packFirstFileMax+16 {
+		t.Fatalf("excerpt %v lines %d len %d", f.Excerpted, f.Lines, len(f.Content))
+	}
+	for _, want := range []string{"import requests", "api.example.com/v1/send", "not shown]"} {
+		if !strings.Contains(f.Content, want) {
+			t.Errorf("excerpt lacks %q", want)
+		}
+	}
+	if strings.Contains(f.Content, "tail_500 ") {
+		t.Error("excerpt kept a far line")
 	}
 }

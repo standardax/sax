@@ -115,6 +115,11 @@ type PackItem struct {
 	Path      string `json:"path,omitempty"`
 	Content   string `json:"content,omitempty"`
 	Truncated bool   `json:"truncated,omitempty"`
+	// Excerpted says a file too large to show whole is shown as its imports, its start and the lines
+	// around the graded request's host, path, fields, auth and the key's variable, numbered, each gap
+	// marked; Lines is the file's line count.
+	Excerpted bool `json:"excerpted,omitempty"`
+	Lines     int  `json:"lines,omitempty"`
 
 	// A command.
 	Line   string `json:"line,omitempty"`
@@ -1042,13 +1047,20 @@ func (b *packBuilder) addFiles(in Input, p *Pack, add func(PackItem, tier, time.
 		p.Facts.FilesMissing = true
 	} else {
 		code := 0
+		anchors := b.codeAnchors(in)
 		for i, f := range b.pickFiles(in) {
 			limit := packFileMax
 			if i == 0 {
 				limit = packFirstFileMax
 			}
-			fi := PackItem{ID: fmt.Sprintf("file:%d", i+1), Kind: "file", Path: b.cut(f.Path, 300),
-				Content: b.cut(string(f.Content), limit), Truncated: f.Truncated || len(f.Content) > limit}
+			fi := PackItem{ID: fmt.Sprintf("file:%d", i+1), Kind: "file", Path: b.cut(f.Path, 300), Truncated: f.Truncated}
+			text := b.scrub(string(f.Content)) // scrubbed whole, before any line is left out
+			if len(text) <= limit {
+				fi.Content = text
+			} else {
+				fi.Content, fi.Lines = codeExcerpt(text, anchors, limit)
+				fi.Excerpted = true
+			}
 			t := tierCode
 			if code += len(fi.Content); code > packCodeMax {
 				t = tierCore
@@ -1158,4 +1170,118 @@ func pageKey(u *url.URL) string {
 // exactKey is a URL as a redirect names it: its scheme, canonical host and port, path and query.
 func exactKey(u *url.URL) string {
 	return strings.ToLower(u.Scheme) + "://" + pattern.CanonHost(u.Scheme, u.Host) + u.EscapedPath() + "?" + u.RawQuery
+}
+
+// codeAnchors are the words a code excerpt keeps the lines around: the graded request's host, its
+// path segments and field names (gradedTerms), the auth headers it carried and its scheme word, the
+// API's hosts, the key's variables and the product's SDKs.
+func (b *packBuilder) codeAnchors(in Input) []string {
+	var graded *item
+	for _, it := range b.a.reqs {
+		if it.id == b.r.GradedRequest {
+			graded = it
+		}
+	}
+	out := gradedTerms(graded)
+	if graded != nil && graded.u != nil {
+		out = append(out, graded.u.Hostname())
+		if pa := b.auth(graded); pa != nil {
+			out = append(out, pa.Headers...)
+			out = append(out, pa.Query...)
+			if pa.Scheme != "" {
+				out = append(out, pa.Scheme)
+			}
+		}
+	}
+	for _, s := range in.Scopes {
+		for _, h := range s.Hosts {
+			out = append(out, strings.TrimPrefix(domainHost(h), "*."))
+		}
+		out = append(out, s.EnvVars...)
+	}
+	out = append(out, in.Product.SDKs...)
+	var keep []string
+	for _, a := range out {
+		if len(a) >= 3 {
+			keep = append(keep, strings.ToLower(a))
+		}
+	}
+	slices.Sort(keep)
+	return slices.Compact(keep)
+}
+
+// importRE is a line that imports or requires code.
+var importRE = regexp.MustCompile(`^\s*(import\b|from\s+\S+\s+import\b|(const|let|var)\s+.*\brequire\(|require\s*\(|require\s+['"]|use\s+\S|using\s+\S|#include\b|package\s+\S|library\()`)
+
+// codeExcerpt is a file too large to show whole, within limit bytes: its first lines, its imports
+// and the lines around each line naming an anchor (case-insensitive), numbered, in file order, each
+// gap marked "[lines a–b not shown]". The windows narrow until it fits; the last resort is a cut
+// at limit. It returns the excerpt and the file's line count.
+func codeExcerpt(text string, anchors []string, limit int) (string, int) {
+	lines := strings.Split(text, "\n")
+	lower := make([]string, len(lines))
+	for i, l := range lines {
+		lower[i] = strings.ToLower(l)
+	}
+	hit := make([]bool, len(lines))
+	for i, l := range lower {
+		hit[i] = slices.ContainsFunc(anchors, func(a string) bool { return strings.Contains(l, a) })
+	}
+	for _, radius := range []int{8, 5, 3, 1, 0} {
+		head := min(15, len(lines))
+		if radius < 3 {
+			head = min(5, len(lines))
+		}
+		keep := make([]bool, len(lines))
+		for i := 0; i < head; i++ {
+			keep[i] = true
+		}
+		for i, l := range lines {
+			if importRE.MatchString(l) {
+				keep[i] = true
+			}
+			if hit[i] {
+				for j := max(0, i-radius); j <= min(len(lines)-1, i+radius); j++ {
+					keep[j] = true
+				}
+			}
+		}
+		out := renderExcerpt(lines, keep)
+		if len(out) <= limit || radius == 0 {
+			if len(out) > limit {
+				out = string(head2(out, limit)) + "…[cut]"
+			}
+			return out, len(lines)
+		}
+	}
+	return "", len(lines)
+}
+
+// head2 is s's first n bytes at a character.
+func head2(s string, n int) []byte { return head([]byte(s), n) }
+
+// renderExcerpt is the kept lines, numbered, each run of left-out lines marked.
+func renderExcerpt(lines []string, keep []bool) string {
+	var b strings.Builder
+	gap := -1
+	for i, l := range lines {
+		if !keep[i] {
+			if gap < 0 {
+				gap = i
+			}
+			continue
+		}
+		if gap >= 0 {
+			fmt.Fprintf(&b, "[lines %d–%d not shown]\n", gap+1, i)
+			gap = -1
+		}
+		if len(l) > 300 {
+			l = string(head([]byte(l), 300)) + "…"
+		}
+		fmt.Fprintf(&b, "%5d  %s\n", i+1, l)
+	}
+	if gap >= 0 {
+		fmt.Fprintf(&b, "[lines %d–%d not shown]\n", gap+1, len(lines))
+	}
+	return b.String()
 }
