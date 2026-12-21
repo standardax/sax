@@ -119,6 +119,7 @@ type Assertion (not comparable) struct
 	Errored bool `json:"errored,omitempty"`
 	Undecided bool `json:"undecided,omitempty"`
 	NotJudged bool `json:"not_judged,omitempty"`
+	Outage bool `json:"outage,omitempty"`
 	Reads string `json:"reads,omitempty"`
 	Basis string `json:"basis,omitempty"`
 	Proves bool `json:"proves,omitempty"`

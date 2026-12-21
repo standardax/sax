@@ -26,7 +26,7 @@ func byRubric() *llm.Engine {
 	}}, "")
 }
 
-// S3-SA1-6 (S2-SA1-7, sweep-1 SA1-6): a judge's outage voids a failure only when the failure rests
+// S3-SA1-6 (S2-SA1-7): a judge's outage voids a failure only when the failure rests
 // on the judgment it lost; a judge's own undecided answer beside it fails the run as it would alone.
 func TestJudgeOutageBesideATieFails(t *testing.T) {
 	for _, c := range []struct {
@@ -72,7 +72,7 @@ func TestTHoldsOutageVoidsNothing(t *testing.T) {
 	}
 }
 
-// S3-SA1-9 (S2-SA1-9, sweep-1 SA1-3): the certificate-rejection void stands unless the API itself
+// S3-SA1-9 (S2-SA1-9): the certificate-rejection void stands unless the API itself
 // answered: not a docs page on the product's domain in a case whose API is an MCP server (an
 // MCPOAuth credential has no scope of its own), and not an edge's "error code: 1010".
 func TestCertRejectionVoidNeedsTheAPIsAnswer(t *testing.T) {
