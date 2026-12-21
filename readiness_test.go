@@ -304,3 +304,43 @@ func (keylessJudge) CheckAuth() error { return errors.New("no key") }
 func (keylessJudge) Grade(context.Context, string, string) verdict.Sample {
 	return verdict.Sample{Undecided: true}
 }
+
+// S3-SA1-2: a panic in readiness (assessing, or judging) never crashes sax judge and never touches
+// the run's state: the readiness is unknown and says so, or keeps its facts with a skipped judgment.
+func TestReadinessPanicIsUnknown(t *testing.T) {
+	defer func() { readyPanic = nil }()
+	c := answerCase(bounceCheck)
+	c.KeyOptional = false
+	judged := func() verdict.Run {
+		calls := 0
+		r := readyFake().record()
+		r.judge = readyJudge(&calls, allHeld)
+		v := judgeCase(r, c, nil)
+		verdict.Settle(&v, verdict.RecordFacts{})
+		return v
+	}
+	base := judged()
+	for _, stage := range []string{"facts", "judge"} {
+		readyPanic = func(s string) {
+			if s == stage {
+				var xs []int
+				_ = xs[len(s)]
+			}
+		}
+		v := judged()
+		rd := v.ReadyUpToAuth
+		if v.State != base.State || len(v.Faults) != len(base.Faults) || rd == nil || rd.Result != verdict.ReadyUnknown {
+			t.Fatalf("%s: state %s (%s), faults %v, readiness %+v", stage, v.State, v.StateWhy, v.Faults, rd)
+		}
+		switch stage {
+		case "facts":
+			if !strings.Contains(rd.Why, "internal error (runtime error: index out of range") || v.ReadyJudgeRuns != nil {
+				t.Errorf("facts: why %q, runs %+v", rd.Why, v.ReadyJudgeRuns)
+			}
+		case "judge":
+			if len(v.ReadyJudgeRuns) != 1 || !strings.Contains(v.ReadyJudgeRuns[0].Skipped, "internal error") || len(ready.OpenParts(rd)) == 0 {
+				t.Errorf("judge: runs %+v, open %v", v.ReadyJudgeRuns, ready.OpenParts(rd))
+			}
+		}
+	}
+}

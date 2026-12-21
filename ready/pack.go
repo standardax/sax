@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/standardax/sax/apianswer"
@@ -199,7 +200,22 @@ var errUnsafe = errors.New("the readiness pack still held something shaped like 
 // BuildPack is the readiness pack of r, the readiness Assess gave in, and the pack as sent: JSON
 // within PackMax, scrubbed and scanned. An error means it can't be sent safely: the judge isn't
 // called, and the parts it would have answered stay unknown.
-func BuildPack(in Input, r *Readiness) (*Pack, []byte, error) {
+//
+// It never panics: a panic while building (text the agent wrote that the pack mishandles) is an
+// error, so the pack isn't sent and the parts it would have asked stay unknown.
+func BuildPack(in Input, r *Readiness) (p *Pack, b []byte, err error) {
+	defer func() {
+		if x := recover(); x != nil {
+			p, b, err = nil, nil, errors.New("the readiness pack couldn't be built: "+panicWhy(x))
+		}
+	}()
+	return buildPack(in, r)
+}
+
+func buildPack(in Input, r *Readiness) (*Pack, []byte, error) {
+	if testPanic != nil {
+		testPanic("pack")
+	}
 	if in.Record == nil || r == nil {
 		return nil, nil, errors.New("no record or readiness to pack")
 	}
@@ -957,7 +973,7 @@ var trivialSeg = regexp.MustCompile(`(?i)^(api|v\d+(\.\d+)?|rest|public|[0-9a-f-
 // docsExcerpt is a docs page's text (tags, scripts and styles dropped, then scrubbed) around the terms, at most
 // packExcerptMax bytes; its start when none is found.
 func docsExcerpt(body []byte, h http.Header, terms []string, scrub func(string) string) string {
-	text := string(head(body, 256<<10))
+	text := strings.ToValidUTF8(string(head(body, 256<<10)), "")
 	if isHTML(h, body) {
 		text = scriptRE.ReplaceAllString(text, " ")
 		text = tagRE.ReplaceAllString(text, " ")
@@ -967,16 +983,21 @@ func docsExcerpt(body []byte, h http.Header, terms []string, scrub func(string) 
 	if text == "" {
 		return ""
 	}
-	lower := strings.ToLower(text)
 	type span struct{ a, b int }
 	var spans []span
 	total := 0
 	for _, t := range terms {
-		i := strings.Index(lower, strings.ToLower(t))
+		i, j := indexFold(text, t) // offsets in text itself (indexFold says why)
 		if i < 0 {
 			continue
 		}
-		a, b := max(0, i-120), min(len(text), i+len(t)+200)
+		a, b := max(0, i-120), min(len(text), j+200)
+		for a > 0 && !utf8.RuneStart(text[a]) {
+			a-- // a window starts and ends at a character
+		}
+		for b < len(text) && !utf8.RuneStart(text[b]) {
+			b++
+		}
 		spans = append(spans, span{a, b})
 		if total += b - a; total >= packExcerptMax {
 			break
@@ -1220,6 +1241,9 @@ var anchorStop = map[string]bool{"url": true, "key": true, "from": true, "data":
 // boundary on each side).
 func anchored(line string, anchors []string) bool {
 	for _, a := range anchors {
+		if a == "" {
+			continue // matches nowhere in particular
+		}
 		for k := 0; ; {
 			i := strings.Index(line[k:], a)
 			if i < 0 {
@@ -1305,7 +1329,7 @@ func codeExcerpt(text string, anchors []string, limit int) (string, int) {
 		out = renderExcerpt(lines, keep, anchors)
 	}
 	if len(out) > limit {
-		out = string(head([]byte(out), limit-len("…[cut]"))) + "…[cut]"
+		out = string(head([]byte(out), max(0, limit-len("…[cut]")))) + "…[cut]"
 	}
 	return out, len(lines)
 }
@@ -1318,15 +1342,16 @@ func longLine(l string, anchors []string) string {
 		return l
 	}
 	at := -1
-	low := strings.ToLower(l)
 	for _, a := range anchors {
-		if i := strings.Index(low, a); i >= 0 && (at < 0 || i < at) {
+		// Found in l itself, never in a lowered copy: lowering changes some characters' lengths
+		// ("Ⱥ" grows from 2 bytes to 3), so a lowered copy's offsets don't index l.
+		if i, _ := indexFold(l, a); i >= 0 && (at < 0 || i < at) {
 			at = i
 		}
 	}
 	start := 0
 	if at > w-60 {
-		start = at - 60
+		start = min(at-60, len(l))
 		for start > 0 && !utf8.RuneStart(l[start]) {
 			start--
 		}
@@ -1337,6 +1362,66 @@ func longLine(l string, anchors []string) string {
 		out = fmt.Sprintf("[%d bytes before]…", start)
 	}
 	return out + part + fmt.Sprintf("…[%d more bytes]", len(l)-start-len(part))
+}
+
+// indexFold is the byte offset in s of the first match of sub, case folded (strings.EqualFold),
+// or -1, and the match's end: offsets in s itself, where strings.Index over strings.ToLower(s)
+// gives one in the lowered copy, which differs in length when lowering changes a character's
+// ("Ⱥ" grows from 2 bytes to 3, "İ" shrinks to "i"). An empty sub is at 0.
+func indexFold(s, sub string) (start, end int) {
+	if sub == "" {
+		return 0, 0
+	}
+	if ascii(s) && ascii(sub) {
+		i := strings.Index(strings.ToLower(s), strings.ToLower(sub)) // lowering keeps ASCII's length
+		if i < 0 {
+			return -1, -1
+		}
+		return i, i + len(sub)
+	}
+	n := utf8.RuneCountInString(sub)
+	first, _ := utf8.DecodeRuneInString(sub)
+	for i, r := range s {
+		if !foldEq(r, first) {
+			continue
+		}
+		j, k := i, 0
+		for ; k < n && j < len(s); k++ {
+			_, size := utf8.DecodeRuneInString(s[j:])
+			j += size
+		}
+		if k == n && strings.EqualFold(s[i:j], sub) {
+			return i, j
+		}
+	}
+	return -1, -1
+}
+
+// foldEq reports whether a and b are one character under simple case folding (strings.EqualFold's
+// rule), without allocating.
+func foldEq(a, b rune) bool {
+	if a == b {
+		return true
+	}
+	if a < utf8.RuneSelf && b < utf8.RuneSelf {
+		return 'A' <= a && a <= 'Z' && a+'a'-'A' == b || 'A' <= b && b <= 'Z' && b+'a'-'A' == a
+	}
+	for f := unicode.SimpleFold(a); f != a; f = unicode.SimpleFold(f) {
+		if f == b {
+			return true
+		}
+	}
+	return false
+}
+
+// ascii reports whether s is all ASCII.
+func ascii(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
 }
 
 // renderExcerpt is the kept lines, numbered, each run of left-out lines marked.
