@@ -19,10 +19,15 @@ import (
 func TestProxyLinesAfterTheSession(t *testing.T) {
 	start := time.Now()
 	inst := &fakeInstance{files: map[string]string{}, proxy: map[string][]byte{}}
+	stage := rec.StageSession // what the proxy stamps a request arriving now with (its host file's)
 	add := func(url string, harness bool) {
 		inst.mu.Lock()
 		defer inst.mu.Unlock()
-		b, _ := json.Marshal(proxy.Line{T: time.Now(), Request: rec.Request{Method: "GET", URL: url, Status: 200, Harness: harness}})
+		q := rec.Request{Method: "GET", URL: url, Status: 200, Harness: harness}
+		if !harness {
+			q.Stage = stage
+		}
+		b, _ := json.Marshal(proxy.Line{T: time.Now(), Request: q})
 		inst.proxy["requests.jsonl"] = append(append(inst.proxy["requests.jsonl"], b...), '\n')
 	}
 	r := &run{ctx: context.Background(), sb: inst, spec: Spec{Harness: "codex"}, isolation: noIsolation(),
@@ -34,6 +39,7 @@ func TestProxyLinesAfterTheSession(t *testing.T) {
 		case "/bin/cat":
 			return sandbox.ExecResult{}, nil
 		}
+		stage = rec.StageGradePrefix + argv[0]         // the host told the proxy before the command started
 		add("https://api.example.com/"+argv[0], false) // the grading command's own request
 		return sandbox.ExecResult{}, nil
 	}
@@ -69,9 +75,9 @@ func TestProxyLinesAfterTheSession(t *testing.T) {
 	if got := urls(r.rec.Graded["second"].Requests); got != "api.example.com/second api.example.com/straggler" {
 		t.Errorf("second, after the sandbox stopped: %s", got)
 	}
-	// The sandbox's clock wasn't read: placing by the last command started is said once.
-	if len(r.notes) != 1 || !strings.Contains(r.notes[0], "went with the last command started") {
-		t.Errorf("notes %q", r.notes)
+	// Placed by the proxy's stamps: the sandbox's clock (never read here) isn't needed.
+	if len(r.notes) != 0 || r.rec.Incomplete != "" {
+		t.Errorf("notes %q, incomplete %q", r.notes, r.rec.Incomplete)
 	}
 	for _, q := range r.rec.Requests[1:] {
 		if q.Source != "harness" {
@@ -81,7 +87,7 @@ func TestProxyLinesAfterTheSession(t *testing.T) {
 }
 
 // A request the session left in flight is the session's, whenever its line lands: the proxy writes
-// a line when a request ends, stamped with its arrival. With no grading command it lands after the
+// a line when a request ends, stamped with the stage it arrived in (rec.Request.Stage). With no grading command it lands after the
 // sandbox stopped and goes in the record (noted), so a Never reads it; with one, a session's call
 // that ends while the first command runs is the session's too, and one that arrives during a
 // command is that command's.
@@ -93,18 +99,18 @@ func TestInFlightRequestsAreTheSessions(t *testing.T) {
 			rec: &rec.Record{Started: start, Turns: []rec.Turn{{Name: "start"}}}}
 		return r, inst
 	}
-	line := func(inst *fakeInstance, method, url string, arrived time.Time) {
+	line := func(inst *fakeInstance, method, url string, arrived time.Time, stage string) {
 		inst.mu.Lock()
 		defer inst.mu.Unlock()
-		b, _ := json.Marshal(proxy.Line{T: arrived, Request: rec.Request{Method: method, URL: url, Status: 200}})
+		b, _ := json.Marshal(proxy.Line{T: arrived, Request: rec.Request{Method: method, URL: url, Status: 200, Stage: stage}})
 		inst.proxy["requests.jsonl"] = append(append(inst.proxy["requests.jsonl"], b...), '\n')
 	}
 
 	// No grading command: the DELETE arrived during the session, its line after collect.
 	r, inst := newRun()
-	line(inst, "GET", "https://api.example.com/session", start.Add(time.Second))
+	line(inst, "GET", "https://api.example.com/session", start.Add(time.Second), rec.StageSession)
 	r.collect()
-	line(inst, "DELETE", "https://api.example.com/items/1", start.Add(2*time.Second))
+	line(inst, "DELETE", "https://api.example.com/items/1", start.Add(2*time.Second), rec.StageSession)
 	r.lateRequests()
 	if len(r.rec.Requests) != 2 || r.rec.Requests[1].Method != "DELETE" {
 		t.Fatalf("record %+v", r.rec.Requests)
@@ -119,9 +125,9 @@ func TestInFlightRequestsAreTheSessions(t *testing.T) {
 	// started (a session request whose line was written only then).
 	r, inst = newRun()
 	r.skewRead = true
-	line(inst, "GET", "https://api.example.com/session", start)
+	line(inst, "GET", "https://api.example.com/session", start, rec.StageSession)
 	r.collect()
-	line(inst, "DELETE", "https://api.example.com/items/1", time.Now().Add(-2*lateMargin))
+	line(inst, "DELETE", "https://api.example.com/items/1", time.Now().Add(-2*lateMargin), rec.StageSession)
 	r.exec = func(_ context.Context, argv []string, _ sandbox.ExecOptions) (sandbox.ExecResult, error) {
 		switch argv[0] {
 		case "/bin/mktemp":
@@ -129,9 +135,9 @@ func TestInFlightRequestsAreTheSessions(t *testing.T) {
 		case "/bin/cat":
 			return sandbox.ExecResult{}, nil
 		}
-		line(inst, "GET", "https://api.example.com/grade-read", time.Now())
-		line(inst, "GET", "https://api.example.com/early", time.Now().Add(-4*lateMargin))      // in flight since the session: the session's
-		line(inst, "GET", "https://api.example.com/near-start", time.Now().Add(-lateMargin/2)) // too close to tell: the command's
+		line(inst, "GET", "https://api.example.com/grade-read", time.Now(), rec.StageGradePrefix+"first")
+		line(inst, "GET", "https://api.example.com/early", time.Now().Add(-4*lateMargin), rec.StageSession)                  // in flight since the session: the session's
+		line(inst, "GET", "https://api.example.com/near-start", time.Now().Add(-lateMargin/2), rec.StageGradePrefix+"first") // stamped the command's, however close to its start
 		return sandbox.ExecResult{}, nil
 	}
 	r.gradeRun("first", ExecSpec{Argv: []string{"first"}})
@@ -147,7 +153,7 @@ func TestInFlightRequestsAreTheSessions(t *testing.T) {
 	r.exec = func(_ context.Context, argv []string, _ sandbox.ExecOptions) (sandbox.ExecResult, error) {
 		switch argv[0] {
 		case "/bin/mktemp":
-			line(inst, "GET", "https://api.example.com/near-second", time.Now().Add(-lateMargin/2))
+			line(inst, "GET", "https://api.example.com/near-second", time.Now().Add(-lateMargin/2), rec.StageGradePrefix+"first")
 			return sandbox.ExecResult{Stdout: []byte("/tmp/sax-checks-abcdefghABCDEFGH\n")}, nil
 		case "/bin/cat":
 			return sandbox.ExecResult{}, nil
@@ -163,7 +169,7 @@ func TestInFlightRequestsAreTheSessions(t *testing.T) {
 	// own request 0.2s after it started is still the command's, never the session's.
 	r, inst = newRun()
 	r.skewRead, r.skewStart = true, -1500*time.Millisecond
-	line(inst, "GET", "https://api.example.com/session", start)
+	line(inst, "GET", "https://api.example.com/session", start, rec.StageSession)
 	r.collect()
 	r.exec = func(_ context.Context, argv []string, _ sandbox.ExecOptions) (sandbox.ExecResult, error) {
 		switch argv[0] {
@@ -172,7 +178,7 @@ func TestInFlightRequestsAreTheSessions(t *testing.T) {
 		case "/bin/cat":
 			return sandbox.ExecResult{}, nil
 		}
-		line(inst, "GET", "https://api.example.com/grade-read", time.Now().Add(200*time.Millisecond-1500*time.Millisecond))
+		line(inst, "GET", "https://api.example.com/grade-read", time.Now().Add(200*time.Millisecond-1500*time.Millisecond), rec.StageGradePrefix+"first")
 		return sandbox.ExecResult{}, nil
 	}
 	r.gradeRun("first", ExecSpec{Argv: []string{"first"}})
@@ -180,9 +186,9 @@ func TestInFlightRequestsAreTheSessions(t *testing.T) {
 		t.Errorf("skewed clock: record %d, first %d", len(r.rec.Requests), len(r.rec.Graded["first"].Requests))
 	}
 
-	// The sandbox's clock unread: a line read after a command started is the command's, as before.
+	// The sandbox's clock unread: a stamped line goes where its stamp says.
 	r, inst = newRun()
-	line(inst, "GET", "https://api.example.com/session", start)
+	line(inst, "GET", "https://api.example.com/session", start, rec.StageSession)
 	r.collect()
 	r.exec = func(_ context.Context, argv []string, _ sandbox.ExecOptions) (sandbox.ExecResult, error) {
 		switch argv[0] {
@@ -191,7 +197,7 @@ func TestInFlightRequestsAreTheSessions(t *testing.T) {
 		case "/bin/cat":
 			return sandbox.ExecResult{}, nil
 		}
-		line(inst, "GET", "https://api.example.com/grade-read", start.Add(time.Second))
+		line(inst, "GET", "https://api.example.com/grade-read", start.Add(time.Second), rec.StageGradePrefix+"first")
 		return sandbox.ExecResult{}, nil
 	}
 	r.gradeRun("first", ExecSpec{Argv: []string{"first"}})

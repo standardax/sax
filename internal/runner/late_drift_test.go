@@ -15,8 +15,8 @@ import (
 
 // The start reading said the clocks agree; by Grade the sandbox's clock is 1.5s behind (a drift
 // under maxSkew, which remeasureSkew doesn't correct). A grading command's own request 0.2s after
-// it starts is stamped 1.3s before the command's start: it is still the command's, never the
-// session's.
+// it starts carries a time 1.3s before the command's start: the proxy's stage stamp files it the
+// command's, never the session's, whatever the clocks say.
 func TestDriftNeverFilesAGradingRequestAsTheSessions(t *testing.T) {
 	start := time.Now().Add(-10 * time.Second)
 	inst := &fakeInstance{files: map[string]string{}, proxy: map[string][]byte{}}
@@ -25,7 +25,11 @@ func TestDriftNeverFilesAGradingRequestAsTheSessions(t *testing.T) {
 	line := func(method, url string, arrived time.Time) {
 		inst.mu.Lock()
 		defer inst.mu.Unlock()
-		b, _ := json.Marshal(proxy.Line{T: arrived, Request: rec.Request{Method: method, URL: url, Status: 200}})
+		stage := rec.StageSession
+		if strings.Contains(url, "grade") {
+			stage = rec.StageGradePrefix + "first" // what the proxy stamped: the host had named the command
+		}
+		b, _ := json.Marshal(proxy.Line{T: arrived, Request: rec.Request{Method: method, URL: url, Status: 200, Stage: stage}})
 		inst.proxy["requests.jsonl"] = append(append(inst.proxy["requests.jsonl"], b...), '\n')
 	}
 	r.skewRead, r.skewStart = true, 0

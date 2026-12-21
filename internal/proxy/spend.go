@@ -98,6 +98,11 @@ type HostSpend struct {
 	// a secret, so a vendor's echo of it (in a field named token or key) isn't redacted as an
 	// unrecognized one, and the record keeps it for the checks that read it.
 	RunToken string `json:"run_token,omitempty"`
+	// Grade, with Config.StampStage, is the grading command running, by name: written before each
+	// one starts, with every process of the agent's (and of the command before) stopped, and kept
+	// until the next. "" before grading. The proxy stamps each request with it as it arrives
+	// (rec.Request.Stage).
+	Grade string `json:"grade,omitempty"`
 	// HarnessKey, with HarnessKey.Phased, says whether the harness's key may be used: "on" from the
 	// session's start, "off" (latched) once it ends; "" before it. Its calls are refused while
 	// it isn't on: Prepare's, the exercise's and Grade's commands run no harness.
@@ -272,13 +277,16 @@ type hostReader struct {
 }
 
 // read reads the host's file: false when it couldn't be read.
-func (h *hostReader) read() (HostSpend, bool) {
+func (h *hostReader) read() (HostSpend, bool) { return h.readTries(5) }
+
+// readTries is read, trying tries times before it's false.
+func (h *hostReader) readTries(tries int) (HostSpend, bool) {
 	if h == nil || h.file == "" {
 		return HostSpend{}, true
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	hs, existed, ok := readHostFileAt(h.file, h.seen)
+	hs, existed, ok := readHostFileTries(h.file, h.seen, tries)
 	h.seen = h.seen || existed
 	return hs, ok
 }
@@ -287,6 +295,11 @@ func (h *hostReader) read() (HostSpend, bool) {
 // before false when it can't be read (caught half-written), or is missing after it was seen.
 // existed says a read found it.
 func readHostFileAt(file string, seen bool) (h HostSpend, existed, ok bool) {
+	return readHostFileTries(file, seen, 5)
+}
+
+// readHostFileTries is readHostFileAt, trying tries times.
+func readHostFileTries(file string, seen bool, tries int) (h HostSpend, existed, ok bool) {
 	for i := 0; ; i++ {
 		b, err := os.ReadFile(file)
 		if errors.Is(err, fs.ErrNotExist) && !seen && !existed {
@@ -298,7 +311,7 @@ func readHostFileAt(file string, seen bool) (h HostSpend, existed, ok bool) {
 			h.GradeUSD >= 0 && !math.IsInf(h.GradeUSD, 0) && h.GradeUncounted >= 0 {
 			return h, true, true
 		}
-		if i == 4 {
+		if i >= tries-1 {
 			return HostSpend{}, existed, false
 		}
 		time.Sleep(5 * time.Millisecond)

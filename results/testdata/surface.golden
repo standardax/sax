@@ -1108,6 +1108,7 @@ type Request (not comparable) struct
 	HarnessTool string `json:"harness_tool,omitempty"`
 	Harness bool `json:"harness_traffic,omitempty"`
 	Using []string `json:"using,omitempty"`
+	Stage string `json:"stage,omitempty"`
 	TokenURL bool `json:"token_url,omitempty"`
 	Polls int `json:"polls,omitempty"`
 	Error string `json:"error,omitempty"`
