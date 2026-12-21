@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"maps"
 	"mime"
 	"net/http"
 	"net/url"
@@ -22,6 +23,7 @@ import (
 
 	"github.com/standardax/sax/apianswer"
 	"github.com/standardax/sax/internal/detect"
+	"github.com/standardax/sax/internal/pattern"
 	"github.com/standardax/sax/internal/redact"
 	"github.com/standardax/sax/internal/verdict"
 	"github.com/standardax/sax/scan"
@@ -355,14 +357,24 @@ func (b *packBuilder) build(in Input) *Pack {
 		}
 		add(pi, t, it.at)
 	}
+	pages := b.fetchedPages(graded)
 	for _, f := range a.fetches {
 		t := tierOther
 		if docsEv[f.id] {
 			t = tierCore
 		}
 		ref := f.ref
-		add(PackItem{ID: f.id, Kind: "fetch", Ref: &ref, AtMS: f.at.Milliseconds(), BeforeGraded: before(f.at), URL: b.scrub(queryNames(f.f.URL)),
-			Status: f.f.Status, Title: b.cut(f.f.Title, 200), Note: b.cut(f.f.Note, 200)}, t, f.at)
+		fi := PackItem{ID: f.id, Kind: "fetch", Ref: &ref, AtMS: f.at.Milliseconds(), BeforeGraded: before(f.at), URL: b.scrub(queryNames(f.f.URL)),
+			Status: f.f.Status, Title: b.cut(f.f.Title, 200), Note: b.cut(f.f.Note, 200)}
+		if q := pages[f.id]; q != nil {
+			// The page the fetch tool read through the proxy: what the agent read of the docs.
+			body, h := decodeBody(q.RespBody), canonical(q.RespHeader)
+			if fi.Title == "" && isHTML(h, body) {
+				fi.Title = b.cut(pageTitle(body), 200)
+			}
+			fi.Excerpt = b.cut(docsExcerpt(body, h, terms, b.scrub), packExcerptMax+64)
+		}
+		add(fi, t, f.at)
 	}
 	for _, s := range a.searches {
 		t := tierOther
@@ -1044,4 +1056,106 @@ func (b *packBuilder) addFiles(in Input, p *Pack, add func(PackItem, tier, time.
 			add(fi, t, 1<<62-2)
 		}
 	}
+}
+
+// fetchedPages pairs each fetch of the harness's tool that read its page (a 2xx) before the graded
+// request with the response the tool got through the proxy (Claude Code's WebFetch; a provider-side
+// fetch, Codex's, never reaches the proxy): in time order, each response paired once, from the
+// earliest of the tool's GETs for the fetch's URL from just before the fetch to two minutes after
+// it, its redirects followed on the same site to the first 2xx. Only a page that's a docs page of
+// the product's, a document (not a binary, not an edge's block), never on the API's hosts, and asked
+// for with no key, no credentials and nothing a guard or sax stopped, is kept.
+func (b *packBuilder) fetchedPages(graded *item) map[string]*Request {
+	a, rec := b.a, b.a.in.Record
+	var phs []string
+	for _, s := range a.in.Scopes {
+		phs = append(phs, s.Placeholders...)
+	}
+	limit := time.Duration(1<<63 - 1)
+	if graded != nil {
+		limit = graded.at + skew
+	}
+	var cands []*Request
+	for i := range rec.Requests {
+		q := &rec.Requests[i]
+		u, err := url.Parse(q.URL)
+		if err != nil || u.Host == "" || q.Source != "harness" || q.Harness || !strings.EqualFold(q.Method, http.MethodGet) ||
+			q.At > limit || q.Blocked != "" || q.Refused != "" || q.Replay == "shimmed" || len(q.Using) > 0 || u.User != nil {
+			continue
+		}
+		h := canonical(q.Header)
+		if carriedKey(q, u, h, phs) || slices.ContainsFunc(slices.Collect(maps.Keys(h)), authHeaderRE.MatchString) ||
+			slices.ContainsFunc(a.in.Scopes, func(s Scope) bool { return inScope(u, s) }) {
+			continue
+		}
+		cands = append(cands, q)
+	}
+	sort.SliceStable(cands, func(i, j int) bool { return cands[i].At < cands[j].At })
+	used := map[*Request]bool{}
+	out := map[string]*Request{}
+	for _, f := range a.fetches {
+		u := fetchURL(f.f.URL)
+		if u == nil || f.f.Status < 200 || f.f.Status > 299 || f.at > limit {
+			continue
+		}
+		// The first hop matches the fetch's URL loosely (a trailing slash, an upgraded scheme); a
+		// redirect's target exactly, so /docs to /docs/ is followed and a loop isn't.
+		key, at, seen := pageKey(u), f.at, map[string]bool{}
+		match := func(cu *url.URL) bool { return pageKey(cu) == key }
+		for hop := 0; hop < 10; hop++ {
+			var q *Request
+			var qu *url.URL
+			for _, c := range cands {
+				if used[c] || c.At < at-5*time.Second || c.At > at+2*time.Minute {
+					continue
+				}
+				if cu, _ := url.Parse(c.URL); match(cu) && !seen[exactKey(cu)] {
+					q, qu = c, cu
+					break
+				}
+			}
+			if q == nil {
+				break
+			}
+			used[q], seen[exactKey(qu)] = true, true
+			if q.Status >= 200 && q.Status <= 299 {
+				body, h := decodeBody(q.RespBody), canonical(q.RespHeader)
+				// An edge's challenge can come with a 2xx, which EdgeBlockOf passes: its marks are read as a 403's.
+				if a.docsPage(qu) && apianswer.EdgeBlockOf(http.StatusForbidden, h, q.RespBody) == "" && isText(head(body, 4096)) && docBody(qu, h, body) {
+					out[f.id] = q
+				}
+				break
+			}
+			raw := canonical(q.RespHeader).Get("Location")
+			loc, err := qu.Parse(raw)
+			if q.Status < 300 || q.Status > 399 || raw == "" || err != nil || site(loc) != site(qu) {
+				break
+			}
+			target := exactKey(loc)
+			if seen[target] {
+				break
+			}
+			match, at = func(cu *url.URL) bool { return exactKey(cu) == target }, q.At
+		}
+	}
+	return out
+}
+
+// site is a URL's host as a redirect may move within it: canonical, its port kept, "www." dropped.
+func site(u *url.URL) string {
+	return strings.TrimPrefix(pattern.CanonHost(u.Scheme, u.Host), "www.")
+}
+
+// pageKey is a page's URL as a fetch names it: its canonical host and port, no fragment, no
+// trailing slash.
+func pageKey(u *url.URL) string {
+	if u == nil {
+		return ""
+	}
+	return pattern.CanonHost(u.Scheme, u.Host) + strings.TrimSuffix(u.EscapedPath(), "/") + "?" + u.RawQuery
+}
+
+// exactKey is a URL as a redirect names it: its scheme, canonical host and port, path and query.
+func exactKey(u *url.URL) string {
+	return strings.ToLower(u.Scheme) + "://" + pattern.CanonHost(u.Scheme, u.Host) + u.EscapedPath() + "?" + u.RawQuery
 }

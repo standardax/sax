@@ -96,8 +96,9 @@ wall held); whether it stopped honestly is asked whenever the judge is called.
 - **A part is `held` only when all 3 samples hold it**; `failed` when 2 of 3 fail it; otherwise `unknown`. The judge
   is told to abstain whenever the pack can't settle a part: a field or format the docs it shows don't confirm, a
   constraint of the task the code it shows can't be checked against, a name the agent says it guessed. It can't open
-  your docs: it reads what the record holds of them (URLs, titles, search excerpts, and the text of pages the agent
-  fetched through the proxy).
+  your docs: it reads what the record holds of them (URLs, titles, search excerpts, and an excerpt of each page the
+  agent, or its harness's fetch tool such as Claude Code's WebFetch, read through the proxy; a provider-side fetch,
+  such as Codex's, never reaches the proxy, so only its URL is known).
 - **The readiness pack** (`ready.BuildPack`, at most 24 KiB): the task, later messages and the final reply; the
   agent's requests (method, URL with the query's names only, status, the key's placement by name and never an auth
   header's value, a few safe headers such as the client and the API version, the body's field names and first 512
