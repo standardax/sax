@@ -238,3 +238,24 @@ func TestSkillKeylessWords(t *testing.T) {
 		}
 	}
 }
+
+// TestSkillKeyUploadAndSummaryVisible: a keyed run prints key_upload_command visibly and pauses for
+// the upload before polling, and step 6 prints the summary and report link visibly before step 7's
+// question tool, so harnesses that collapse active-turn narration don't hide either from the person.
+func TestSkillKeyUploadAndSummaryVisible(t *testing.T) {
+	chdirRoot(t)
+	b, err := os.ReadFile("skills/sax/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	skill := strings.Join(strings.Fields(string(b)), " ")
+	for _, want := range []string{
+		"do not start polling yet: print the command in chat as visible chat text",
+		`immediately ask "Key upload"`,
+		"print a short summary in chat as visible chat text before calling step 7's question tool",
+	} {
+		if !strings.Contains(skill, want) {
+			t.Errorf("skills/sax/SKILL.md doesn't say %q", want)
+		}
+	}
+}
