@@ -54,6 +54,7 @@ func TestKeyUploadFlagErrorsNeverEchoed(t *testing.T) {
 		{"key", key},
 		{"key", "abc123def456ghi"},
 		{"key", "abcdefghijklmnopqrst"},
+		{"key", "xyzabcdefghi"},
 	} {
 		var out, errb bytes.Buffer
 		if code := run(context.Background(), args, &out, &errb); code != 2 {
@@ -69,8 +70,8 @@ func TestKeyUploadFlagErrorsNeverEchoed(t *testing.T) {
 		t.Errorf("a flag without its value: %q", errb.String())
 	}
 	errb.Reset()
-	run(context.Background(), []string{"key", "upload", "--bogus"}, &out, &errb)
-	if !strings.Contains(errb.String(), "flag provided but not defined: -bogus") {
+	run(context.Background(), []string{"key", "upload", "--abcdefghijkl"}, &out, &errb)
+	if strings.Contains(errb.String(), "abcdefghijkl") || !strings.Contains(errb.String(), "not shown") {
 		t.Errorf("an unknown flag: %q", errb.String())
 	}
 }

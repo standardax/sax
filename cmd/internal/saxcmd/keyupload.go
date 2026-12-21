@@ -17,7 +17,6 @@ import (
 	"os"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -87,19 +86,16 @@ func shownEnv(env string) string {
 	return fmt.Sprintf("--env (%d characters, not shown)", len(env))
 }
 
-// keySubRE is a command name sax key prints back when it isn't one: a short lower-case word.
-var keySubRE = regexp.MustCompile(`^[a-z]{1,12}$`)
-
-// parseFlagErrRE are the flag errors printed as they are: a known flag without its value, or an unknown flag whose
-// name is short lower-case words. Any other (a value in a bool flag, a flag that's a key) is described, never printed.
-var parseFlagErrRE = regexp.MustCompile(`^(flag needs an argument: -(test|env|url|class|via-proxy)|flag provided but not defined: -[a-z][a-z-]{0,20})$`)
+// parseFlagErrRE is the one flag error printed as it is: a known flag without its value. Any other (an unknown flag, a
+// value in a bool flag) carries what was typed, which could be a key: described, never printed.
+var parseFlagErrRE = regexp.MustCompile(`^flag needs an argument: -(test|env|url|class|via-proxy)$`)
 
 // parseError is fs.Parse's error as key upload prints it: its text when parseFlagErrRE allows it, else a fixed line.
 func parseError(err error) string {
 	if parseFlagErrRE.MatchString(err.Error()) {
 		return err.Error()
 	}
-	return "a flag sax doesn't know, a flag without its value or a value a flag doesn't take (not shown: it could hold the key)"
+	return "a flag key upload doesn't take, or a value its flag doesn't take (not shown: it could hold the key); its flags are --test, --env, --url, --class and --via-proxy"
 }
 
 // liveShaped reports a key shaped like a live (production) key.
@@ -229,12 +225,8 @@ func runKeyCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		return 0
 	}
 	if args[0] != "upload" {
-		// Only a short word is printed: anything else could be a key pasted in the command's place.
-		sub := fmt.Sprintf("an entry (%d characters, not shown)", len(args[0]))
-		if keySubRE.MatchString(args[0]) {
-			sub = strconv.Quote(args[0])
-		}
-		fmt.Fprintf(stderr, "key %s: no such command\n%s\n", sub, keyUsage)
+		// Never printed: it could be a key pasted in the command's place.
+		fmt.Fprintf(stderr, "key: no such command (not shown); the only one is upload\n%s\n", keyUsage)
 		return 2
 	}
 	fs := flag.NewFlagSet("key upload", flag.ContinueOnError)
