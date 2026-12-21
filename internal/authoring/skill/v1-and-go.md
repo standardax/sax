@@ -57,7 +57,7 @@ Rules that matter most:
   page); otherwise a run whose agent never used the key fails.
 - Write a reference per case (`reference`: `start.sh` and a script per named turn) that does the task the documented
   way: run the deliverable with `sax-ref run`, name files it writes with `sax-ref wrote`, call MCP tools with
-  `sax-ref mcp`. Then, with the person's consent and cap, `validate -live -calibrate`: every case must come out clean
+  `sax-ref mcp`. Then, with the person's consent and their yes to it (it takes no `-max-usd`), `validate -live -calibrate`: every case must come out clean
   (no proving check held for the no-op agent; the reference passed with no fault of the test's). Fix the check or the
   setup a dirty case names before any agent runs.
 - Report a sax-check run from `report.json`'s `summary`: its `brief` keeps find, pick and use (passed of planned,
