@@ -72,6 +72,8 @@ func TestHarnessPartialNeedsItsInput(t *testing.T) {
 			"event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-haiku-5-5\",\"usage\":{\"input_tokens\":1000,\"output_tokens\":1}}}\n\n" +
 				"event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n" +
 				"event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"api_error\"}}\n\n", 0, 0},
+		{"chat error after [DONE]", "/v1/chat/completions",
+			"data: {\"model\":\"gpt-6.2-sol\",\"choices\":[{\"delta\":{\"content\":\"hi\"}}],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":1}}\n\ndata: [DONE]\n\ndata: {\"error\":{\"message\":\"x\"}}\n\n", 0, 0},
 	} {
 		stream := c.stream
 		e := meterEnv(t, 10, func(w http.ResponseWriter, r *http.Request) {
@@ -82,6 +84,8 @@ func TestHarnessPartialNeedsItsInput(t *testing.T) {
 		body := `{"model":"claude-haiku-5-5","stream":true}`
 		if strings.HasPrefix(c.path, "/v1beta") {
 			body = `{"contents":[]}`
+		} else if strings.HasPrefix(c.path, "/v1/chat") {
+			body = `{"model":"gpt-6.2-sol","stream":true}`
 		}
 		e.harnessCall(c.path, body)
 		if hs := e.harnessSpend(); hs.Unmetered != c.unmetered || hs.Partial != c.partial {

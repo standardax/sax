@@ -423,7 +423,7 @@ func (cm *callMeter) chat(v map[string]json.RawMessage) {
 	}
 	if e, ok := v["error"]; ok && string(e) != "null" {
 		cm.failed = true
-		cm.errored = cm.errored || cm.stream
+		cm.errored = cm.errored || cm.stream && !cm.terminal // one after [DONE] changes nothing
 	}
 	var choices []struct {
 		Delta map[string]json.RawMessage `json:"delta"`
