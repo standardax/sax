@@ -129,8 +129,9 @@ func (p *Proxy) serveTransparent(ln net.Listener, port int) {
 			time.Sleep(10 * time.Millisecond)
 			continue
 		}
-		ex := p.acceptNow()                                       // at accept: a connection from before the exercise is the agent's
-		go func() { p.transparentConn(c, port, ex, p.stage()) }() // and the run's stage then (stage.go), off the accept loop
+		ex := p.acceptNow() // at accept: a connection from before the exercise is the agent's
+		st := p.stage()     // and the run's stage then (stage.go): read before a later write can land
+		go p.transparentConn(c, port, ex, st)
 	}
 }
 
