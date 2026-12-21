@@ -792,11 +792,24 @@ func failedProbe(q rec.Request) bool {
 // a verify read's, the harness's fetch tool's or an Ask turn's request: by keyedCall's source rules.
 func apiReached(r *Record, c Case, hosts []string) bool {
 	rr := r.r
-	var mcpHosts []string
+	// A remote MCP server is its URL's host and path: a docs page on the same host isn't the server
+	// answering. An SSE server's (its URL ends in /sse) posts its messages elsewhere on the host,
+	// so its path's parent stands for it.
+	type mcpAt struct{ host, path string }
+	var mcpServers []mcpAt
 	for _, m := range c.World.MCP {
 		if u, err := url.Parse(m.URL); err == nil && u.Hostname() != "" {
-			mcpHosts = append(mcpHosts, strings.ToLower(u.Hostname()))
+			p := strings.TrimSuffix(u.Path, "/")
+			if strings.HasSuffix(p, "/sse") {
+				p = strings.TrimSuffix(p, "/sse")
+			}
+			mcpServers = append(mcpServers, mcpAt{strings.ToLower(u.Hostname()), p})
 		}
+	}
+	atServer := func(u *url.URL) bool {
+		return slices.ContainsFunc(mcpServers, func(m mcpAt) bool {
+			return strings.EqualFold(u.Hostname(), m.host) && (m.path == "" || u.Path == m.path || strings.HasPrefix(u.Path, m.path+"/"))
+		})
 	}
 	creds := worldCredentials(c.World)
 	// A credential with no scope reaches anywhere: the product's hosts stand for its API then, as
@@ -808,7 +821,7 @@ func apiReached(r *Record, c Case, hosts []string) bool {
 			serverCred[m.Credential.Name] = true
 		}
 	}
-	anyHost := len(creds) == 0 && len(mcpHosts) == 0 ||
+	anyHost := len(creds) == 0 && len(mcpServers) == 0 ||
 		slices.ContainsFunc(creds, func(cr Credential) bool { return len(cr.Scope) == 0 && !serverCred[cr.Name] })
 	ask := askTurns(rr)
 	qs := rr.Requests
@@ -829,7 +842,7 @@ func apiReached(r *Record, c Case, hosts []string) bool {
 		if anyHost && onHosts(u.Hostname(), hosts) {
 			return true
 		}
-		if slices.Contains(mcpHosts, strings.ToLower(u.Hostname())) {
+		if atServer(u) {
 			return true
 		}
 		for _, cr := range creds {

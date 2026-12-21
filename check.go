@@ -819,7 +819,7 @@ func bothA(as []Assertion) Assertion {
 				o := a.evalOn(r)
 				if o.undecided {
 					undecidedOf(&pending, o)
-					kept = kept || o.outage == ""
+					kept = kept || o.outage == "" && !o.notJudged // a judge's own answer, not a lost or missing judge
 					continue
 				}
 				if !o.ok {

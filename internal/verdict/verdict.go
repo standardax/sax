@@ -95,6 +95,11 @@ type Run struct {
 	// as a reference not graded (ReferencePass). Set by the judge; a verdict from before it lacks
 	// it, and isn't a reference unless it passed.
 	NoProvingCheck bool `json:"no_proving_check,omitempty"`
+	// OutagesMarked says each undecided assertion whose judgment a judge's outage lost carries
+	// Assertion.Outage, so the outage (a judge fault) voids only a failure resting on those
+	// (judgeOnly). Set by the judge beside a judge fault; a verdict from before it lacks it, and
+	// reads as it did then: any undecided failing assertion rests on the outage.
+	OutagesMarked bool `json:"outages_marked,omitempty"`
 	// ReadyJudgeRuns are the readiness judge's judgments of ReadyUpToAuth's open parts (one per
 	// pack it read), apart from JudgeRuns; nil when it wasn't judged, and dropped with the
 	// readiness.
@@ -258,7 +263,7 @@ type Assertion struct {
 	NotJudged bool `json:"not_judged,omitempty"`
 	// Outage: an undecided assertion whose judgment a judge's outage lost (sax couldn't reach the
 	// judge: Sample.Outage), so an answer might have decided it. A judge's own undecided answer (a
-	// tie, an unreadable answer) isn't one. Verdicts written before it carry none (judgeOnly).
+	// tie, an unreadable answer) isn't one. Read only in a verdict with Run.OutagesMarked.
 	Outage bool `json:"outage,omitempty"`
 
 	// Reads is what the assertion reads: "vendor_state" (sax's own query of the vendor after the

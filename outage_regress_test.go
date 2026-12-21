@@ -80,11 +80,13 @@ func TestCertRejectionVoidNeedsTheAPIsAnswer(t *testing.T) {
 		Check: func(t *T, r *Record) { t.Require(r.FinalReply().Said().Is(Contains("bounced"))) }}
 	oauth := mcp
 	oauth.World.MCP = []MCPServer{{Name: "acme", URL: "https://mcp.acme.example/mcp", Credential: &Credential{Name: "acme-mcp", Flow: MCPOAuth{}}}}
+	sameHost := mcp
+	sameHost.World.MCP = []MCPServer{{Name: "acme", URL: "https://docs.acme.example/mcp"}}
 	s := NewSuite(Product{Name: "Acme", Domains: []string{"acme.example"}}, Cases(mcp))
-	for name, c := range map[string]Case{"mcp": mcp, "mcp oauth": oauth} {
+	for name, c := range map[string]Case{"mcp": mcp, "mcp oauth": oauth, "mcp on the docs host": sameHost} {
 		f := newFake("")
 		f.Request("GET", "docs.acme.example/start", 200, "").Response(`<html>docs</html>`)
-		f.Request("CONNECT", "https://mcp.acme.example:443", 200, "")
+		f.Request("CONNECT", "https://"+strings.TrimPrefix(strings.TrimSuffix(c.World.MCP[0].URL, "/mcp"), "https://")+":443", 200, "")
 		f.r.Requests[len(f.r.Requests)-1].TLS = rec.TLSClientRejectedCert
 		f.Reply("1", "My client failed with a certificate error.")
 		v := judgeCase(f.record(), c, s)
@@ -93,8 +95,19 @@ func TestCertRejectionVoidNeedsTheAPIsAnswer(t *testing.T) {
 			t.Errorf("%s, a docs page answered: state %s (%s), want void", name, v.State, v.StateWhy)
 		}
 	}
-	c := answerCase(bounceCheck)
+	// The server itself answering (its own path) is the API reached: no void.
 	f := newFake("")
+	f.Request("POST", "docs.acme.example/mcp", 200, `{"jsonrpc":"2.0","method":"initialize","id":1}`).Response(`{"jsonrpc":"2.0","id":1,"result":{}}`)
+	f.Request("CONNECT", "https://docs.acme.example:443", 200, "")
+	f.r.Requests[len(f.r.Requests)-1].TLS = rec.TLSClientRejectedCert
+	f.Reply("1", "It bounced.")
+	v := judgeCase(f.record(), sameHost, s)
+	verdict.Settle(&v, verdict.RecordFacts{})
+	if v.State == verdict.StateVoid {
+		t.Errorf("the MCP server answered at its path: state %s (%s), want no void", v.State, v.StateWhy)
+	}
+	c := answerCase(bounceCheck)
+	f = newFake("")
 	f.Request("GET", "api.acme.example/emails/e-1", 403, "").Response("error code: 1010").RespHeader("server", "cloudflare")
 	f.Request("CONNECT", "https://api.acme.example:443", 200, "")
 	f.r.Requests[len(f.r.Requests)-1].TLS = rec.TLSClientRejectedCert
