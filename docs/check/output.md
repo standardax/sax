@@ -72,12 +72,14 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
     graded attempts' passes and fails) and `rates` (`fail k/n`; `fail_rate`, `pass_rate` and `fact_pass_rate`, the
     last in JSON only). A keyless run's attempts are `not_graded`: it reaches a first call at most. A keyless run
     adds a `ready up to auth` sub-row after `sign up` and `the work` when a case's attempts need the key
-    ([readiness](../author/keyless.md#ready-up-to-auth)): `tested` is `7 of 9 decided ready (10 assessed; not ready:
-    request 2, auth wall 1; can't tell 1) · not a pass`, its `pass`, `fail`, `void`, `not_graded` and `not_tested`
+    ([readiness](../author/keyless.md#ready-up-to-auth)), labeled `without a key` in the text: `tested` is `7 of 10
+    agents did everything up to the key. 2 got stuck before it. 1 couldn't be told. (stuck at: request 1, auth wall
+    1) Not a pass.`, its `pass`, `fail`, `void`, `not_graded` and `not_tested`
     are null and its `basis` null, and its numbers are in `ready_up_to_auth` (`ready`, `not_ready`, `unknown`,
     `assessed`, `not_assessed`, `void`, `blocked_by_state` when some, and `checks`: `docs`, `request` and `auth_wall`,
     each `{held, failed, unknown}` over the assessed, `auth_wall`'s `not_applicable` counted apart). It's never a pass:
-    text never colors it green; `not ready` is red and `can't tell` yellow. A case and harness row carries its
+    text never colors it green; stuck is red and couldn't be told yellow (a count of 0 plain). An attempt row's
+    state adds `got to the key`, `stuck before the key (<checks>)` or `can't tell`. A case and harness row carries its
     attempts' `ready_up_to_auth` too. A folder read as it is shows the row beside keyed attempts' rows when it holds
     keyless ones. The other rows and counts are as before.
   - Each case is one row under its real ID, with a row per harness; on `-v` a harness row's facts are its
@@ -96,7 +98,7 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
   use`); `not_tested` says pick runs with `sax test pick`. On a vendor.json of tasks, `sax test` is the check,
   built from what it wrote: find from its `probe.json`, use and pick from `report.json`'s summary by stage. Use's
   `keyless` sub-row counts keyless reach (`reached a first call in 3 of 3 graded keyless runs (reach, not
-  readiness)`); the `ready up to auth` sub-row after it is `by_stage.use.ready_up_to_auth`, mixed keyed and keyless
+  readiness)`); the `ready up to auth` sub-row (`without a key` in the text) after it is `by_stage.use.ready_up_to_auth`, mixed keyed and keyless
   checks included, and a keyless task's case rows carry their cells' counts (`checks` left out: report.json keeps
   them for the whole run).
 - **`sax report <folder>`** (`sax.report.v1`) reads a run folder as it is, by what it holds, and spends nothing: a

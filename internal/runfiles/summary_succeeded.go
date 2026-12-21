@@ -145,7 +145,7 @@ func SummarizeSucceeded(attempts []SummaryAttempt, plan []PlannedAttempts, title
 	s.Verified = s.Passed > 0 && s.Proof[BasisVerified]+s.Proof[BasisVendorResponse] == s.Passed
 	switch {
 	case keylessOnly && s.Of > 0:
-		s.NotTestedReason = "the agents ran without a key"
+		s.NotTestedReason = NotTestedKeyless
 	case s.Of == 0:
 		s.NotTestedReason = "no task attempt was planned"
 	}
@@ -336,3 +336,7 @@ func OneLine(s string) string {
 	}, s)
 	return strings.Join(strings.Fields(s), " ")
 }
+
+// NotTestedKeyless is the use stage's not-tested reason when every attempt ran without a key, as
+// summary.json keeps it.
+const NotTestedKeyless = "the agents ran without a key"

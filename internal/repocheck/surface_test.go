@@ -34,7 +34,7 @@ var sourceImporter = sync.OnceValue(func() types.Importer {
 })
 
 // publicPackages are the packages whose API is pinned in <package>/testdata/surface.golden.
-var publicPackages = []string{"apianswer", "checkconfig", "ready", "results", "saxasset", "scan"}
+var publicPackages = []string{"apianswer", "checkconfig", "ready", "ready/words", "results", "saxasset", "scan"}
 
 func loadSurface(t *testing.T, rel string) *surface {
 	t.Helper()

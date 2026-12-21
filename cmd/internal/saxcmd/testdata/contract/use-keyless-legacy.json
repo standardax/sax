@@ -216,8 +216,12 @@
         "why": "sax test use runs use only: sax test find and sax test pick run them"
       },
       {
-        "what": "use: sign up, connect, the work",
+        "what": "use: sign up, connect",
         "why": "a keyless run holds no key: sax test use runs them with it"
+      },
+      {
+        "what": "use: whether the calls work",
+        "why": "agents had no working key. A test key would check this."
       }
     ]
   },

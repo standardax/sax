@@ -10,6 +10,7 @@ import (
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/verdict"
+	"github.com/standardax/sax/ready/words"
 )
 
 // Brief is the summary as fixed plain text: every line built from the summary's own fields and
@@ -251,41 +252,32 @@ func readyLine(line func(string, ...any), s *runfiles.Summary) {
 	line("  %s", ReadyWords(*s.ByStage.Use.ReadyUpToAuth))
 }
 
-// ReadyWords are readiness counts in one sentence: "Ready up to auth: 7 of 9 decided keyless
-// attempts (10 assessed; not ready: request 2, auth wall 1; can't tell 1). Not a pass: no attempt
-// had a working key."
+// ReadyWords are readiness counts in package words' stage line: "Use, without a key: 7 of 10 agents
+// did everything up to the key. 2 got stuck before it. 1 couldn't be told. (stuck at: request 2;
+// 1 not assessed) Not a pass: no attempt had a working key."
 func ReadyWords(r runfiles.SummaryReadyUpToAuth) string {
+	var parts []string
+	if r.NotReady > 0 {
+		parts = append(parts, "stuck at: "+ReadyChecksWords(r))
+	}
+	if r.NotAssessed > 0 {
+		parts = append(parts, plural(r.NotAssessed, "keyless attempt")+" not assessed")
+	}
+	if r.Void > 0 {
+		parts = append(parts, fmt.Sprintf("%d void", r.Void))
+	}
 	if r.Assessed == 0 {
-		l := "Ready up to auth: none assessed"
-		var parts []string
-		if r.NotAssessed > 0 {
-			parts = append(parts, plural(r.NotAssessed, "keyless attempt")+" not assessed")
-		}
-		if r.Void > 0 {
-			parts = append(parts, fmt.Sprintf("%d void", r.Void))
-		}
+		l := words.StagePrefix + "no attempt assessed"
 		if len(parts) > 0 {
 			l += " (" + strings.Join(parts, "; ") + ")"
 		}
 		return l + "."
 	}
-	l := fmt.Sprintf("Ready up to auth: %d of %d decided keyless attempts (%d assessed", r.Ready, r.Ready+r.NotReady, r.Assessed)
-	if r.Ready+r.NotReady == 0 {
-		l = fmt.Sprintf("Ready up to auth: none decided (%d assessed", r.Assessed)
+	l := words.StageLine(r.Ready, r.NotReady, r.Unknown)
+	if len(parts) > 0 {
+		l += " (" + strings.Join(parts, "; ") + ")"
 	}
-	if r.NotReady > 0 {
-		l += "; not ready: " + ReadyChecksWords(r)
-	}
-	if r.Unknown > 0 {
-		l += fmt.Sprintf("; can't tell %d", r.Unknown)
-	}
-	if r.NotAssessed > 0 {
-		l += fmt.Sprintf("; %d not assessed", r.NotAssessed)
-	}
-	if r.Void > 0 {
-		l += fmt.Sprintf("; %d void", r.Void)
-	}
-	return l + "). Not a pass: no attempt had a working key."
+	return l + " Not a pass: no attempt had a working key."
 }
 
 // ReadyChecksWords are the not ready attempts by the check that failed ("request 2, auth wall 1"),

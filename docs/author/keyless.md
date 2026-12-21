@@ -182,9 +182,12 @@ none hashes as it did before; declaring one, or a case's `ready`, changes the ca
 **How it's reported.** Readiness is counted apart from every state, never as a pass. report.json's
 `summary.by_stage.use.ready_up_to_auth` counts ready, not ready and can't tell of the assessed attempts, those not
 assessed (judged before readiness) and the void ones, by check and by task and harness ([results](../run/results.md)).
-`sax test use --keyless`, `sax test --full` and `sax report` show it as a `ready up to auth` row beside use's rows
-("1 of 2 decided ready (3 assessed; not ready: docs 1) · not a pass"), never green, and a run's line adds it after its
-state (`NOT GRADED · not ready (request)`). In report.txt, a part that failed in keyless attempts is a Fact of
+`sax test use --keyless`, `sax test --full` and `sax report` show it as a `without a key` row beside use's rows
+("1 of 2 agents did everything up to the key. 1 got stuck before it. 0 couldn't be told. (stuck at: docs 1) Not a
+pass."; `ready up to auth` in JSON), never green; each attempt says "Got to the key", "Stuck before the key" or "Can't
+tell", and a run's line adds it after its state (`NOT GRADED · stuck before the key (request)`). What a keyless run
+leaves untested is said as "Whether the calls work: agents had no working key. A test key would check this." These
+words are package `ready/words`'s, which the hosted report shares. In report.txt, a part that failed in keyless attempts is a Fact of
 `keyless-docs`, `keyless-request` or `keyless-auth-wall`, with the runs that showed it: a symptom whose cause, your docs
 or the agent, is yours to settle, never one of the product's ranked issues. The case's own requirements stay Not
 settled. `--fail-on use.keyless_ready_rate:min=N%` gates CI on ready of the decided attempts, judged only when every

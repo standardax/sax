@@ -62,7 +62,7 @@
           },
           {
             "stage": "ready up to auth",
-            "tested": "1 of 2 decided ready (2 assessed; not ready: docs 1) · not a pass",
+            "tested": "1 of 2 agents did everything up to the key. 1 got stuck before it. 0 couldn't be told. (stuck at: docs 1) Not a pass.",
             "pass": null,
             "fail": null,
             "void": null,
@@ -266,7 +266,7 @@
           },
           {
             "id": "ready_up_to_auth",
-            "text": "not ready (docs) (never a pass): made by hand for the test",
+            "text": "Stuck before the key (docs): made by hand for the test",
             "observed_state": null,
             "evidence": []
           }
@@ -295,7 +295,7 @@
           },
           {
             "id": "ready_up_to_auth",
-            "text": "ready up to auth (never a pass): made by hand for the test",
+            "text": "Got to the key",
             "observed_state": null,
             "evidence": []
           }
@@ -316,8 +316,12 @@
         "why": "this run ran use only"
       },
       {
-        "what": "use: sign up, connect, the work",
+        "what": "use: sign up, connect",
         "why": "a keyless run holds no key: sax test use runs them with it"
+      },
+      {
+        "what": "use: whether the calls work",
+        "why": "agents had no working key. A test key would check this."
       }
     ]
   },

@@ -137,14 +137,14 @@ func TestSummaryAttemptReady(t *testing.T) {
 			t.Errorf("%s: %+v", v.State, a)
 		}
 	}
-	if w := ReadyWords(r); w != "not ready (docs, request)" {
+	if w := ReadyWords(r); w != "stuck before the key (docs, request)" {
 		t.Errorf("words %q", w)
 	}
 	b := *r
 	b.Checks = verdict.ReadyChecks{}
 	b.BlockedBy = "state"
-	for r, want := range map[*verdict.Readiness]string{&b: "not ready (state)", nil: "",
-		readiness(verdict.ReadyReady, "held", "held", "held"): "ready up to auth", readiness(verdict.ReadyUnknown, "held", "unknown", "held"): "can't tell"} {
+	for r, want := range map[*verdict.Readiness]string{&b: "stuck before the key (state)", nil: "",
+		readiness(verdict.ReadyReady, "held", "held", "held"): "got to the key", readiness(verdict.ReadyUnknown, "held", "unknown", "held"): "can't tell"} {
 		if w := ReadyWords(r); w != want {
 			t.Errorf("words %q, want %q", w, want)
 		}

@@ -1,14 +1,15 @@
 runs/kl0 --case use/send-status · use · claude-code, codex · nothing saved · spent $0.00 (est $0.00, cap —) · 4 s
 
 stages
-stage                │ tested                                         │ pass │ fail │ void │ not graded │ not tested
-─────────────────────┼────────────────────────────────────────────────┼──────┼──────┼──────┼────────────┼───────────
-use                  │ 2 keyless attempts, 1 case                     │ 0    │ 0    │ 0    │ 2          │ 0
-  └ sign up          │ not tested: keyless runs hold no key           │ —    │ —    │ —    │ —          │ 2
-  └ the work         │ not graded: a keyless run reaches a first call │ —    │ —    │ —    │ 2          │ —
-                     │   at most                                      │      │      │      │            │
-  └ ready up to auth │ 1 of 2 decided ready (2 assessed; not ready:   │ —    │ —    │ —    │ —          │ —
-                     │   docs 1) · not a pass                         │      │      │      │            │
+stage             │ tested                                         │ pass │ fail │ void │ not graded │ not tested
+──────────────────┼────────────────────────────────────────────────┼──────┼──────┼──────┼────────────┼───────────
+use               │ 2 keyless attempts, 1 case                     │ 0    │ 0    │ 0    │ 2          │ 0
+  └ sign up       │ not tested: keyless runs hold no key           │ —    │ —    │ —    │ —          │ 2
+  └ the work      │ not graded: a keyless run reaches a first call │ —    │ —    │ —    │ 2          │ —
+                  │   at most                                      │      │      │      │            │
+  └ without a key │ 1 of 2 agents did everything up to the key.    │ —    │ —    │ —    │ —          │ —
+                  │   1 got stuck before it. 0 couldn't be told.   │      │      │      │            │
+                  │   (stuck at: docs 1) Not a pass.               │      │      │      │            │
 
 cases
 case            │ pass │ fail │ void │ not graded │ not tested
@@ -26,20 +27,21 @@ use/send-status │ 0    │ 0    │ 0    │ 2          │ 0
 
 attempts
 attempt       │ state
-──────────────┼──────────────────────────────
-claude-code/0 │ not graded · not ready (docs)
+──────────────┼─────────────────────────────────────────
+claude-code/0 │ not graded · stuck before the key (docs)
     a keyless run: not graded in this version (a deciding check failed: the script printed the
       status, which needs a working key)
-    not ready (docs) (never a pass): made by hand for the test
+    Stuck before the key (docs): made by hand for the test
     evidence: use_send-status/claude-code/0/
-codex/0       │ not graded · ready up to auth
+codex/0       │ not graded · got to the key
     a keyless run: not graded in this version (a deciding check failed: the script printed the
       status, which needs a working key)
-    ready up to auth (never a pass): made by hand for the test
+    Got to the key
     evidence: use_send-status/codex/0/
 
-not tested  find, pick (this run ran use only) · use: sign up, connect, the work (a keyless run
-            holds no key: sax test use runs them with it)
+not tested  find, pick (this run ran use only) · use: sign up, connect (a keyless run holds no key:
+            sax test use runs them with it) · use: whether the calls work (agents had no working
+            key. A test key would check this.)
 
 next (available actions, with cost)
 none

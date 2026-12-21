@@ -33,7 +33,8 @@ build/status-script │ 0    │ 0    │ 0    │ 2          │ 0
       evidence: build_status-script/codex/0/
 
 not tested  find, pick (sax test use runs use only: sax test find and sax test pick run them) · use:
-            sign up, connect, the work (a keyless run holds no key: sax test use runs them with it)
+            sign up, connect (a keyless run holds no key: sax test use runs them with it) · use:
+            whether the calls work (agents had no working key. A test key would check this.)
 
 next (available actions, with cost)
 command                         │ what                                              │ cost

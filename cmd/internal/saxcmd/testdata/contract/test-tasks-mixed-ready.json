@@ -271,7 +271,7 @@
           },
           {
             "stage": "ready up to auth",
-            "tested": "1 of 2 decided ready (3 assessed; not ready: request 1; can't tell 1) · not a pass",
+            "tested": "1 of 3 agents did everything up to the key. 1 got stuck before it. 1 couldn't be told. (stuck at: request 1) Not a pass.",
             "pass": null,
             "fail": null,
             "void": null,

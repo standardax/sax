@@ -86,6 +86,7 @@ Everything else serves one of these.
 | `internal/saxhook` | Typed factories package `sax` sets in its init: `Suite` (a suite lowered as `Main` does, for `cli.JudgeRun` in the tests of `checks` and `cmd/internal/saxcmd`, and `saxtest.Findings`) and `Case` (one case as `saxtest` reaches it: judging, Drive, guards), so `saxtest` reaches unexported evaluation without growing the public API; and for `saxconfig` and `checks`: `At` (a config's JSON place for validate), `Builtin` (a built-in check's assertion), `InScope`, `StepClient`, `HoldsSecret`, `EmptyRecord` and `FollowUps`. |
 | `saxtest` | Running checks, validation, guards (`Blocks`, `BlocksCall`) and Drive (`Drive`) under `go test`, and the manifest a suite's golden test pins (`Manifest`). |
 | `ready` | Keyless readiness: what an attempt did before a working key would have mattered. `Wall` says whether an answer was the product turning the key down (401 or 403, a 400 or 422 naming the key, a GraphQL, JSON-RPC or MCP auth error, a 2xx that refuses it, or a `Refusal` the credential declares), never an edge's block, a page or sax's own refusal. Reads records (`rec`) without importing package `sax`, so the grader and readers of run folders (hosted) share it. |
+| `ready/words` | How a keyless attempt's readiness up to auth is said to people: the stage line (`StageLine`, `Counts`: "Use, without a key: N of M agents did everything up to the key. K got stuck before it. J couldn't be told."), each attempt's words (`Attempt`: "Got to the key", "Stuck before the key", "Can't tell") and what a keyless run leaves untested (`NotTested`). Imports nothing of sax, so sax's text output and the hosted report share one copy. |
 | `results` | The run folder's files as public, read-only types (aliases of `rec`, `verdict` and `runfiles`', the check's `report.json` included), `Load`, `Walk` and `LoadSelection`, decoders from bytes (`DecodeRecord`, `DecodeReport`…, `ErrNewerSchema`), the run-folder rules (`CommittedRuns`, `Skipped`, `ReadRegular`) `SpendOf`, and `SummarizeAttempts` (the summary's Succeeded block for runs with no `report.json`): for a program that runs sax as a child process, or reads a stored run folder, and reads what it left. |
 | `scan` | Secrets of a known shape in a run folder's files, for a program that reads them as bytes (`New`, `Scanner.Scan`, `Scanner.Redact`, `Substitute`): `internal/detect`'s built-in and declared formats over each text raw, escaped (`redact.EachUnescaped`) and in its base64 runs decoded, twice deep; a `.json` file string by string with each string's path, a `.jsonl` file line by line; spared values in their escaped spellings; findings that name a file, line, path (only `rec`'s member names shown) or offset and a format, at most `MaxFindings` a file. Pure: bytes in, no network, environment, file or process (`TestScanIsPure`). |
 | `saxasset` | A folder a config names (a starter repo, a reference, setup files, grading commands) as a digest-bound archive (`Pack`, `Extract`, `Caps`, `CheckPath`, `NestedArchive`): a deterministic tar.gz of plain files and folders, modes normalized, no `.git`, no case-fold collisions, caps per kind checked while reading, every file scanned by `scan`. `sax-check config pack` writes them; a hosted service extracts and re-packs uploads with it. Imports `scan` alone. |
@@ -376,7 +377,7 @@ needs its row in the table, by hand.
 
 - `cmd/fake-oauth`: 240 lines; imports fakeoauth.
 
-- `cmd/internal/saxcmd`: ~27k lines; imports authoring, brief, checkcatalog, checkconfig, checks, cli, clicontract, configv2, crawl, crawl/firecrawl, detect, harness, integrations/gcp, integrations/jev, integrations/mailtrap, integrations/onepassword, llm, lock, mcptool, measure, nocall, outrec, pattern, prebuilt, preflight, price, probe, proxy, rec, redact, refusal, results, runfiles, runner, sandbox, sax, saxasset, saxconfig, saxhook, saxmod, saxrev, secrets, spendplan, srcscan, standin, suite, summary, textfmt, verdict.
+- `cmd/internal/saxcmd`: ~27k lines; imports authoring, brief, checkcatalog, checkconfig, checks, cli, clicontract, configv2, crawl, crawl/firecrawl, detect, harness, integrations/gcp, integrations/jev, integrations/mailtrap, integrations/onepassword, llm, lock, mcptool, measure, nocall, outrec, pattern, prebuilt, preflight, price, probe, proxy, ready/words, rec, redact, refusal, results, runfiles, runner, sandbox, sax, saxasset, saxconfig, saxhook, saxmod, saxrev, secrets, spendplan, srcscan, standin, suite, summary, textfmt, verdict.
 
 - `cmd/sax`: 10 lines; imports cmd/internal/saxcmd.
 
@@ -406,7 +407,7 @@ needs its row in the table, by hand.
 
 - `internal/cli`: 5.9k lines; imports bundle, detect, harness, inbox, llm, lock, manifest, mcpauth, measure, netguard, optin, outrec, price, proxy, ready, rec, redact, refusal, runfiles, runner, sandbox, saxlock, saxrev, secrets, spendplan, srcscan, store, suite, textfmt, verdict.
 
-- `internal/clicontract`: 1.8k lines; imports stats, textfmt.
+- `internal/clicontract`: 1.8k lines; imports ready/words, stats, textfmt.
 
 - `internal/conffmt`: 1.2k lines; imports nothing from the module.
 
@@ -516,7 +517,7 @@ needs its row in the table, by hand.
 
 - `internal/repocheck`: 0 lines; imports nothing from the module.
 
-- `internal/runfiles`: 3.6k lines; imports proctrace, rec, verdict.
+- `internal/runfiles`: 3.6k lines; imports proctrace, ready/words, rec, verdict.
 
 - `internal/runner`: ~15k lines; imports appfile, conffmt, detect, harness, harness/builtin, harness/common, inbox, llm, lock, mcp, mcpauth, mcptool, pattern, price, proctrace, proxy, rec, redact, refpatch, runfiles, sandbox, saxrev, secrets, standin, verdict.
 
@@ -554,13 +555,15 @@ needs its row in the table, by hand.
 
 - `internal/suite`: 230 lines; imports bundle, detect, llm, manifest, measure, pattern, rec, redact, runner, sandbox, srcscan, verdict.
 
-- `internal/summary`: 920 lines; imports checkcatalog, runfiles, verdict.
+- `internal/summary`: 920 lines; imports checkcatalog, ready/words, runfiles, verdict.
 
 - `internal/textfmt`: 320 lines; imports nothing from the module.
 
 - `internal/verdict`: 1.1k lines; imports nothing from the module.
 
 - `ready`: 3.7k lines; imports apianswer, detect, pattern, query, redact, results, scan, sse, verdict.
+
+- `ready/words`: 110 lines; imports nothing from the module.
 
 - `results`: 780 lines; imports proctrace, rec, runfiles, verdict.
 
