@@ -183,13 +183,20 @@ func (r *run) keylessCollect() {
 		}
 	}
 	k.Requests, k.Blocked = 0, 0
+	reads := 0 // refused past the backstop on every request (proxy.KeylessReadCap), not the cap
 	for _, q := range r.rec.Requests {
-		if q.Harness || q.Blocked != "" || q.Refused != "" && q.Refused != rec.RefusedKeylessCap && !rec.RefusedResponseKind(q.Refused) {
+		if q.Harness || q.Blocked != "" || q.Refused != "" && q.Refused != rec.RefusedKeylessCap && q.Refused != rec.RefusedKeylessReadCap &&
+			!rec.RefusedResponseKind(q.Refused) {
 			continue // the harness's own, or stopped before the cap counted it (a response refused was sent)
 		}
 		if q.Refused == rec.RefusedKeylessCap {
 			k.Requests++
 			k.Blocked++
+			continue
+		}
+		if q.Refused == rec.RefusedKeylessReadCap {
+			k.Requests++
+			reads++
 			continue
 		}
 		u, err := url.Parse(q.URL)
@@ -203,7 +210,10 @@ func (r *run) keylessCollect() {
 	note := fmt.Sprintf("keyless: %s given as placeholders the proxy never swapped; %d request(s) sent to their scope, unauthenticated",
 		strings.Join(k.Credentials, ", "), k.Requests)
 	if k.Blocked > 0 {
-		note += fmt.Sprintf(", %d of them refused past the cap of %d", k.Blocked, k.Cap)
+		note += fmt.Sprintf(", %d of them refused past the cap of %d on requests showing a key or writing", k.Blocked, k.Cap)
+	}
+	if reads > 0 {
+		note += fmt.Sprintf(", %d refused past %d requests of every kind", reads, proxy.KeylessReadCap)
 	}
 	r.notes = append(r.notes, note)
 }

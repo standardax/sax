@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/standardax/sax/internal/pattern"
+	"github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/redact"
 )
 
@@ -111,9 +112,10 @@ type keylessShape struct {
 	header http.Header
 }
 
-// credentialWordRE is a header or query parameter name that holds a credential: Authorization, X-Api-Key, api_key,
-// access_token, X-Auth-Token, client_secret.
-var credentialWordRE = regexp.MustCompile(`(?i)auth|api[-_]?key|token|secret|^key$|[-_]key$`)
+// credentialWordRE is a header or query parameter name that holds a credential: Authorization, X-Auth-*, X-Api-Key,
+// api_key, access_token, token, client_secret, password, credential(s), jwt, key, a "-key" or "_key" name. A page's own
+// names (author, pageToken, a CSRF token) aren't.
+var credentialWordRE = regexp.MustCompile(`(?i)^(proxy-)?authorization$|^x-auth|auth[-_]?token|api[-_]?key|access[-_]?token|^token$|secret|password|passwd|credential|jwt|^key$|[-_]key$`)
 
 // counts reports whether a request to k's scope counts against k's cap: it carries k's placeholder, or any
 // credential at all (an invented key: a header or query parameter named for one), or it writes (any method but GET
@@ -140,12 +142,12 @@ func (sh keylessShape) counts(k Keyless, q url.Values, token bool) bool {
 }
 
 // keyless counts a request to host and path against every keyless credential whose scope (or token URL) it's in, and
-// returns whether it's past one's cap (it's then refused, and still counted): k.limit() for the requests that show a
-// key or write (keylessShape.counts), KeylessReadCap for all of them. The harness's own requests are never counted or
-// refused.
-func (p *Proxy) keyless(scheme, host, path string, q url.Values, harness bool, sh keylessShape) (over bool) {
+// returns why it's refused ("" when it isn't; it's still counted): past one's cap (k.limit()) on the requests that show a
+// key or write (keylessShape.counts), rec.RefusedKeylessCap; else past KeylessReadCap on all of them,
+// rec.RefusedKeylessReadCap. The harness's own requests are never counted or refused.
+func (p *Proxy) keyless(scheme, host, path string, q url.Values, harness bool, sh keylessShape) (why string) {
 	if harness || len(p.cfg.Keyless) == 0 {
-		return false
+		return ""
 	}
 	// Read loosely too (a cap carries no real value): "/V1/jobs" counts against "/v1/*".
 	in := func(s pattern.Spec) bool {
@@ -163,17 +165,17 @@ func (p *Proxy) keyless(scheme, host, path string, q url.Values, harness bool, s
 			p.keyCount.n, p.keyCount.all = map[string]int{}, map[string]int{}
 		}
 		p.keyCount.all[k.Name]++
-		if p.keyCount.all[k.Name] > KeylessReadCap {
-			over = true
+		if p.keyCount.all[k.Name] > KeylessReadCap && why == "" {
+			why = rec.RefusedKeylessReadCap
 		}
 		if sh.counts(k, q, token) {
 			p.keyCount.n[k.Name]++
 			if p.keyCount.n[k.Name] > k.limit() {
-				over = true
+				why = rec.RefusedKeylessCap
 			}
 		}
 	}
-	return over
+	return why
 }
 
 // keylessUsing adds to using the keyless credentials whose placeholder the request carries

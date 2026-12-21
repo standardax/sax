@@ -794,8 +794,8 @@ func (p *Proxy) admit(w http.ResponseWriter, r *http.Request, e *entry) bool {
 	// A keyless credential's placeholders are never swapped: its requests go as the agent sent
 	// them, up to its cap.
 	e.line.Request.Using = p.keylessUsing(e.line.Request.Using, e.requestHay())
-	if p.keyless(e.scheme, e.host, e.u.Path, e.q, e.harness, keylessShape{using: e.line.Request.Using, method: r.Method, header: e.orig}) {
-		e.line.Request.Refused = rec.RefusedKeylessCap
+	if why := p.keyless(e.scheme, e.host, e.u.Path, e.q, e.harness, keylessShape{using: e.line.Request.Using, method: r.Method, header: e.orig}); why != "" {
+		e.line.Request.Refused = why
 		p.forbid(w, e)
 		return false
 	}

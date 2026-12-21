@@ -18,6 +18,9 @@ const (
 	RefusedWebSocket = "uncounted websocket"
 	// RefusedKeylessCap: a request past a keyless credential's cap.
 	RefusedKeylessCap = "keyless request cap"
+	// RefusedKeylessReadCap: a request past a keyless credential's backstop on every request to
+	// its scope (proxy.KeylessReadCap), one that showed no key: a long crawl, not a key retried.
+	RefusedKeylessReadCap = "keyless read cap"
 	// RefusedSpendCap: a charged request past Limits.VendorUSD (the proxy's 402).
 	RefusedSpendCap = "vendor spend cap"
 	// RefusedUnreadableGrant: a likely token grant whose body the proxy couldn't read.
@@ -68,7 +71,7 @@ const (
 
 // RefusedKinds are every Refused kind, in a fixed order.
 var RefusedKinds = []string{RefusedPath, RefusedQuery, RefusedBody, RefusedHeader, RefusedWebSocket,
-	RefusedKeylessCap, RefusedSpendCap, RefusedUnreadableGrant, RefusedResponse, RefusedTokenResponse, RefusedUpgrade,
+	RefusedKeylessCap, RefusedKeylessReadCap, RefusedSpendCap, RefusedUnreadableGrant, RefusedResponse, RefusedTokenResponse, RefusedUpgrade,
 	RefusedAddress, RefusedRequestCap, RefusedHarnessCall, RefusedHarnessKeyOff, RefusedHarnessSpendCap, RefusedHarnessTool}
 
 // RefusedResponseKind reports whether kind is a response's refusal (a 502): the request reached

@@ -125,7 +125,9 @@ func TestKeylessCapCountsKeysNotPageReads(t *testing.T) {
 		func() int { return status(e.get("https://vendor.test/v1/jobs?api_key=YOUR_API_KEY")) },
 		func() int { return status(e.get("https://vendor.test/v1/jobs?q=" + phKey)) },
 		func() int { return status(e.post("https://vendor.test/v1/jobs", "application/json", []byte(`{}`))) },
-		func() int { return status(e.get("https://vendor.test/v1/stream", "Connection", "Upgrade", "Upgrade", "websocket")) },
+		func() int {
+			return status(e.get("https://vendor.test/v1/stream", "Connection", "Upgrade", "Upgrade", "websocket"))
+		},
 	}
 	var got []int
 	for _, f := range shown {
@@ -144,6 +146,25 @@ func TestKeylessCapCountsKeysNotPageReads(t *testing.T) {
 	// Every request to the scope counts toward it: the 20 reads and the 6 above, so the loop's last 26 are refused.
 	if want := 20 + len(shown); refused != want {
 		t.Errorf("past the read cap: %d refused, want %d", refused, want)
+	}
+	// The key's refusals and the backstop's are told apart in the record.
+	kinds := map[string]int{}
+	for _, l := range e.lines(20 + len(shown) + KeylessReadCap) {
+		kinds[stop(l.Request)]++
+	}
+	if kinds[rec.RefusedKeylessCap] != 4 || kinds[rec.RefusedKeylessReadCap] != 26 {
+		t.Errorf("refusals %v", kinds)
+	}
+	// A page's own names don't read as a credential's.
+	for _, name := range []string{"author", "pageToken", "X-CSRF-Token", "Cookie", "Accept"} {
+		if credentialWordRE.MatchString(name) {
+			t.Errorf("%s reads as a credential's name", name)
+		}
+	}
+	for _, name := range []string{"Authorization", "X-Api-Key", "api_key", "access_token", "token", "client_secret", "X-Auth-Token", "password", "key"} {
+		if !credentialWordRE.MatchString(name) {
+			t.Errorf("%s doesn't read as a credential's name", name)
+		}
 	}
 }
 

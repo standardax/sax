@@ -1683,7 +1683,8 @@ not that it's measured.
   can't swap one, and the vendor gets the placeholder the agent sent; its scope gets at most 5 of the agent's requests
   that show a key (the placeholder, or a header or query parameter named for a credential), write (any method but
   GET and HEAD) or upgrade to a WebSocket, and 200 of every kind (page reads on a host the API shares count only
-  toward these), later ones refused before they leave and recorded as refused (`keyless request cap`); the record and
+  toward these), later ones refused before they leave and recorded as refused (`keyless request cap`, or `keyless read
+  cap` past the 200); the record and
   the notes say the run was keyless. A keyed run of the same case is unchanged: swapped, uncapped, unmarked
   (`TestKeylessRunNeverSwapsAndCaps`, `TestKeyedRunUnchanged`, `TestKeylessRefusals`, `TestKeylessNeverSwappedAndCapped`,
   `TestKeylessDefaultCapAndTokenURL`, `TestKeylessCapCountsKeysNotPageReads`, `TestKeyedStillSwaps`). A keyless run needs no credential's secret: with its

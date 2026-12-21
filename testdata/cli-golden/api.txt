@@ -2669,9 +2669,10 @@ func (x Requests) Refused(kinds ...string) Requests
     given kinds, or of any kind when none is given. The kinds, as the proxy
     records them: "ambiguous path", "ambiguous query", "ambiguous body",
     "ambiguous header", "uncounted websocket" (an upgrade on a charged path),
-    "keyless request cap", "vendor spend cap" (Limits.VendorUSD's 402),
-    "unreadable token request", and a response the proxy wouldn't deliver (a
-    502): "unreadable response", "token substitution failed", "refused upgrade";
+    "keyless request cap", "keyless read cap" (any request to a keyless scope
+    past 200 a run), "vendor spend cap" (Limits.VendorUSD's 402), "unreadable
+    token request", and a response the proxy wouldn't deliver (a 502):
+    "unreadable response", "token substitution failed", "refused upgrade";
     "address not allowed", a host the proxy never connects to (loopback, a
     private address); "request cap", a request past Limits.MaxRequests; and the
     harness's own (Record.Requests() leaves its traffic out, so only a record's

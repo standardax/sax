@@ -82,10 +82,12 @@ the proxy never swaps but redacts, in every form, from everything it records and
 `{"name", "scope", "token_url", "placeholders", "cap"}`. Their placeholders go upstream as the agent sent them, so the
 vendor answers unauthenticated; a request carrying one lists the credential in `using`. Each one's scope and token URL
 get `cap` requests (default 5) from anything but the harness, counted after the guards: those that show a key (its
-placeholder, or a header or query parameter whose name holds `auth`, `token`, `secret` or `key`), write (any method
-but GET and HEAD) or upgrade to a WebSocket, and every request to the token URL; a page read showing none (the
-product's pages on a host its API shares, a crawler) counts only toward `KeylessReadCap` (200 of every kind). Later
-ones get the one generic 403 (below) and are recorded with `refused` `keyless request cap`. A
+placeholder, or a header or query parameter named for a credential, `credentialWordRE`: `Authorization`, `X-Auth-*`,
+`api_key`, `access_token`, `token`, `client_secret`, `password`, `key`, a `-key` or `_key` name), write (any method
+but GET and HEAD) or upgrade to a WebSocket, and every request to the token URL; later ones get the one generic 403
+(below) and are recorded with `refused` `keyless request cap`. A page read showing none (the product's pages on a
+host its API shares, a crawler) counts only toward `KeylessReadCap` (200 of every kind), past which requests are
+refused as `keyless read cap`. A
 name may not also be a credential's. Their placeholders are kept in the record like the others', never redacted when a
 format matches them (`TestKeylessNeverSwappedAndCapped`,
 `TestKeylessDefaultCapAndTokenURL`, `TestKeylessCapCountsKeysNotPageReads`, `TestKeylessConfigValidate`, `TestKeylessPlaceholderKeptFromKeyPatterns`).
