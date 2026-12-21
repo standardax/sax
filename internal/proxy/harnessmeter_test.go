@@ -607,8 +607,19 @@ func TestHarnessMeterUnansweredCall(t *testing.T) {
 		io.WriteString(w, `{"type":"error","error":{"type":"rate_limit_error"}}`)
 	}})
 	p.p.provider.base, p.p.provider.max, p.p.provider.window = 10*time.Second, 10*time.Second, time.Minute
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	// The client gives up once the proxy holds the call (its first wait's line is written), never on
+	// a clock: a slow runner's 429 can come back after a fixed timeout, and the call then reads as
+	// sent and never answered.
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	go func() {
+		defer cancel()
+		for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+			if b, err := os.ReadFile(filepath.Join(p.dir, ProviderWaitsFile)); err == nil && bytes.Contains(b, []byte(`"wait_ms"`)) {
+				return
+			}
+		}
+	}()
 	req, _ := http.NewRequestWithContext(ctx, "POST", "https://api.model.test/v1/messages", strings.NewReader(`{"model":"claude-haiku-5-5"}`))
 	req.Header.Set("X-Api-Key", phHKey)
 	if _, err := p.client.Do(req); err == nil {

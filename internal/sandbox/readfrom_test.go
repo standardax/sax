@@ -23,7 +23,7 @@ func TestReadFileFromShorterThanRead(t *testing.T) {
 		t.Errorf("within it: %q, %v", b, err)
 	}
 	b, err := readFileFrom(path, 9, nil)
-	if err == nil || !strings.Contains(err.Error(), "fewer than the 9 already read") || errors.Is(err, fs.ErrNotExist) {
+	if err == nil || !strings.Contains(err.Error(), "fewer than the 9 already read") || errors.Is(err, fs.ErrNotExist) || !errors.Is(err, errShorterThanRead) {
 		t.Errorf("past its end: %q, %v", b, err)
 	}
 }
