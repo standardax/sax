@@ -201,6 +201,81 @@ func (l *loader) hasChecks(n *node, what string) bool {
 	return true
 }
 
+// switchStmt compiles a switch's arms (v), at where: when arms in order, and at most one otherwise,
+// last.
+func (l *loader) switchStmt(v *node, where string) stmtB {
+	if v.kind != 'a' || len(v.arr) == 0 {
+		l.bad(v.path, `want a list of {"when": ..., "checks": [...]} and {"otherwise": [...]}, not %s`, v.what())
+		return nil
+	}
+	type arm struct {
+		cond assertB
+		body []stmtB
+		def  bool
+	}
+	var arms []arm
+	otherwise := ""
+	for _, an := range v.arr {
+		if !l.object(an, "switch arm") {
+			continue
+		}
+		if otherwise != "" {
+			// The arms after an otherwise are never taken: the switch would drop them ungraded.
+			l.bad(an.path, "an otherwise arm (at %s) goes last, once: the arms after it are never taken", otherwise)
+		}
+		if o := an.get("otherwise"); o != nil {
+			otherwise = an.path
+			if an.get("when") != nil {
+				l.bad(an.path, "an arm is when or otherwise, not both")
+			}
+			if an.get("checks") != nil {
+				l.bad(an.at("checks"), `an otherwise arm's checks are its own value ({"otherwise": [...]}): "checks" beside it would be ignored`)
+			}
+			if o.kind == 'z' {
+				arms = append(arms, arm{def: true})
+			} else {
+				arms = append(arms, arm{def: true, body: l.statements(o)})
+			}
+			continue
+		}
+		c := l.assertion(an.get("when"), ctxCheck)
+		if c == nil {
+			if an.get("when") == nil {
+				l.bad(an.path, `an arm needs "when" (and "checks") or "otherwise"`)
+			}
+			continue
+		}
+		// An arm's checks may be empty: taking it, and doing nothing, keeps the switch from
+		// the arms after it (as {"otherwise": null} says no requirement).
+		if an.get("checks") == nil {
+			l.bad(an.path, `a when arm needs "checks": the checks it holds ([] for none)`)
+			continue
+		}
+		arms = append(arms, arm{cond: c, body: l.statements(an.get("checks"))})
+	}
+	return func(t *sax.T, e env) {
+		saxhook.At(t, where)
+		var sa []sax.Arm
+		for _, a := range arms {
+			body := a.body
+			f := func(t *sax.T) {
+				saxhook.At(t, "")
+				runAll(t, e, body)
+			}
+			if a.def {
+				if body == nil {
+					f = nil
+				}
+				sa = append(sa, sax.Otherwise(f))
+			} else {
+				sa = append(sa, sax.When(a.cond(e), f))
+			}
+		}
+		t.Switch(sa...)
+		saxhook.At(t, "")
+	}
+}
+
 func runAll(t *sax.T, e env, ss []stmtB) {
 	for _, s := range ss {
 		s(t, e)
@@ -260,76 +335,7 @@ func (l *loader) statementOf(n *node) stmtB {
 			saxhook.At(t, "")
 		}
 	case "switch":
-		if v.kind != 'a' || len(v.arr) == 0 {
-			l.bad(v.path, `want a list of {"when": ..., "checks": [...]} and {"otherwise": [...]}, not %s`, v.what())
-			return nil
-		}
-		type arm struct {
-			cond assertB
-			body []stmtB
-			def  bool
-		}
-		var arms []arm
-		otherwise := ""
-		for _, an := range v.arr {
-			if !l.object(an, "switch arm") {
-				continue
-			}
-			if otherwise != "" {
-				// The arms after an otherwise are never taken: the switch would drop them ungraded.
-				l.bad(an.path, "an otherwise arm (at %s) goes last, once: the arms after it are never taken", otherwise)
-			}
-			if o := an.get("otherwise"); o != nil {
-				otherwise = an.path
-				if an.get("when") != nil {
-					l.bad(an.path, "an arm is when or otherwise, not both")
-				}
-				if an.get("checks") != nil {
-					l.bad(an.at("checks"), `an otherwise arm's checks are its own value ({"otherwise": [...]}): "checks" beside it would be ignored`)
-				}
-				if o.kind == 'z' {
-					arms = append(arms, arm{def: true})
-				} else {
-					arms = append(arms, arm{def: true, body: l.statements(o)})
-				}
-				continue
-			}
-			c := l.assertion(an.get("when"), ctxCheck)
-			if c == nil {
-				if an.get("when") == nil {
-					l.bad(an.path, `an arm needs "when" (and "checks") or "otherwise"`)
-				}
-				continue
-			}
-			// An arm's checks may be empty: taking it, and doing nothing, keeps the switch from
-			// the arms after it (as {"otherwise": null} says no requirement).
-			if an.get("checks") == nil {
-				l.bad(an.path, `a when arm needs "checks": the checks it holds ([] for none)`)
-				continue
-			}
-			arms = append(arms, arm{cond: c, body: l.statements(an.get("checks"))})
-		}
-		return func(t *sax.T, e env) {
-			saxhook.At(t, where)
-			var sa []sax.Arm
-			for _, a := range arms {
-				body := a.body
-				f := func(t *sax.T) {
-					saxhook.At(t, "")
-					runAll(t, e, body)
-				}
-				if a.def {
-					if body == nil {
-						f = nil
-					}
-					sa = append(sa, sax.Otherwise(f))
-				} else {
-					sa = append(sa, sax.When(a.cond(e), f))
-				}
-			}
-			t.Switch(sa...)
-			saxhook.At(t, "")
-		}
+		return l.switchStmt(v, where)
 	case "metric":
 		name, _ := l.str(v)
 		m := l.metric(n.get("value"))
