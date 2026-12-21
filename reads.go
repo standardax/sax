@@ -70,6 +70,9 @@ func classOfOpAt(o operand, live bool) (reads, proves string) {
 		if live && x.noProof {
 			return x.reads, ""
 		}
+		if live && x.hasLive {
+			return x.reads, x.liveProves // an aggregate: its values' class on this record (Val.from)
+		}
 		if live && x.org != nil && (x.org.kind == "join" || x.org.kind == "format" || x.org.kind == "set") {
 			return x.org.classesAt(true)
 		}
@@ -138,11 +141,34 @@ func (m cmpM) classes(live bool) mClass    { return opClass(live, m.lo, m.hi) }
 func (m timeM) classes(live bool) mClass   { return opClass(live, m.o) }
 func (m amountM) classes(live bool) mClass { return opClass(live, m.o) }
 func (m inM) classes(live bool) mClass {
-	if live && m.vals.noProof() {
+	if !live {
+		return mClass{reads: m.vals.reads, proves: m.vals.proves}
+	}
+	if m.vals.noProof() || m.mixed() {
+		// None of the values proves on this record, or some don't and which one a value matched
+		// isn't known here: no proof. Where the match is known (inProof), the proving members count.
 		return mClass{reads: m.vals.reads}
 	}
-	return mClass{reads: m.vals.reads, proves: m.vals.proves}
+	return mClass{reads: m.vals.reads, proves: m.vals.liveProves}
 }
+
+// matchLive is m's live class (classOfMAt(m, true)), except an In at the top, where the value it
+// matched is known: its values' class when any proves on this record, lowered on the value
+// (inLowers) when the one it matched doesn't. Nested, an In of mixed values proves nothing.
+func matchLive(m Matcher) mClass {
+	if im, ok := m.(inM); ok {
+		return im.provingClass()
+	}
+	return classOfMAt(m, true)
+}
+
+// inLowers reports whether m is an In that matched v (a value it matches) only on values that prove
+// nothing on this record (World.Prepare's): holding, it proves nothing of In's values then.
+func inLowers(m Matcher, v any) bool {
+	im, ok := m.(inM)
+	return ok && !im.matchProves(v)
+}
+
 func (m inStateM) classes(bool) mClass {
 	return mClass{reads: runfiles.ReadsOther, proves: runfiles.ReadsOther}
 }

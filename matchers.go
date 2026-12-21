@@ -351,17 +351,72 @@ func In(vals Vals) Matcher { return inM{vals} }
 
 func (m inM) members() []any {
 	var out []any
+	for _, x := range m.proofMembers() {
+		out = append(out, x.v)
+	}
+	return out
+}
+
+// inMember is one of In's values, and whether it proves on this record: read from the agent's own
+// work, not World.Prepare's or another event that isn't (Val.noProof).
+type inMember struct {
+	v      any
+	proves bool
+}
+
+func (m inM) proofMembers() []inMember {
+	var out []inMember
 	for _, v := range m.vals.vs {
 		if !v.ok {
 			continue
 		}
 		if arr, ok := v.v.([]any); ok {
-			out = append(out, arr...)
+			for _, x := range arr {
+				out = append(out, inMember{x, !v.noProof})
+			}
 			continue
 		}
-		out = append(out, v.v)
+		out = append(out, inMember{v.v, !v.noProof})
 	}
 	return out
+}
+
+// mixed reports whether a value of In's that proves nothing on this record isn't also held by one
+// that proves: a value matching only it matches without proof, while another proves.
+func (m inM) mixed() bool {
+	ms := m.proofMembers()
+	for _, x := range ms {
+		if !x.proves && !slices.ContainsFunc(ms, func(y inMember) bool { return y.proves && looseEqual(x.v, y.v) }) {
+			return true
+		}
+	}
+	return false
+}
+
+// matchProves reports whether v (which In matches) equals one of the values that prove on this
+// record: a value matching only World.Prepare's proves nothing.
+func (m inM) matchProves(v any) bool {
+	if t, ok := v.(replyText); ok {
+		return t.either(func(s string) bool { return m.matchProves(s) })
+	}
+	if isAbsent(v) {
+		return false
+	}
+	for _, x := range m.proofMembers() {
+		if x.proves && looseEqual(v, x.v) {
+			return true
+		}
+	}
+	return false
+}
+
+// provingClass is In's live class where which value matched is known (matchProves lowers it then):
+// what its values prove when any of them proves on this record.
+func (m inM) provingClass() mClass {
+	if m.vals.noProof() {
+		return mClass{reads: m.vals.reads}
+	}
+	return mClass{reads: m.vals.reads, proves: m.vals.liveProves}
 }
 
 func (m inM) Match(v any) bool {
