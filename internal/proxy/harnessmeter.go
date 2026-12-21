@@ -38,6 +38,10 @@ type HarnessSpend struct {
 	Unmetered int `json:"unmetered,omitempty"`
 	// Unpriced are calls to a model the table lacks, priced at its highest rates (HarnessKey.Ceiling).
 	Unpriced int `json:"unpriced,omitempty"`
+	// Partial are metered calls a provider's error cut after they reported usage, priced
+	// conservatively: the reported input at the full rate, and the more of the reported output and
+	// an estimate from the output streamed.
+	Partial int `json:"partial,omitempty"`
 	// Refused are calls refused at the cap.
 	Refused int `json:"refused,omitempty"`
 	// RefusedTools counts the model calls refused for a provider-side tool their harness isn't
@@ -337,6 +341,7 @@ type usage struct {
 	variants bool   // the answer may name a variant of the request's model (Chat Completions' providers)
 	tokens   price.Tokens
 	free     bool    // the call ended in the provider's error before any usage: nothing billed
+	partial  bool    // an error cut it after usage was reported: priced conservatively (callMeter.partial)
 	usd      float64 // a fixed price (MeterPerCall), used instead of tokens
 	id       string  // the response's ID (the Responses API's), "" when it named none
 }
@@ -366,6 +371,9 @@ func (m *harnessMeter) count(u usage, metered bool) {
 	default:
 		if m.price(u, true) {
 			m.spend.Calls++
+			if u.partial {
+				m.spend.Partial++
+			}
 		} else {
 			m.spend.Unmetered++
 		}
