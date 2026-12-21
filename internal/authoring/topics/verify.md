@@ -19,6 +19,10 @@
   inside: `to: {includes: {address: {fold: a@x.example}}}`. An element or object with several fields takes `fields:`:
   `data: {has: {fields: {name: Ana, email: {fold: a@x.example}}}}` (a bare map of fields where a matcher goes is
   refused, V-MATCHER).
+- To prove who a message went to, require at least one recipient and only allowed ones:
+  `to: {all_of: [{has_addresses: true}, {only_addresses: {suffix: '@test.acme.example'}}]}`. `only_addresses` alone
+  also matches no recipient at all, and `present: true` holds on `[]` and blank text. For a list of messages:
+  `emails: {each: {fields: {to: {all_of: [...]}}}}`, never a `*.to` path.
 - In a case with keys, `reads` and `calls` count only requests made with the agent's key (their names say "with its
   key"): a request the docs make without a key (a public endpoint) needs `key: false` on its fact. `key_optional`
   is v1's task flag; a v2 case never takes it.
