@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // StagePrefix opens the stage line.
@@ -89,10 +91,11 @@ func Attempt(result string, checks []string, why string) string {
 // Lower is s with its first letter lower case, for words shown mid-line ("not graded · got to the
 // key").
 func Lower(s string) string {
-	if s == "" {
+	r, n := utf8.DecodeRuneInString(s)
+	if n == 0 {
 		return s
 	}
-	return strings.ToLower(s[:1]) + s[1:]
+	return string(unicode.ToLower(r)) + s[n:]
 }
 
 // TrimWhy is a recorded readiness why without its result's own words, which the record keeps at

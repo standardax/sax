@@ -22,6 +22,8 @@ func TestExactWords(t *testing.T) {
 		{Attempt("not_assessed", nil, "x"), "Can't tell: x"},
 		{Attempt("", nil, ""), "Can't tell"},
 		{Lower(GotToKey), "got to the key"},
+		{Lower("Énd"), "énd"},
+		{Lower(""), ""},
 		{strings.Join(CheckNames([]string{"docs.read", "auth_wall.wall", "docs.covers_task", "state"}), ","), "docs,auth wall,state"},
 	} {
 		if c.got != c.want {
