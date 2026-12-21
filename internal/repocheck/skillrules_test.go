@@ -280,6 +280,7 @@ func TestSkillReportCleanAndRanked(t *testing.T) {
 		{"skills/sax/findings.md", findings, "when the agent called a retired, renamed or legacy host, endpoint or version"},
 		{"skills/sax/findings.md", findings, "A `pick` finding can be the top fix only when (a) no confirmed `vendor` defect was measured in `find` or `use`, (b) answers from both agents give the same product-caused reason and you confirmed it on the product's pages, and (c) the product didn't win the other pick prompt."},
 		{"skills/sax/findings.md", findings, "every other `confirmed` run finding with fault `vendor` or `unsure`"},
+		{"skills/sax/findings.md", findings, "No confirmed top fix from keyless checks"},
 		{"skills/sax/findings.md", findings, "exempt from the zero-count rule and is always written whole"},
 		{"skills/sax/findings.md", findings, "**Limits and next check**"},
 		{"skills/sax/names.md", names, "write counts in plain words with non-zero outcomes only"},
