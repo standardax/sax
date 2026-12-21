@@ -1216,7 +1216,7 @@ var importRE = regexp.MustCompile(`^\s*(import\b|from\s+\S+\s+import\b|(const|le
 // codeExcerpt is a file too large to show whole, within limit bytes: its first lines, its imports
 // and the lines around each line naming an anchor (case-insensitive), numbered, in file order, each
 // gap marked "[lines a–b not shown]". The windows narrow until it fits; the last resort is a cut
-// at limit. It returns the excerpt and the file's line count.
+// at limit (windows as wide as fit). It returns the excerpt and the file's line count.
 func codeExcerpt(text string, anchors []string, limit int) (string, int) {
 	lines := strings.Split(text, "\n")
 	lower := make([]string, len(lines))
@@ -1227,7 +1227,8 @@ func codeExcerpt(text string, anchors []string, limit int) (string, int) {
 	for i, l := range lower {
 		hit[i] = slices.ContainsFunc(anchors, func(a string) bool { return strings.Contains(l, a) })
 	}
-	for _, radius := range []int{8, 5, 3, 1, 0} {
+	// The widest windows that fit: the code around the request, as much of it as the limit allows.
+	for _, radius := range []int{96, 64, 40, 24, 16, 8, 5, 3, 1, 0} {
 		head := min(15, len(lines))
 		if radius < 3 {
 			head = min(5, len(lines))
