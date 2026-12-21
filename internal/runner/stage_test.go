@@ -132,3 +132,46 @@ func TestGradeStageMustBeSet(t *testing.T) {
 		t.Errorf("unnamed: ran %v, incomplete %q", ran, r2.rec.Incomplete)
 	}
 }
+
+// stageWrites records what the runner wrote to the proxy's host file, and when, beside the commands.
+type stageWrites struct {
+	*fakeInstance
+	order *[]string
+	last  proxy.HostSpend
+}
+
+func (s *stageWrites) WriteHostSpend(_ context.Context, b []byte) error {
+	if err := json.Unmarshal(b, &s.last); err != nil {
+		return err
+	}
+	*s.order = append(*s.order, "grade="+s.last.Grade)
+	return nil
+}
+
+// Each command's stage is written before it starts, keeping what the file said before (the
+// grading and harness-key fields), and the next command's replaces it.
+func TestGradeStageWrittenBeforeEachCommand(t *testing.T) {
+	var order []string
+	inst := &stageWrites{fakeInstance: &fakeInstance{files: map[string]string{}, proxy: map[string][]byte{}}, order: &order}
+	r := &run{ctx: context.Background(), sb: inst, spec: Spec{Harness: "codex"}, isolation: noIsolation(),
+		rec: &rec.Record{Started: time.Now(), Turns: []rec.Turn{{Name: "start"}}}}
+	r.hostSpend = proxy.HostSpend{Grading: true, HarnessKey: proxy.HarnessKeyOff}
+	r.exec = func(_ context.Context, argv []string, _ sandbox.ExecOptions) (sandbox.ExecResult, error) {
+		switch argv[0] {
+		case "/bin/mktemp":
+			return sandbox.ExecResult{Stdout: []byte("/tmp/sax-checks-abcdefghABCDEFGH\n")}, nil
+		case "/bin/cat":
+			return sandbox.ExecResult{}, nil
+		}
+		order = append(order, "run "+argv[0])
+		return sandbox.ExecResult{}, nil
+	}
+	r.gradeRun("tests", ExecSpec{Argv: []string{"tests"}})
+	r.gradeRun("lint", ExecSpec{Argv: []string{"lint"}})
+	if got := strings.Join(order, ", "); got != "grade=tests, run tests, grade=lint, run lint" {
+		t.Errorf("order: %s", got)
+	}
+	if !inst.last.Grading || inst.last.HarnessKey != proxy.HarnessKeyOff {
+		t.Errorf("the file lost what it said: %+v", inst.last)
+	}
+}
