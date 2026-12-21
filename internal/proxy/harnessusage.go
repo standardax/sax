@@ -371,9 +371,8 @@ func (cm *callMeter) chat(v map[string]json.RawMessage) {
 		cm.failed = true
 		cm.errored = cm.errored || cm.stream
 	}
-	var choices []json.RawMessage
-	if json.Unmarshal(v["choices"], &choices) == nil && len(choices) > 0 {
-		cm.started = true
+	if cm.stream && !cm.failed {
+		cm.started = true // any chunk of a stream: the provider began
 	}
 	var u struct {
 		PromptTokens        int64 `json:"prompt_tokens"`
