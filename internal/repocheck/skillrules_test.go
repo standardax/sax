@@ -260,10 +260,12 @@ func TestSkillKeyUploadAndSummaryVisible(t *testing.T) {
 	}
 }
 
-// TestSkillReportCleanAndRanked: pins the A/B-derived guardrails in SKILL.md, findings.md and
-// names.md: skipped-docs agent quirks stay out of vendor findings (except retired/legacy endpoints),
-// pick can only lead under the single 3-part rule, reports use plain non-zero counts (exempting the
-// whole ready-up-to-auth sentence), and polling gives recurring progress updates.
+// TestSkillReportCleanAndRanked: pins the A/B- and share-v3-derived guardrails in SKILL.md,
+// findings.md and names.md: skipped-docs agent quirks stay out of vendor findings (except
+// retired/legacy endpoints), "Top fix" is reserved for measured find/use failures or CDN/WAF
+// blocks (pick-only insights are "Worth checking"), keyless API-workflow runs state plainly that
+// only discovery and pick ran, reports use plain non-zero counts (exempting ready-up-to-auth), and
+// polling gives recurring progress updates.
 func TestSkillReportCleanAndRanked(t *testing.T) {
 	chdirRoot(t)
 	read := func(f string) string {
@@ -278,7 +280,9 @@ func TestSkillReportCleanAndRanked(t *testing.T) {
 		{"skills/sax/findings.md", findings, "A test agent skipping clear, reachable docs is not a vendor-facing finding and never a top fix"},
 		{"skills/sax/findings.md", findings, "don't relabel it `unsure` to keep it"},
 		{"skills/sax/findings.md", findings, "when the agent called a retired, renamed or legacy host, endpoint or version"},
-		{"skills/sax/findings.md", findings, "A `pick` finding can be the top fix only when (a) no confirmed `vendor` defect was measured in `find` or `use`, (b) answers from both agents give the same product-caused reason and you confirmed it on the product's pages, and (c) the product didn't win the other pick prompt."},
+		{"skills/sax/findings.md", findings, "reserve `\"Top fix\"` exclusively for a confirmed `vendor` finding backed by a measured `find` or `use` failure or CDN/WAF block"},
+		{"skills/sax/findings.md", findings, `label it **"Worth checking"** instead of **"Top fix"**`},
+		{"skills/sax/findings.md", findings, "only public discovery and pick ran so far, and a test key is needed to test the API workflow itself"},
 		{"skills/sax/findings.md", findings, "every other `confirmed` run finding with fault `vendor` or `unsure`"},
 		{"skills/sax/findings.md", findings, "No confirmed top fix from keyless checks"},
 		{"skills/sax/findings.md", findings, "exempt from the zero-count rule and is always written whole"},
