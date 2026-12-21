@@ -60,7 +60,7 @@ func remoteInput(f map[string]json.RawMessage) bool {
 
 // jnode is a JSON value read for the remote input walk: an object ('o', its keys lowercased, in
 // order), an array ('a'), a string ('s') or anything else ('x': a number, true, false; null is
-// 'n').
+// 'n'; one nested past remoteMaxDepth, unread, is 'd').
 type jnode struct {
 	kind  byte
 	str   string // a string's, up to jstrMax bytes
@@ -70,13 +70,10 @@ type jnode struct {
 	items []*jnode
 }
 
-var errTooDeep = errors.New("nested too deep")
-
 // jstrMax is how much of a string the walk keeps.
 const jstrMax = 64
 
-// parseJSON reads one JSON value whole; false for anything else, or one nested past
-// remoteMaxDepth.
+// parseJSON reads one JSON value whole; false for anything else.
 func parseJSON(b []byte) (*jnode, bool) {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.UseNumber()
@@ -92,7 +89,13 @@ func parseJSON(b []byte) (*jnode, bool) {
 
 func parseValue(dec *json.Decoder, depth int) (*jnode, error) {
 	if depth > remoteMaxDepth {
-		return nil, errTooDeep
+		// Too deep to walk: kept as such, refused only if the walk reaches it (not inside what it
+		// skips, such as a schema).
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); err != nil {
+			return nil, err
+		}
+		return &jnode{kind: 'd'}, nil
 	}
 	t, err := dec.Token()
 	if err != nil {
@@ -152,6 +155,8 @@ func parseValue(dec *json.Decoder, depth int) (*jnode, error) {
 // remoteNode walks one value, under the key that holds it (an array's items under the array's).
 func remoteNode(n *jnode, key string) bool {
 	switch n.kind {
+	case 'd':
+		return true // nested past what the walk reads
 	case 'o':
 		return remoteObject(n, key)
 	case 'a':
