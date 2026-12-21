@@ -27,6 +27,7 @@ type caseHead struct {
 	groups                   []groupReport // the case's runs, one per harness
 	read                     int           // runs read, not counted ones too
 	failedReqs, failedChecks int           // runs that failed a requirement, a check
+	runFailed                int           // runs that failed with no failed requirement (the request cap, a key rule)
 	notCounted               int
 }
 
@@ -59,6 +60,8 @@ func failureHeads(runs []reportRun) map[string]*caseHead {
 		}
 		if req {
 			h.failedReqs++
+		} else if r.State == verdict.StateFail {
+			h.runFailed++
 		}
 		if chk {
 			h.failedChecks++
@@ -117,6 +120,9 @@ func printCaseFailures(w io.Writer, rep failuresReport, id string, h *caseHead, 
 	if h.failedChecks > 0 {
 		meta = append(meta, textfmt.Plural(h.failedChecks, "run")+" failed checks")
 	}
+	if h.runFailed > 0 {
+		meta = append(meta, textfmt.Plural(h.runFailed, "run")+" failed with no failed requirement")
+	}
 	if h.notCounted > 0 {
 		meta = append(meta, fmt.Sprintf("%d not counted", h.notCounted))
 	}
@@ -125,13 +131,9 @@ func printCaseFailures(w io.Writer, rep failuresReport, id string, h *caseHead, 
 	if h.failedReqs+h.failedChecks == 0 {
 		fmt.Fprintln(w, "No failed requirements or checks.")
 	} else {
-		ids := map[string]bool{} // the table's rows: only the failures listed (a run not counted lists none)
-		for _, f := range rep.Failures {
-			if f.Case == id {
-				ids[f.ID] = true
-			}
-		}
-		failedTable(w, h.groups, ids, g, verbose)
+		// The table's rows: the failures of the runs counted (a run not counted lists none), as
+		// found before any cut.
+		failedTable(w, h.groups, rep.failing[id], g, verbose)
 	}
 	for i := range rep.Failures {
 		if f := &rep.Failures[i]; f.Case == id {

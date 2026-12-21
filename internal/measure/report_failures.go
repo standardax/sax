@@ -58,6 +58,9 @@ type failuresReport struct {
 	// so samples dropped for the cap take their context with them).
 	RunContext map[string]*runContext `json:"run_context"`
 	contexts   map[string]*runContext // every failing run's, built once
+	// failing are the failures' assertion IDs by case, before any cut: the text's tables list
+	// them whatever the cap drops.
+	failing map[string]map[string]bool
 }
 
 // runContext is one run's: who ran it, its files, and the turns its samples' evidence is in.
@@ -294,7 +297,7 @@ func dropSample(r *failuresReport) bool {
 func buildFailures(ctx context.Context, st store.Store, runs []reportRun, formats detect.Config) (failuresReport, error) {
 	pats := formats
 	rep := failuresReport{SchemaVersion: OutputVersion, Runs: len(runs), Failures: []failure{}, Paths: maps.Clone(failurePaths),
-		contexts: map[string]*runContext{}}
+		contexts: map[string]*runContext{}, failing: map[string]map[string]bool{}}
 	byKey := map[string]*failure{}
 	var keys []string
 	for _, r := range runs {
@@ -388,6 +391,10 @@ func buildFailures(ctx context.Context, st store.Store, runs []reportRun, format
 	for _, k := range keys {
 		if f := byKey[k]; f.Failed > 0 {
 			rep.Failures = append(rep.Failures, *f)
+			if rep.failing[f.Case] == nil {
+				rep.failing[f.Case] = map[string]bool{}
+			}
+			rep.failing[f.Case][f.ID] = true
 		}
 	}
 	// Deciding first, then the most failed, then the suite's order.

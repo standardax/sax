@@ -37,7 +37,7 @@ func TestFailuresGoBySettledState(t *testing.T) {
 		t.Errorf("run failures %+v", rep.RunFailures)
 	}
 	out := failuresText(t, store.Local{}, []string{dir}, false)
-	for _, want := range []string{"Failed runs (no failed requirement)", "request cap", "not graded: "} {
+	for _, want := range []string{"Failed runs (no failed requirement)", "request cap", "not graded: ", "1 run failed with no failed requirement"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("text lacks %q:\n%s", want, out)
 		}
