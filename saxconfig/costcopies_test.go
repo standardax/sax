@@ -7,7 +7,6 @@ import (
 	"time"
 )
 
-
 // formatNest is a value: format of format of ... of "a", depth deep, with verb.
 func formatNest(verb string, depth int) string {
 	v := `"a"`
