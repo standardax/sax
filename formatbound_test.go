@@ -45,6 +45,8 @@ func TestFormatBoundIsAnUpperBound(t *testing.T) {
 		{"%999.999e", []any{int64(-1)}},
 		{"%T %p %c %U", []any{"a", 1.0, int64(9), true}},
 		{"", []any{nested, maps}},
+		{"%*s%*s%*s%*s%*s", []any{1e6, "a", 1e6, "a", 1e6, "a", 1e6, "a", 1e6, "a"}},
+		{"%.*f", []any{int64(999), 1e308}},
 	} {
 		got := len(fmt.Sprintf(c.format, c.args...))
 		if b := formatBound(c.format, c.args); b < got {

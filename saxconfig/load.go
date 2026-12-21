@@ -602,7 +602,9 @@ func (l *loader) load() *Config {
 			l.outcomeProblems(err)
 			continue
 		}
-		l.warnings = append(l.warnings, o.Warnings...)
+		for _, w := range o.Warnings {
+			l.addWarning(w)
+		}
 	}
 	// Past the expansion budget, nothing more is read: what's left would be read in part, and
 	// code that reads what an earlier part made would find it missing.

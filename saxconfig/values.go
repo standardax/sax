@@ -900,7 +900,7 @@ const formatVerbs = "vTtbcdoOqxXUeEfFgGsp"
 // nothing was recorded (a Join or Format of literals, through defines; a value read from the
 // record is absent there, and builds nothing), at most just past what sax.Join and sax.Format
 // build: a load charges each Join and Format it compiles for it. A Format is bounded as
-// sax.Format bounds it: each verb writes at most five times its largest arg's text (hex, quoted),
+// sax.Format bounds it: each verb writes at most its largest arg's text, five times over with hex or quoting,
 // and fmt's notes 64 bytes a verb or arg. Worked out once per node in a scope.
 func (l *loader) builtText(n *node, depth int) int {
 	const limit = 4<<20 + 1
@@ -933,10 +933,13 @@ func (l *loader) builtText(n *node, depth int) int {
 			count = len(args.arr)
 		}
 		b = min(len(f)+64*(verbs+count), limit)
-		most := 0
+		most, factor := 0, 1
+		if strings.ContainsAny(f, "xXq#") {
+			factor = 5 // hex and quoting write a byte up to five times, as sax.Format bounds it
+		}
 		if args != nil {
 			for _, a := range args.arr {
-				x := satMul(l.builtText(a, depth), 5)
+				x := satMul(l.builtText(a, depth), factor)
 				most = max(most, x)
 				b = min(satAdd(b, x), limit)
 			}

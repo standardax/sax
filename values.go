@@ -423,7 +423,7 @@ func Format(format string, args ...any) Val {
 // maxValueText, whatever the verbs, flags, widths and explicit arg indexes: each of the format's
 // verbs (at most one per %) writes at most the largest of the args' bounds (valueTextBound) and an
 // arg no verb takes is written once in fmt's %!(EXTRA ...) note. Width and precision are bounded
-// by the longest run of digits in the format.
+// by the longest run of digits in the format, or fmt's own limit when one is taken from an arg (*).
 func formatBound(format string, vals []any) int {
 	verbs := strings.Count(format, "%")
 	width, run := 0, 0
@@ -434,6 +434,9 @@ func formatBound(format string, vals []any) int {
 		} else {
 			run = 0
 		}
+	}
+	if strings.Contains(format, "*") {
+		width = max(width, 1_000_000) // a width or precision taken from an arg: fmt's own limit
 	}
 	// Only hex (%x, %X: two bytes a byte, five with "% #x") and quoting (%q, %#v: \x00 is four)
 	// write a string's bytes more than once.
