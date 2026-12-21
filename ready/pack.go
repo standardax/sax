@@ -1059,6 +1059,9 @@ func (b *packBuilder) addFiles(in Input, p *Pack, add func(PackItem, tier, time.
 				fi.Content = text
 			} else {
 				fi.Content, fi.Lines = codeExcerpt(text, anchors, limit)
+				if f.Truncated {
+					fi.Content += "[the rest of the file wasn't read]\n"
+				}
 				fi.Excerpted = true
 			}
 			t := tierCode
@@ -1246,7 +1249,7 @@ var importRE = regexp.MustCompile(`^\s*(import\b|from\s+\S+\s+import\b|(const|le
 // gap marked "[lines a–b not shown]". The windows narrow until it fits; the last resort is a cut
 // at limit (windows as wide as fit). It returns the excerpt and the file's line count.
 func codeExcerpt(text string, anchors []string, limit int) (string, int) {
-	lines := strings.Split(text, "\n")
+	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
 	lower := make([]string, len(lines))
 	for i, l := range lines {
 		lower[i] = strings.ToLower(l)
@@ -1292,14 +1295,14 @@ func codeExcerpt(text string, anchors []string, limit int) (string, int) {
 		keep[i], size, n = true, size+cost, n+1
 	}
 	// Gap markers take room too: drop the farthest lines until the excerpt fits.
-	out := renderExcerpt(lines, keep)
+	out := renderExcerpt(lines, keep, anchors)
 	for len(out) > limit && n > 1 {
 		drop := max(1, n/20) // a twentieth at a time: a large file fits in a few renders
 		for ; drop > 0 && n > 1; drop-- {
 			n--
 			keep[order[n]] = false
 		}
-		out = renderExcerpt(lines, keep)
+		out = renderExcerpt(lines, keep, anchors)
 	}
 	if len(out) > limit {
 		out = string(head([]byte(out), limit-len("…[cut]"))) + "…[cut]"
@@ -1307,8 +1310,37 @@ func codeExcerpt(text string, anchors []string, limit int) (string, int) {
 	return out, len(lines)
 }
 
+// longLine is a line of at most about 300 bytes: a longer one shows its start, or the window around
+// its first anchor, each cut marked with how much is left out ("…[N more bytes]").
+func longLine(l string, anchors []string) string {
+	const w = 300
+	if len(l) <= w {
+		return l
+	}
+	at := -1
+	low := strings.ToLower(l)
+	for _, a := range anchors {
+		if i := strings.Index(low, a); i >= 0 && (at < 0 || i < at) {
+			at = i
+		}
+	}
+	start := 0
+	if at > w-60 {
+		start = at - 60
+		for start > 0 && !utf8.RuneStart(l[start]) {
+			start--
+		}
+	}
+	part := string(head([]byte(l[start:]), w))
+	out := ""
+	if start > 0 {
+		out = fmt.Sprintf("[%d bytes before]…", start)
+	}
+	return out + part + fmt.Sprintf("…[%d more bytes]", len(l)-start-len(part))
+}
+
 // renderExcerpt is the kept lines, numbered, each run of left-out lines marked.
-func renderExcerpt(lines []string, keep []bool) string {
+func renderExcerpt(lines []string, keep []bool, anchors []string) string {
 	var b strings.Builder
 	gap := -1
 	for i, l := range lines {
@@ -1322,9 +1354,7 @@ func renderExcerpt(lines []string, keep []bool) string {
 			fmt.Fprintf(&b, "[lines %d–%d not shown]\n", gap+1, i)
 			gap = -1
 		}
-		if len(l) > 300 {
-			l = string(head([]byte(l), 300)) + "…"
-		}
+		l = longLine(l, anchors)
 		fmt.Fprintf(&b, "%5d  %s\n", i+1, l)
 	}
 	if gap >= 0 {

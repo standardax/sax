@@ -376,3 +376,12 @@ func TestPackCodeExcerpt(t *testing.T) {
 		t.Error("excerpt kept a far line")
 	}
 }
+
+// A long line keeps the window around its anchor, every cut said; the line count is the file's.
+func TestPackCodeExcerptLongLine(t *testing.T) {
+	line := strings.Repeat("x", 500) + "fetch('https://api.example.com/v1/send')" + strings.Repeat("y", 20000)
+	out, n := codeExcerpt(line+"\n", []string{"api.example.com"}, 2000)
+	if n != 1 || !strings.Contains(out, "api.example.com") || !strings.Contains(out, "bytes before]") || !strings.Contains(out, "more bytes]") {
+		t.Errorf("lines %d, excerpt %q", n, out)
+	}
+}
