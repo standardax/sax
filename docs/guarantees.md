@@ -2039,7 +2039,15 @@ real values, as a Go suite's `World.Reset` does, and keep these limits:
   `TestNestedExceptRefused`, `TestDefineDoublingRefused`, `TestWideDefineDoublingRefused`,
   `TestFollowUpConditionFanoutRefused`, `TestOutcomesShareTheBudget`, `TestManyOrdinaryCasesLoad`,
   `TestTrippedBudgetStops`). Defines, and step sets, name each other at most 32 deep (`TestNestingCapped`); a
-  `format` takes widths and precisions of at most 999 and uses each arg at most once (`TestFormatBounded`); a number's exact value
+  `format` takes widths and precisions of at most 999, uses each arg at most once and is read as fmt reads it
+  (`TestFormatBounded`, `TestFormatProblemStrict`); the text each `join` and `format` builds on the empty record is
+  charged, and none is built past 4 MiB (`TestFormatNestingBounded`, `TestFormatBoundIsAnUpperBound`,
+  `TestJoinBounded`); every case's copy of the credentials, guards and run objects is charged, the cases sharing one list
+  (`TestCredentialsTimesCasesCharged`, `TestCaseCredentialsShared`); a load lists at most 200 problems and 200 warnings,
+  each at most 2 KiB, a credential declares at most 50 refusals and a message names at most five of a list
+  (`TestProblemsCapped`, `TestRefusalProblemsBounded`); a v2 case reads each step set once and every step it reads
+  through them is charged (`TestStepSetWalkBounded`); the address lint charges every define it follows
+  (`TestMatcherWordCharged`); a number's exact value
   is compared from its text, never written out (`TestCanonNumbers`); a v2 config's source map stops marking deeper
   past 4 MiB of pointers (`TestSourceMapBounded`). The loaders are fuzzed for crashes and runaway work (`FuzzParse`,
   `FuzzCompileOutcome`, `FuzzLoad`); a `saxconfig` load (`Parse`, `Open`, `CompileOutcome`) that still hits a bug reports it as one problem rather than crashing. The

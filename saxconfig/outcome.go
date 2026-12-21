@@ -150,6 +150,11 @@ func CompileOutcomes(raws [][]byte, ats []string) (_ []*TaskOutcome, err error) 
 				return nil, err
 			}
 			ps = append(ps, tp...)
+			if len(ps) > maxProblems {
+				n := len(ps) - maxProblems
+				ps = append(ps[:maxProblems], Problem{Message: itoa(n) + " more problems weren't listed (at most " + itoa(maxProblems) + ")"})
+				break
+			}
 			continue
 		}
 		out[i] = o

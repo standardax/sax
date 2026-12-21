@@ -175,6 +175,9 @@ type expander struct {
 	limits     *obj // the top level's limits over the defaults
 	goAhead    *Node
 	skip       map[string]*Node // standard checks the top level turns off
+	// stepSpent and stepLimit are the steps read through step sets so far, and the most a load
+	// may read (stepWork).
+	stepSpent, stepLimit int
 }
 
 // keyInfo is a credential: the api key or an entry of keys.

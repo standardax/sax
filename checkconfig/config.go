@@ -373,6 +373,10 @@ func (c *Config) validateRefusals(bad badFunc) {
 	if c.API == nil || c.Credential == nil {
 		return // "credential: needs api" says so
 	}
+	if len(c.Credential.Refusals) > ready.MaxRefusals {
+		bad("credential.refusals", "credential.refusals: at most %d", ready.MaxRefusals)
+		return
+	}
 	for i, r := range c.Credential.Refusals {
 		if err := r.ValidateFor(c.apiHostsOf(), c.KeyPlacement()); err != nil {
 			for _, m := range strings.Split(err.Error(), "\n") {

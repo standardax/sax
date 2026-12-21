@@ -15,6 +15,8 @@ type stepCtx struct {
 	saved map[string]string // name -> "state" or "state_list"
 	order []string
 	keys  map[string]bool // credentials the steps use
+	// walked are the step sets useStepSet has read for these steps, by phase and name: each once.
+	walked map[string]bool
 }
 
 // steps lowers a setup or teardown list. phase is "setup" or "teardown".
@@ -42,7 +44,10 @@ func (e *expander) step(s *Node, phase string, sc *stepCtx) any {
 			e.d.errAt(s, "V-STEP", "a use step names a step set and nothing else", "")
 			return nil
 		}
-		e.useStepSet(text(s.Get("use")), phase, sc, map[string]bool{})
+		if sc.walked == nil {
+			sc.walked = map[string]bool{}
+		}
+		e.useStepSet(text(s.Get("use")), phase, sc, sc.walked, 0)
 		return newObj("use", text(s.Get("use")))
 	}
 	if s.Has("hook") {
@@ -309,15 +314,23 @@ func partRE(part string) *regexp.Regexp {
 }
 
 // useStepSet records what a step set a short step uses contributes: its saved values (in setup)
-// and its credentials, through the sets it uses in turn (each once).
-func (e *expander) useStepSet(name, phase string, sc *stepCtx, seen map[string]bool) {
-	if seen[name] {
+// and its credentials, through the sets it uses in turn. Each set is read once for a case's steps in
+// a phase (seen: a later use of it adds nothing new), at most maxStepSetDepth deep (deeper, the
+// suite's own loader refuses it), and every step read is charged (stepWork), so many cases using a
+// long chain of sets trip a limit rather than the machine.
+func (e *expander) useStepSet(name, phase string, sc *stepCtx, seen map[string]bool, depth int) {
+	k := phase + "\x00" + name
+	if seen[k] || depth >= maxStepSetDepth {
 		return
 	}
-	seen[name] = true
-	for _, st := range itemsOf(e.root.Get("step_sets").Get(name)) {
+	seen[k] = true
+	items := itemsOf(e.root.Get("step_sets").Get(name))
+	if !e.stepWork(len(items) + 1) {
+		return
+	}
+	for _, st := range items {
 		if u := st.Get("use"); u != nil {
-			e.useStepSet(text(u), phase, sc, seen)
+			e.useStepSet(text(u), phase, sc, seen, depth+1)
 			continue
 		}
 		if c := text(st.Get("credential")); c != "" {
@@ -339,6 +352,32 @@ func (e *expander) useStepSet(name, phase string, sc *stepCtx, seen map[string]b
 			}
 		}
 	}
+}
+
+// maxStepSetDepth is how deep step sets may use each other (the suite loader's maxNesting).
+const maxStepSetDepth = 32
+
+// stepWork charges n steps read through step sets: at most max(2,000,000, 64 x the steps the
+// step sets hold) a load. Past it, one error, and nothing more is read through them.
+func (e *expander) stepWork(n int) bool {
+	if e.stepLimit == 0 {
+		total := 0
+		if ss := e.root.Get("step_sets"); ss != nil {
+			for _, k := range ss.Keys {
+				total += len(itemsOf(ss.Fields[k])) + 1
+			}
+		}
+		e.stepLimit = max(2_000_000, 64*total)
+	}
+	if e.stepSpent > e.stepLimit {
+		return false
+	}
+	if e.stepSpent += n; e.stepSpent > e.stepLimit {
+		e.d.errAt(e.root.Get("step_sets"), "V-LIMIT", fmt.Sprintf("the cases read their step sets over %d steps' worth: step sets use each other, and cases use them, too many times over", e.stepLimit),
+			"have fewer cases use the longest chains of step sets, or flatten them")
+		return false
+	}
+	return true
 }
 
 // stepURL is a step's URL: a path joined to api.base's origin, or an https URL, with templates

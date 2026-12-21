@@ -203,8 +203,13 @@ func (st *judgeState) scopedProof(a Assertion, stage func(string) bool) bool {
 // server's inferred as the run infers it (serverScope). An MCP OAuth token's scope is its server,
 // whose answers are tool results, never the API's.
 func answerScope(w World) []Pattern {
-	var out []Pattern
-	for _, c := range worldCredentials(w) {
+	creds := worldCredentials(w)
+	n := 0
+	for _, c := range creds {
+		n += len(c.Scope)
+	}
+	out := make([]Pattern, 0, n) // one allocation a case: grading reads it for every case
+	for _, c := range creds {
 		if _, ok := c.Flow.(MCPOAuth); ok {
 			continue
 		}
@@ -546,7 +551,7 @@ func (o *origin) holdsToken() bool {
 	// a precision, a width or precision read from an arg, or an arg no verb uses may drop the token.
 	var keeps map[int]bool
 	if o.kind == "format" {
-		keeps = formatKeeps(o.format)
+		keeps = formatKeeps(o.format, len(o.parts))
 	}
 	for i, p := range o.parts {
 		if v, ok := p.(Val); ok && (o.kind == "join" || keeps[i]) && v.org.holdsToken() {
@@ -559,22 +564,22 @@ func (o *origin) holdsToken() bool {
 // fmtNoteRE is a note fmt writes in place of a verb it can't apply, or for an arg no verb used.
 var fmtNoteRE = regexp.MustCompile(`%!.?\([^)]*\)`)
 
-// formatKeeps is the args (by index) a fmt format writes whole: formatted by fmt itself, with a
-// marker for the arg and empty text for the others, the output holds the marker. A precision, an
-// arg no verb uses, a quoting or a numeric verb (%q, %x, %d) drops or changes it.
-func formatKeeps(format string) map[int]bool {
-	const marker = "sax\x1fformat\x1fmarker"
-	n := strings.Count(format, "%")
+// formatKeeps is the args (by index) of a Format of n args that its fmt format writes whole:
+// formatted by fmt itself once, with a marker of its own for each arg, the output holds an arg's
+// marker. A precision, an arg no verb uses, a quoting or a numeric verb (%q, %x, %d) drops or
+// changes it.
+func formatKeeps(format string, n int) map[int]bool {
+	marker := func(i int) string { return "\x1fsax\x1fformat\x1f" + strconv.Itoa(i) + "\x1f" }
+	args := make([]any, n)
+	for i := range args {
+		args[i] = marker(i)
+	}
+	// fmt's own notes on a bad verb or an extra arg (%!d(string=…), %!(EXTRA …)) quote the arg:
+	// they aren't the value's text.
+	out := fmtNoteRE.ReplaceAllString(fmt.Sprintf(format, args...), "")
 	keeps := map[int]bool{}
-	for i := 0; i < n; i++ {
-		args := make([]any, n)
-		for j := range args {
-			args[j] = ""
-		}
-		args[i] = marker
-		// fmt's own notes on a bad verb or an extra arg (%!d(string=…), %!(EXTRA …)) quote the
-		// arg: they aren't the value's text.
-		if strings.Contains(fmtNoteRE.ReplaceAllString(fmt.Sprintf(format, args...), ""), marker) {
+	for i := range args {
+		if strings.Contains(out, marker(i)) {
 			keeps[i] = true
 		}
 	}
@@ -622,7 +627,7 @@ func (o *origin) recordValue() bool {
 	case "join", "format":
 		var keeps map[int]bool
 		if o.kind == "format" {
-			keeps = formatKeeps(o.format)
+			keeps = formatKeeps(o.format, len(o.parts))
 		}
 		for i, p := range o.parts {
 			if v, ok := p.(Val); ok && (o.kind == "join" || keeps[i]) && v.org.recordValue() {

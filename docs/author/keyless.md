@@ -175,7 +175,8 @@ status, a body that is empty (`body_empty`) or matches `body_pattern` (a regular
 never one an empty body matches; one of the two), and a request carrying the placeholder itself in `placement`
 (`header:<Name>`, `query:<name>`, `basic:user` or `basic:password`). Validation refuses a status that isn't a 4xx
 (401, 403 and 429 too), a host outside the credential's scope or token URL, a placement the credential never takes its
-key in, and a refusal with no `why` (cite your docs, or the recorded attempts that show the answer). A credential with
+key in, and a refusal with no `why` (cite your docs, or the recorded attempts that show the answer). A credential declares at
+most 50 refusals, each with at most 50 paths. A credential with
 none hashes as it did before; declaring one, or a case's `ready`, changes the case's hash.
 
 **How it's reported.** Readiness is counted apart from every state, never as a pass. report.json's

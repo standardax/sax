@@ -1,6 +1,9 @@
 package saxconfig
 
-import "math"
+import (
+	"math"
+	"slices"
+)
 
 // The work budget bounds how much one load expands: every step set a step list uses and every
 // step it collects, every pattern a named pattern copies or a pattern object derives, every define
@@ -66,10 +69,14 @@ func (l *loader) spend(path string, n int) bool {
 // apart from l.problems while loading, so code that takes back the problems it caused (a test
 // record's proof) never takes it.
 func (l *loader) result() Problems {
-	if p := l.work.problem; p != nil {
-		return append(Problems{*p}, l.problems...)
+	out := l.problems
+	if l.dropped > 0 {
+		out = append(slices.Clip(out), Problem{Message: itoa(l.dropped) + " more problems weren't listed (at most " + itoa(maxProblems) + " a load): fix the ones above and check again"})
 	}
-	return l.problems
+	if p := l.work.problem; p != nil {
+		return append(Problems{*p}, out...)
+	}
+	return out
 }
 
 // overWork reports whether the load has tripped its budget.

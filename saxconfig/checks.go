@@ -63,6 +63,8 @@ type scope struct {
 	stack []string // the defines being compiled, for cycles
 	// canon are canonical forms worked out under these defines (followcheck.go canonMemoOf).
 	canon map[canonKey]string
+	// text is the text values build on the empty record (builtText), by value.
+	text map[*node]int
 }
 
 func (l *loader) lookup(name string) (*node, bool) {

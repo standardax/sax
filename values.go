@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -318,10 +319,11 @@ func (v Val) Describe() string {
 func Join(parts ...any) Val {
 	var sb strings.Builder
 	descs := make([]string, len(parts))
-	ok := true
+	ok, over := true, false
 	hasOrigin := false
 	for i, p := range parts {
 		o := operandOf(p)
+		over = over || isTooLong(p)
 		descs[i] = o.describe()
 		if o.org() != nil || o.isRef() { // an absent part still says where it comes from
 			hasOrigin = true
@@ -335,17 +337,45 @@ func Join(parts ...any) Val {
 		if !isText {
 			s = canon(v)
 		}
-		sb.WriteString(s)
+		if !over && sb.Len()+len(s) > maxValueText {
+			over = true
+		}
+		if !over {
+			sb.WriteString(s)
+		}
 	}
 	var org *origin
 	if hasOrigin {
 		org = &origin{kind: "join", parts: append([]any(nil), parts...)}
 	}
 	desc := capDesc(strings.Join(descs, " + "))
+	if over {
+		return overText(desc, org)
+	}
 	if !ok {
 		return absentVal(desc, org)
 	}
 	return newVal(sb.String(), desc, org)
+}
+
+// maxValueText is the most text Join or Format builds. Their parts are values read from a record
+// (a response body is at most 1 MiB) or a config's literals, but a Format nested in a Format can
+// double its text at every level (%x of %x of ...), and a Join of Joins add up: past the limit,
+// the value isn't built (overText).
+const maxValueText = 4 << 20
+
+// isTooLong reports whether p is a Join or Format that wasn't built (overText), or holds one.
+func isTooLong(p any) bool {
+	v, ok := p.(Val)
+	return ok && v.tooLong
+}
+
+// overText is a Join or Format whose text would pass maxValueText: absent, and proving nothing on
+// the record (a check that holds on it, as an absent check would, proves nothing).
+func overText(desc string, org *origin) Val {
+	v := absentVal(capDesc(desc+" (its text would be over 4 MiB: not built)"), org)
+	v.noProof, v.tooLong = true, true
+	return v
 }
 
 // Format is fmt.Sprintf of format with the args' values; a whole number is passed as an int64,
@@ -380,10 +410,97 @@ func Format(format string, args ...any) Val {
 	if len(descs) > 0 {
 		desc = capDesc(desc + " with " + strings.Join(descs, ", "))
 	}
+	if slices.ContainsFunc(args, isTooLong) || formatBound(format, vals) > maxValueText {
+		return overText(desc, org)
+	}
 	if !ok {
 		return absentVal(desc, org)
 	}
 	return newVal(fmt.Sprintf(format, vals...), desc, org)
+}
+
+// formatBound is at least the length of fmt.Sprintf(format, vals...), saturating past
+// maxValueText, whatever the verbs, flags, widths and explicit arg indexes: each of the format's
+// verbs (at most one per %) writes at most the largest of the args' bounds (valueTextBound) and an
+// arg no verb takes is written once in fmt's %!(EXTRA ...) note. Width and precision are bounded
+// by the longest run of digits in the format, or fmt's own limit when one is taken from an arg (*).
+func formatBound(format string, vals []any) int {
+	verbs := strings.Count(format, "%")
+	width, run := 0, 0
+	for i := 0; i < len(format); i++ {
+		if format[i] >= '0' && format[i] <= '9' {
+			run = min(run*10+int(format[i]-'0'), maxValueText)
+			width = max(width, run)
+		} else {
+			run = 0
+		}
+	}
+	if strings.Contains(format, "*") {
+		width = max(width, 1_000_000) // a width or precision taken from an arg: fmt's own limit
+	}
+	// Only hex (%x, %X: two bytes a byte, five with "% #x") and quoting (%q, %#v: \x00 is four)
+	// write a string's bytes more than once.
+	factor := 1
+	if strings.ContainsAny(format, "xXq#") {
+		factor = 5
+	}
+	n, most := satAddBound(len(format), 64*(verbs+len(vals))), 0
+	for _, v := range vals {
+		b := valueTextBound(v, factor, width)
+		most = max(most, b)
+		n = satAddBound(n, b) // an extra arg, written once
+		if n > maxValueText {
+			return n
+		}
+	}
+	for range verbs {
+		if n = satAddBound(n, most); n > maxValueText {
+			return n
+		}
+	}
+	return n
+}
+
+// valueTextBound is at least the length of any one verb's text of v (a value norm returns), with
+// strings written factor times over and every scalar padded to width: fmt applies a verb, its
+// width and its precision to each element of a list or map, and writes type names and notes
+// (map[string]interface {}{...}, %!d(string=...)) around them, at most 64 bytes a value. A float
+// is at most 330 bytes (%f of 1e308) and its precision.
+func valueTextBound(v any, factor, width int) int {
+	const each = 64
+	switch x := v.(type) {
+	case string:
+		return satAddBound(satMulBound(len(x), factor), each+width)
+	case []any:
+		n := each + width
+		for _, e := range x {
+			if n = satAddBound(n, valueTextBound(e, factor, width)+2); n > maxValueText {
+				return n
+			}
+		}
+		return n
+	case map[string]any:
+		n := each + width
+		for k, e := range x {
+			n = satAddBound(n, satMulBound(len(k), factor)+each+width)
+			if n = satAddBound(n, valueTextBound(e, factor, width)+2); n > maxValueText {
+				return n
+			}
+		}
+		return n
+	}
+	return 330 + each + 2*width
+}
+
+// satAddBound and satMulBound add and multiply non-negative lengths, saturating just past
+// maxValueText.
+func satAddBound(a, b int) int { return min(a+b, maxValueText+1) }
+
+func satMulBound(a, b int) int {
+	if b != 0 && a > (maxValueText+1)/b {
+		return maxValueText + 1
+	}
+	return min(a*b, maxValueText+1)
 }
 
 // ---- Vals ----

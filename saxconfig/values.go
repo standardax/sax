@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/checks"
@@ -153,23 +154,12 @@ func (l *loader) valueOf(n *node, c ctx) valB {
 		return func(e env) any { return e.r.Placeholder(cr, part) }
 	case "join":
 		parts := l.valueList(v, c)
-		if parts == nil {
+		if parts == nil || !l.spend(v.path, textCost(l.builtText(n, 0))) {
 			return nil
 		}
 		return func(e env) any { return sax.Join(evalAll(parts, e)...) }
 	case "format":
-		f, _ := l.str(v)
-		var args []valB
-		if a := n.get("args"); a != nil {
-			if args = l.valueList(a, c); args == nil {
-				return nil
-			}
-		}
-		if why := formatProblem(f, len(args)); why != "" {
-			l.bad(v.path, "format: %s", why)
-			return nil
-		}
-		return func(e env) any { return sax.Format(f, evalAll(args, e)...) }
+		return l.formatValue(n, v, c)
 	case "file":
 		f, _ := l.str(v)
 		p := ""
@@ -197,6 +187,25 @@ func (l *loader) valueOf(n *node, c ctx) valB {
 		return b
 	}
 	return nil
+}
+
+// formatValue compiles a format value: n is the value object, v its format.
+func (l *loader) formatValue(n, v *node, c ctx) valB {
+	f, _ := l.str(v)
+	var args []valB
+	if a := n.get("args"); a != nil {
+		if args = l.valueList(a, c); args == nil {
+			return nil
+		}
+	}
+	if why := formatProblem(f, len(args)); why != "" {
+		l.bad(v.path, "format: %s", why)
+		return nil
+	}
+	if !l.spend(v.path, textCost(l.builtText(n, 0))) {
+		return nil
+	}
+	return func(e env) any { return sax.Format(f, evalAll(args, e)...) }
 }
 
 // refValue is a value in a guard or an id_segment: a ref (run_id, state, var, inbox) bound to the run
@@ -794,37 +803,48 @@ func (l *loader) inState(v *node, c ctx) matchB {
 	return func(env) sax.Matcher { return sax.InState(key) }
 }
 
-// formatProblem is why format, with n args, could make text out of proportion to its parts, ""
-// when it can't: a width or precision over three digits, or one taken from an arg (*), or an arg
-// used twice (%[1]s%[1]s doubles its arg, and so at every format holding the last). A verb past
-// the args prints a marker of its own (%!s(MISSING)), nothing of theirs.
+// formatProblem is why format, with n args, could make text out of proportion to its parts, or
+// could take its args otherwise than it reads, "" when it can't: a width or precision over three
+// digits, or one taken from an arg (*); an arg used twice (%[1]s%[1]s doubles its arg, and so at
+// every format holding the last); an arg index that isn't one of the args ([0], [+1], [9] of two);
+// a %% with a flag, width, precision or index (fmt writes % and takes no arg, so the verbs after it
+// take other args than they seem to); or a verb fmt doesn't have (none at the end is fmt's %!(NOVERB), and takes no arg). A verb past the args
+// prints a marker of its own (%!s(MISSING)), nothing of theirs.
 func formatProblem(format string, n int) string {
 	used := map[int]bool{}
 	// arg is the arg the next verb takes, as fmt counts; index reads "[k]" at i, if there (the
 	// next arg is then k-1).
 	arg := 0
-	index := func(i int) int {
-		if i < len(format) && format[i] == '[' {
-			if j := strings.IndexByte(format[i:], ']'); j > 0 {
-				if k, err := strconv.Atoi(format[i+1 : i+j]); err == nil && k >= 1 {
-					arg = k - 1
-				}
-				return i + j + 1
-			}
+	bad := ""
+	index := func(i int) (int, bool) {
+		if i >= len(format) || format[i] != '[' {
+			return i, false
 		}
-		return i
+		j := strings.IndexByte(format[i:], ']')
+		k, err := strconv.Atoi(format[i+1 : i+max(j, 1)])
+		switch {
+		case j < 0:
+			bad = "an arg index has no ]"
+		case j == 1 || strings.Trim(format[i+1:i+j], "0123456789") != "" || err != nil || k < 1 || k > n:
+			bad = fmt.Sprintf("the arg index %s isn't one of the %d args", format[i:i+j+1], n)
+		default:
+			arg = k - 1
+			return i + j + 1, true
+		}
+		return len(format), true
 	}
-	for i := 0; i < len(format); i++ {
+	for i := 0; i < len(format) && bad == ""; i++ {
 		if format[i] != '%' {
 			continue
 		}
 		i++
 		if i >= len(format) {
-			break
+			break // a % at the end: fmt writes %!(NOVERB), and takes no arg
 		}
 		if format[i] == '%' {
 			continue
 		}
+		start := i
 		for i < len(format) && strings.IndexByte("+-# 0", format[i]) >= 0 {
 			i++
 		}
@@ -835,21 +855,32 @@ func formatProblem(format string, n int) string {
 				}
 				i++
 			}
-			i = index(i)
+			i, _ = index(i)
 			if i < len(format) && format[i] == '*' {
 				return "a width or precision taken from an arg (*) isn't allowed"
 			}
-			start := i
+			digits := i
 			for i < len(format) && format[i] >= '0' && format[i] <= '9' {
 				i++
 			}
-			if len(strings.TrimLeft(format[start:i], "0")) > 3 {
+			if len(strings.TrimLeft(format[digits:i], "0")) > 3 {
 				return "a width or precision is at most 999"
 			}
 		}
-		i = index(i)
+		i, _ = index(i)
+		if bad != "" {
+			break
+		}
 		if i >= len(format) {
-			break // no verb: fmt prints %!(NOVERB)
+			break // no verb: fmt writes %!(NOVERB), and takes no arg
+		}
+		verb, size := utf8.DecodeRuneInString(format[i:])
+		i += size - 1
+		switch {
+		case verb == '%':
+			return fmt.Sprintf("%q writes %% and takes no arg: write %%%% alone", format[start-1:i+1])
+		case !strings.ContainsRune(formatVerbs, verb):
+			return fmt.Sprintf("%q has no verb fmt knows (%s)", format[start-1:i+1], formatVerbs)
 		}
 		if arg < n {
 			if used[arg] {
@@ -859,7 +890,79 @@ func formatProblem(format string, n int) string {
 		}
 		arg++
 	}
-	return ""
+	return bad
+}
+
+// formatVerbs are fmt's verbs.
+const formatVerbs = "vTtbcdoOqxXUeEfFgGsp"
+
+// builtText is at least the text value n builds on the record a load reads its checks on, where
+// nothing was recorded (a Join or Format of literals, through defines; a value read from the
+// record is absent there, and builds nothing), at most just past what sax.Join and sax.Format
+// build: a load charges each Join and Format it compiles for it. A Format is bounded as
+// sax.Format bounds it: each verb writes at most its largest arg's text, five times over with hex or quoting,
+// and fmt's notes 64 bytes a verb or arg. Worked out once per node in a scope.
+func (l *loader) builtText(n *node, depth int) int {
+	const limit = 4<<20 + 1
+	if n == nil {
+		return 0
+	}
+	switch n.kind {
+	case 's':
+		return len(n.str)
+	case 'n':
+		return len(n.num)
+	case 'b', 'z':
+		return 8
+	case 'a':
+		return 0
+	}
+	if l.sc != nil {
+		if b, ok := l.sc.text[n]; ok {
+			return b
+		}
+	}
+	b := 64
+	switch {
+	case n.get("format") != nil:
+		f := n.get("format").str
+		verbs := strings.Count(f, "%")
+		args := n.get("args")
+		count := 0
+		if args != nil {
+			count = len(args.arr)
+		}
+		b = min(len(f)+64*(verbs+count), limit)
+		most, factor := 0, 1
+		if strings.ContainsAny(f, "xXq#") {
+			factor = 5 // hex and quoting write a byte up to five times, as sax.Format bounds it
+		}
+		if args != nil {
+			for _, a := range args.arr {
+				x := satMul(l.builtText(a, depth), factor)
+				most = max(most, x)
+				b = min(satAdd(b, x), limit)
+			}
+		}
+		b = min(satAdd(b, satMul(verbs, most)), limit)
+	case n.get("join") != nil:
+		b = 0
+		for _, a := range n.get("join").arr {
+			b = min(satAdd(b, l.builtText(a, depth)), limit)
+		}
+	case n.get("use") != nil:
+		b = 0
+		if d, ok := l.lookup(n.get("use").str); ok && depth < maxNesting {
+			b = l.builtText(d, depth+1)
+		}
+	}
+	if l.sc != nil {
+		if l.sc.text == nil {
+			l.sc.text = map[*node]int{}
+		}
+		l.sc.text[n] = b
+	}
+	return b
 }
 
 // atLeastOneSource reports a docs source list that read as none, unless it said why already.

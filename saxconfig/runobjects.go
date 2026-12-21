@@ -481,9 +481,9 @@ func (sr *stepRunner) runObjectSteps(world *node, w *sax.World, setup []*step, e
 		}
 		st := &step{name: "clean up run objects: " + name, path: k.path, continueOnFail: true, attempts: 1}
 		// The delete's own problems were reported once, when run_objects was read.
-		before := len(l.problems)
+		before, droppedBefore := len(l.problems), l.dropped
 		sr.request(k.del, st)
-		l.problems = l.problems[:before]
+		l.problems, l.dropped = l.problems[:before], droppedBefore
 		st.forEach = []stepSource{{objects: &objectSource{k: k, found: found, guards: guards, formats: formats}}}
 		st.where = k.shape
 		out = append(out, st)

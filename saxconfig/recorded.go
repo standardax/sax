@@ -99,7 +99,7 @@ func (l *loader) recordProofParts(b []byte, caseID string) (sax.Proof, replayPar
 	if err != nil {
 		return nil, replayParts{}, err
 	}
-	before, faults := len(l.problems), l.faulted()
+	before, faults, droppedBefore := len(l.problems), l.faulted(), l.dropped
 	if n.kind == 'o' {
 		delete(n.obj, "$comment")
 		n.keys = slices.DeleteFunc(n.keys, func(k string) bool { return k == "$comment" })
@@ -120,7 +120,10 @@ func (l *loader) recordProofParts(b []byte, caseID string) (sax.Proof, replayPar
 		if p := l.work.problem; p != nil && len(ps) == 0 {
 			ps = Problems{*p} // past the budget: its problem stands for the rest
 		}
-		l.problems = l.problems[:before]
+		if n := l.dropped - droppedBefore; n > 0 {
+			ps = append(ps, Problem{Message: itoa(n) + " more problems weren't listed"})
+		}
+		l.problems, l.dropped = l.problems[:before], droppedBefore
 		return nil, replayParts{}, fmt.Errorf("the import doesn't read as a test record: %v", ps)
 	}
 	return func(f *sax.Fake) {

@@ -45,6 +45,23 @@ type Refusal struct {
 	Why string `json:"why"`
 }
 
+// MaxRefusals is the most refusals one credential may declare; maxRefusalPaths the most paths one
+// refusal may name.
+const (
+	MaxRefusals     = 50
+	maxRefusalPaths = 50
+)
+
+// ShortList is xs for a message: the first five, joined, and how many more there are, so a
+// message naming a long list (a credential's hosts) stays short however many it holds.
+func ShortList(xs []string) string {
+	const shown = 5
+	if len(xs) <= shown {
+		return strings.Join(xs, ", ")
+	}
+	return fmt.Sprintf("%s, and %d more", strings.Join(xs[:shown], ", "), len(xs)-shown)
+}
+
 // refusalMethods are the methods a Refusal may name.
 var refusalMethods = []string{"GET", "POST", "PUT", "PATCH", "DELETE"}
 
@@ -54,12 +71,16 @@ var refusalMethods = []string{"GET", "POST", "PUT", "PATCH", "DELETE"}
 func (r Refusal) Validate(scopeHosts []string) error {
 	var errs []error
 	bad := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
-	if len(r.Methods) == 0 {
+	switch {
+	case len(r.Methods) == 0:
 		bad("methods: name at least one (%s)", strings.Join(refusalMethods, ", "))
-	}
-	for _, m := range r.Methods {
-		if !slices.Contains(refusalMethods, m) {
-			bad("methods: %q isn't one of %s", m, strings.Join(refusalMethods, ", "))
+	case len(r.Methods) > len(refusalMethods):
+		bad("methods: at most %d (%s)", len(refusalMethods), strings.Join(refusalMethods, ", "))
+	default:
+		for _, m := range r.Methods {
+			if !slices.Contains(refusalMethods, m) {
+				bad("methods: %q isn't one of %s", m, strings.Join(refusalMethods, ", "))
+			}
 		}
 	}
 	scheme := r.Scheme
@@ -83,16 +104,16 @@ func (r Refusal) Validate(scopeHosts []string) error {
 	case host != strings.ToLower(host) || strings.ContainsAny(host, "/:*@ ?#[]\\") || hasControl(host):
 		bad("host: %q must be a lower-case host name alone (no scheme, port, path or wildcard)", r.Host)
 	case !slices.ContainsFunc(scopeHosts, func(h string) bool { return pattern.HostMatchOn(h, hostPort, scheme) }):
-		bad("host: %s isn't one of the credential's hosts (%s)", hostPort, strings.Join(scopeHosts, ", "))
+		bad("host: %s isn't one of the credential's hosts (%s)", hostPort, ShortList(scopeHosts))
 	}
 	switch {
 	case len(r.Paths) == 0:
 		bad("paths: name at least one")
-	case len(r.Paths) > 50:
-		bad("paths: at most 50")
+	case len(r.Paths) > maxRefusalPaths:
+		bad("paths: at most %d", maxRefusalPaths)
 	}
 	seen := map[string]bool{}
-	for _, p := range r.Paths {
+	for _, p := range r.Paths[:min(len(r.Paths), maxRefusalPaths)] {
 		segs := strings.Split(p, "/")
 		switch {
 		case !strings.HasPrefix(p, "/") || strings.ContainsAny(p, "?#{}* \\") || hasControl(p):
@@ -196,7 +217,7 @@ func (r Refusal) ValidateFor(scopeHosts, placements []string) error {
 		return k == kind && (k == "header" && strings.EqualFold(n, name) || k != "header" && n == name)
 	})
 	if !fits {
-		err = errors.Join(err, fmt.Errorf("placement: the credential never takes its key in %s (it takes it in %s)", r.Placement, strings.Join(placements, ", ")))
+		err = errors.Join(err, fmt.Errorf("placement: the credential never takes its key in %s (it takes it in %s)", r.Placement, ShortList(placements)))
 	}
 	return err
 }
