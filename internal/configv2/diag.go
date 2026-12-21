@@ -3,6 +3,7 @@ package configv2
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 )
 
 // Level is how much a diagnostic matters: an error refuses the config, a warning doesn't.
@@ -107,7 +108,24 @@ func (d *diags) add(x Diagnostic) {
 		}
 		return
 	}
+	x.Message, x.Fix, x.Path = cutText(x.Message), cutText(x.Fix), cutText(x.Path)
 	d.list = append(d.list, x)
+}
+
+// maxDiagnosticText is the longest a finding's message, fix or path is: one quoting the config's
+// own text (a long key, a list of names) is cut, at a character's start, with "…".
+const maxDiagnosticText = 2 << 10
+
+// cutText is s, cut to maxDiagnosticText bytes.
+func cutText(s string) string {
+	if len(s) <= maxDiagnosticText {
+		return s
+	}
+	cut := maxDiagnosticText
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "…"
 }
 
 // errAt adds an error at n.

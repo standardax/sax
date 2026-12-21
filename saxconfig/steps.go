@@ -129,20 +129,35 @@ type stepAuth struct {
 }
 
 type stepRunner struct {
-	l     *loader
-	creds map[string]sax.Credential
-	lists map[string]bool // lists saved by the steps read so far
+	l        *loader
+	credList []sax.Credential
+	creds    map[string]sax.Credential // credList by name, made when first read (cred)
+	lists    map[string]bool           // lists saved by the steps read so far
 	// token allows {{run.token}} in a step's URL (a verify step of a case with an exercise);
 	// inURL is set while the URL's templates are checked.
 	token, inURL bool
 }
 
+// newStepRunner is a step runner for a case given creds. The credentials by name are made on the
+// first step that names one, from the load's shared map when creds is the shared list.
 func newStepRunner(l *loader, creds []sax.Credential) *stepRunner {
-	m := map[string]sax.Credential{}
-	for _, c := range creds {
-		m[c.Name] = c
+	return &stepRunner{l: l, credList: creds, lists: map[string]bool{}}
+}
+
+// cred is the case's credential named name.
+func (sr *stepRunner) cred(name string) (sax.Credential, bool) {
+	if sr.creds == nil {
+		if sw := sr.l.shared; sw != nil && len(sr.credList) == len(sw.creds) && (len(sw.creds) == 0 || &sr.credList[0] == &sw.creds[0]) {
+			sr.creds = sw.credMap
+		} else {
+			sr.creds = map[string]sax.Credential{}
+			for _, c := range sr.credList {
+				sr.creds[c.Name] = c
+			}
+		}
 	}
-	return &stepRunner{l: l, creds: m, lists: map[string]bool{}}
+	c, ok := sr.creds[name]
+	return c, ok
 }
 
 // compile reads a setup or cleanup list (with step sets expanded) into the function World.Reset or
@@ -320,7 +335,7 @@ func (sr *stepRunner) step(n *node, cleanup bool) *step {
 func (sr *stepRunner) request(n *node, st *step) {
 	l := sr.l
 	name, _ := l.str(n.get("credential"))
-	cr, ok := sr.creds[name]
+	cr, ok := sr.cred(name)
 	if !ok {
 		if n.get("credential") == nil {
 			l.bad(n.path, `a request needs "credential": the case's credential whose client sends it`)
@@ -885,7 +900,7 @@ func (sr *stepRunner) issueSpec(n *node) *stepIssue {
 		return nil
 	}
 	name, _ := l.str(n.get("credential"))
-	cr, ok := sr.creds[name]
+	cr, ok := sr.cred(name)
 	if !ok {
 		l.bad(n.at("credential"), "issue: %q isn't one of the case's credentials", name)
 		return nil

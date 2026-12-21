@@ -31,6 +31,11 @@ var mcpName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 // worldCredentials are the world's credentials and, after them, those only its MCP servers name
 // (once each, by name).
 func worldCredentials(w World) []Credential {
+	if !slices.ContainsFunc(w.MCP, func(s MCPServer) bool { return s.Credential != nil && !credNamed(w.Credentials, s.Credential.Name) }) {
+		// Nothing to add: the world's own list, which every caller only reads (Clip: an append
+		// copies). Grading reads it for every case; a copy each time is a copy of every credential.
+		return slices.Clip(w.Credentials)
+	}
 	out := append([]Credential(nil), w.Credentials...)
 	for _, s := range w.MCP {
 		if s.Credential == nil || credNamed(out, s.Credential.Name) {

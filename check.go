@@ -328,6 +328,9 @@ type Val struct {
 	// (agentResponse: World.Prepare's request, a grading command's, a refusal). The class stays
 	// (validate reads it on the empty record); a check holding on it proves nothing (evalOn).
 	noProof bool
+	// tooLong marks a Join or Format whose text would pass maxValueText (overText), and every Join
+	// or Format built from one: absent, and proving nothing.
+	tooLong bool
 }
 
 // Val's methods, Join and Format are in values.go.

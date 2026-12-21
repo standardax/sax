@@ -29,6 +29,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/checkconfig"
@@ -252,10 +253,35 @@ func (l *loader) outcomeProblems(err error) {
 		return
 	}
 	for _, p := range ps {
-		if b := l.work.problem; b == nil || p != *b {
-			l.problems = append(l.problems, p)
+		if b := l.work.problem; b != nil && p == *b {
+			continue
 		}
+		if len(l.problems) >= maxProblems {
+			l.dropped++
+			continue
+		}
+		l.problems = append(l.problems, p)
 	}
+}
+
+// maxProblems is the most problems, and warnings, a load lists: past it, one more says how many
+// it left out. maxProblemText is the longest a problem's message or path is: a message quoting a
+// config's own text (a long key, a list) is cut, at a character's start, with "…".
+const (
+	maxProblems    = 200
+	maxProblemText = 2 << 10
+)
+
+// cutText is s, cut to maxProblemText bytes.
+func cutText(s string) string {
+	if len(s) <= maxProblemText {
+		return s
+	}
+	cut := maxProblemText
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "…"
 }
 
 // loader is one Parse: what it has read so far, and the problems.
@@ -264,6 +290,10 @@ type loader struct {
 	path     string
 	hooks    Hooks
 	problems Problems
+	// dropped is how many problems weren't listed, past maxProblems; droppedWarnings how many warnings.
+	dropped int
+	// warnedOnce are the warnings warnOnce gave.
+	warnedOnce map[Problem]bool
 
 	patterns map[string][]sax.Pattern
 	// patternW is each named pattern list's size as patternListW counts it, charged on each use.
@@ -304,8 +334,10 @@ type loader struct {
 	setupLines map[string]int
 	// work is the load's expansion so far (budget.go): step sets, patterns and defines; defSizes
 	// each define's size, problemSeen where each problem reported is (each path and message once).
-	work        *workBudget
-	defSizes    map[*node]int
+	work     *workBudget
+	defSizes map[*node]int
+	// shared is what every case's world starts from, made once (cases.go sharedWorld).
+	shared      *sharedWorld
 	problemSeen map[string]int
 	canonMemo   map[canonKey]string // followcheck.go, outside any scope
 	patWords    map[string][]string // each named pattern's words (runobjects.go patternWords)
@@ -380,8 +412,12 @@ func (l *loader) bad(path, format string, a ...any) {
 	if l.work.over {
 		return // past the expansion budget: its one problem stands for what's left (budget.go)
 	}
+	if len(l.problems) >= maxProblems {
+		l.dropped++ // counted, not listed (result)
+		return
+	}
 	// A problem inside something expanded many times (a define, a step set) is reported once.
-	msg := fmt.Sprintf(format, a...)
+	path, msg := cutText(path), cutText(fmt.Sprintf(format, a...))
 	k := path + "\x00" + msg
 	if i, ok := l.problemSeen[k]; ok && i < len(l.problems) && l.problems[i] == (Problem{Path: path, Message: msg}) {
 		return // still reported (code that takes problems back, a record's proof, may have taken it)

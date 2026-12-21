@@ -540,8 +540,10 @@ question after the work is done: `{"both": [{"asked": "last"}, {"not": {"exists"
 A check that can't compile to something sax grades fails the load, never drops out: a `group` and a `when` need one
 or more `checks`, a `switch` one or more arms, each `when` arm its `checks` (`[]` to take the arm and do nothing), and
 an `otherwise` arm holds its checks as its own value. `that` needs `value`, and a list of values (`join`, `one_of`,
-`covers`, `format`'s `args`) one or more. A `format` takes widths and precisions of at most 999 and uses each arg at
-most once.
+`covers`, `format`'s `args`) one or more. A `format` takes widths and precisions of at most 999, uses each arg at
+most once, names only args it has (`%[2]s` needs two), writes `%` only as `%%` alone, and uses only fmt's verbs. A
+`join` or `format` whose text would pass 4 MiB isn't built: it reads as absent, and a check holding on it proves
+nothing.
 
 The rules that matter:
 

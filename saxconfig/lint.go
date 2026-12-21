@@ -483,9 +483,13 @@ func (l *loader) codeAdvises() bool {
 
 // warnOnce is warn, once for a path and message (a define used in several checks is read at each).
 func (l *loader) warnOnce(path, format string, a ...any) {
-	p := Problem{Path: path, Message: fmt.Sprintf(format, a...)}
-	if !slices.Contains(l.warnings, p) {
-		l.warnings = append(l.warnings, p)
+	p := Problem{Path: cutText(path), Message: cutText(fmt.Sprintf(format, a...))}
+	if l.warnedOnce == nil {
+		l.warnedOnce = map[Problem]bool{}
+	}
+	if !l.warnedOnce[p] {
+		l.warnedOnce[p] = true
+		l.addWarning(p)
 	}
 }
 
@@ -493,17 +497,25 @@ func (l *loader) warnOnce(path, format string, a ...any) {
 var recipientFields = []string{"to", "cc", "bcc", "reply_to"}
 
 // matcherWord is the matcher word m is, through use (seen guards against a define naming itself):
-// "" for none, a bare scalar, or a map of several keys.
+// "" for none, a bare scalar, or a map of several keys. Each define it follows is a step of the lint
+// walks' budget (lintStep), and it follows at most maxNesting, as compiling does: a long chain of
+// defines read from many operands costs the walks, not the load.
 func (l *loader) matcherWord(m *node, seen map[string]bool) (string, *node) {
-	if m == nil || m.kind != 'o' || len(m.keys) != 1 {
-		return "", nil
-	}
-	k := m.keys[0]
-	if v := m.obj[k]; k == "use" && v.kind == 's' && !seen[v.str] {
+	for hops := 0; ; hops++ {
+		if m == nil || m.kind != 'o' || len(m.keys) != 1 {
+			return "", nil
+		}
+		k := m.keys[0]
+		v := m.obj[k]
+		if k != "use" || v.kind != 's' || seen[v.str] {
+			return k, v
+		}
+		if hops >= maxNesting || !l.lintStep() {
+			return "", nil
+		}
 		seen[v.str] = true
-		return l.matcherWord(l.def(v.str), seen)
+		m = l.def(v.str)
 	}
-	return k, m.obj[k]
 }
 
 // holdsOnly is whether m is, or holds outside not, each, has and includes, an only_addresses: a

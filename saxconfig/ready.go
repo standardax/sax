@@ -25,6 +25,10 @@ func (l *loader) readRefusals(n *node, c sax.Credential) []ready.Refusal {
 		l.bad(n.path, "want a list of refusals, not %s", n.what())
 		return nil
 	}
+	if len(n.arr) > ready.MaxRefusals {
+		l.bad(n.path, "at most %d refusals a credential: declare the answers the product's docs or recorded attempts show", ready.MaxRefusals)
+		return nil
+	}
 	var out []ready.Refusal
 	var at []string
 	for _, rn := range n.arr {

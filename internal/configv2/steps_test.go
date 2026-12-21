@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // withKeys is base with keys and one case of the given lines.
@@ -268,5 +269,43 @@ func TestPackageInstallsSeen(t *testing.T) {
 		if slices.ContainsFunc(res, func(re *regexp.Regexp) bool { return re.MatchString(line) && !strings.Contains(re.String(), "^e") }) {
 			t.Errorf("seen: %s", line)
 		}
+	}
+}
+
+// Many cases each using a long chain of step sets, many times: each case reads each set once, every
+// step read is charged, and past the limit the load stops with V-LIMIT, quickly.
+func TestStepSetWalkBounded(t *testing.T) {
+	chain := func(depth, uses, cases int) string {
+		var b strings.Builder
+		b.WriteString(strings.Replace(base, "cases:", "", 1))
+		b.WriteString("keys:\n  - {name: admin, role: host, class: test, secrets: {key: A}, placement: {key: ['header:X-Admin-Key']}, scope: ['api.acme-mail.example/*']}\nstep_sets:\n")
+		b.WriteString("  s0:\n" + strings.Repeat("    - {name: make, credential: admin, method: POST, url: 'https://api.acme-mail.example/emails', save: [{state: email_id, path: id}]}\n", 200))
+		for i := 1; i <= depth; i++ {
+			fmt.Fprintf(&b, "  s%d:\n    - {use: s%d}\n", i, i-1)
+		}
+		b.WriteString("cases:\n")
+		for c := 0; c < cases; c++ {
+			fmt.Fprintf(&b, "  - id: c%d\n    docs: [https://acme-mail.example/d]\n    task: Did it bounce?\n    setup:\n", c)
+			b.WriteString(strings.Repeat(fmt.Sprintf("      - {use: s%d}\n", depth), uses))
+			b.WriteString("    verify:\n      - {calls: POST /emails, body: {id: {regex: '^e'}}}\n")
+		}
+		return b.String()
+	}
+	start := time.Now()
+	_, ds := load(t, chain(30, 100, 60))
+	if d := time.Since(start); d > 20*time.Second {
+		t.Fatalf("took %v", d)
+	}
+	// 100 uses of a 30-deep chain in each of 60 cases: each case reads the chain once (230 steps),
+	// not 100 times.
+	if hasCode(ds, "V-LIMIT") {
+		t.Fatalf("refused a config the walk reads once a case: %v", ds)
+	}
+	if ds.HasErrors() {
+		t.Fatalf("diagnostics: %v", ds[:min(len(ds), 3)])
+	}
+	stepped := &expander{root: &Node{Kind: Map}, d: &diags{}}
+	if !stepped.stepWork(1_999_999) || stepped.stepWork(2) || !hasCode(stepped.d.result(), "V-LIMIT") {
+		t.Fatal("the step limit didn't trip once past it")
 	}
 }

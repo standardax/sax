@@ -30,7 +30,18 @@ func (l *loader) finding(path, format string, a ...any) {
 }
 
 func (l *loader) warn(path, format string, a ...any) {
-	l.warnings = append(l.warnings, Problem{Path: path, Message: fmt.Sprintf(format, a...)})
+	l.addWarning(Problem{Path: path, Message: fmt.Sprintf(format, a...)})
+}
+
+// addWarning adds p to the warnings, its text cut (cutText), up to maxProblems of them; past it,
+// one more says how many were left out.
+func (l *loader) addWarning(p Problem) {
+	switch {
+	case len(l.warnings) < maxProblems:
+		l.warnings = append(l.warnings, Problem{Path: cutText(p.Path), Message: cutText(p.Message)})
+	case len(l.warnings) == maxProblems:
+		l.warnings = append(l.warnings, Problem{Message: "more warnings weren't listed (at most " + itoa(maxProblems) + " a load)"})
+	}
 }
 
 func (l *loader) regex(n *node) (*regexp.Regexp, bool) {
@@ -122,7 +133,7 @@ func (l *loader) readCase(n *node) (sax.Case, []srcscan.FollowUp) {
 	} else {
 		l.bad(n.path, `a case needs "wordings": [{"id": "task", "text": "..."}]`)
 	}
-	c.World = l.readWorld(n.get("world"), c.ID)
+	c.World = l.readWorld(n.get("world"), c.ID, n.path)
 	l.readReady(n, &c)
 	// The version-2 keys before the drive: its conditions, and the checks, read what they name.
 	l.readCaseV2(n, &c)
@@ -242,22 +253,68 @@ func (l *loader) noOutcomeGroup(n *node) {
 	}
 }
 
-func (l *loader) readWorld(n *node, caseID string) sax.World {
+// sharedWorld is what every case's world starts from, made once: every credential, as a slice
+// and by name, and, when no guard names its cases, every guard and their names. Cases share them
+// (a slice's capacity is its length, so an append copies); nothing writes through them.
+type sharedWorld struct {
+	creds    []sax.Credential
+	credMap  map[string]sax.Credential
+	guards   []sax.Guard // nil when a guard names its cases
+	guardSet map[string]bool
+	// cost is what a case's world costs the load (budget.go): its credentials (and their scopes,
+	// which grading reads per case), its guards and its run objects, copied or read for each case.
+	cost int
+}
+
+func (l *loader) sharedWorld() *sharedWorld {
+	if l.shared != nil {
+		return l.shared
+	}
+	sw := &sharedWorld{credMap: map[string]sax.Credential{}, cost: 1 + len(l.guardOrd) + len(l.runObjOrd)}
+	for _, name := range l.credOrd {
+		c := l.creds[name]
+		sw.creds = append(sw.creds, c)
+		sw.credMap[name] = c
+		sw.cost = satAdd(sw.cost, 1+len(c.Scope)+len(c.Secrets)+len(c.Placement))
+	}
+	sw.creds = slices.Clip(sw.creds)
+	if len(l.guardCases) == 0 {
+		sw.guardSet = map[string]bool{}
+		for _, name := range l.guardOrd {
+			sw.guards = append(sw.guards, l.guards[name])
+			sw.guardSet[l.guards[name].Name()] = true
+		}
+		sw.guards = slices.Clip(sw.guards)
+	}
+	l.shared = sw
+	return sw
+}
+
+// readWorld reads a case's world (n, nil for none) for the case caseID at at.
+func (l *loader) readWorld(n *node, caseID, at string) sax.World {
 	w := sax.World{}
+	sw := l.sharedWorld()
+	// Each case's world is every credential and guard over again: charged, so a config of many of
+	// each, and many cases, trips the budget rather than the machine.
+	if !l.spend(at, sw.cost) {
+		return w
+	}
 	// Every credential, and every guard on the case (one without "cases", or whose cases hold it),
 	// unless the case names some.
-	for _, name := range l.credOrd {
-		w.Credentials = append(w.Credentials, l.creds[name])
-	}
+	w.Credentials = sw.creds
 	l.caseID, l.scopedAway = caseID, map[string]bool{}
-	for _, name := range l.guardOrd {
-		if l.guardOn(name, caseID) {
-			w.Guards = append(w.Guards, l.guards[name])
-		} else {
-			l.scopedAway[name] = true
+	if sw.guards != nil {
+		w.Guards, l.onCase = sw.guards, sw.guardSet
+	} else {
+		for _, name := range l.guardOrd {
+			if l.guardOn(name, caseID) {
+				w.Guards = append(w.Guards, l.guards[name])
+			} else {
+				l.scopedAway[name] = true
+			}
 		}
+		l.noteOnCase(w.Guards)
 	}
-	l.noteOnCase(w.Guards)
 	if n == nil || !l.object(n, "world") {
 		// No world of its own: the run_objects kinds still clean up after it.
 		sr := newStepRunner(l, w.Credentials)
@@ -321,14 +378,21 @@ func (l *loader) readWorld(n *node, caseID string) sax.World {
 			}
 		}
 	}
-	l.noteOnCase(w.Guards)
+	if n.get("guards") != nil {
+		l.noteOnCase(w.Guards)
+	}
 	l.readWorldData(n, &w)
-	if n.get("credentials") == nil {
+	serverOwns := func(c sax.Credential) bool {
+		return slices.ContainsFunc(w.MCP, func(m sax.MCPServer) bool { return m.Credential != nil && m.Credential.Name == c.Name })
+	}
+	if n.get("credentials") == nil && slices.ContainsFunc(w.Credentials, serverOwns) {
 		// A credential an MCP server takes is that server's: given to the agent only when
-		// world.credentials names it, so a local server's key stays out of the agent's reach.
-		w.Credentials = slices.DeleteFunc(w.Credentials, func(c sax.Credential) bool {
-			return slices.ContainsFunc(w.MCP, func(m sax.MCPServer) bool { return m.Credential != nil && m.Credential.Name == c.Name })
-		})
+		// world.credentials names it, so a local server's key stays out of the agent's reach. The
+		// shared list is copied first (DeleteFunc writes in place), and the copy charged.
+		if !l.spend(at, len(w.Credentials)) {
+			return w
+		}
+		w.Credentials = slices.DeleteFunc(slices.Clone(w.Credentials), serverOwns)
 	}
 	steps := newStepRunner(l, w.Credentials)
 	reset, words, setupSteps := steps.compile(n.get("setup"), false)
