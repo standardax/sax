@@ -3117,7 +3117,10 @@ func (t *T) Helper()
     caller's line.
 
 func (t *T) Holds(a Assertion) bool
-    Holds evaluates a, for metrics and notes. It never records a verdict.
+    Holds evaluates a, for metrics and notes. It never records a verdict,
+    and a judge's outage on it voids nothing (as with Metric). To branch on an
+    assertion, use Branch, When or Switch (an undecided condition voids or fails
+    what it gates), or Record.Holds, whose outage voids the run.
 
 func (t *T) Metric(name string, v any)
     Metric records a value for reports and comparisons: a number, a bool,
