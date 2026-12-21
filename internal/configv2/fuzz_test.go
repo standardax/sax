@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/metrics"
-	"strconv"
 	"testing"
 	"time"
 )
@@ -21,8 +20,8 @@ func allocated() uint64 {
 const maxFuzzAlloc = 512 << 20
 
 // Any source, YAML or JSON, loads or is refused with diagnostics, in bounded time and memory, and
-// never crashes. Each input is written to a folder of its own, made inside one made once, so an
-// include or a folder it names reads nothing outside it, nor an earlier input. A key whose class is
+// never crashes. Each input is written to one folder made once, alone in it, so an include or a
+// folder it names reads nothing outside it, nor an earlier input. A key whose class is
 // live always expands live (-allow-live reads it).
 func FuzzLoad(f *testing.F) {
 	for _, s := range []string{
@@ -37,21 +36,19 @@ func FuzzLoad(f *testing.F) {
 		f.Add(s[0] == '{', []byte(s))
 	}
 	dir := f.TempDir()
-	n := 0
 	f.Fuzz(func(t *testing.T, json bool, b []byte) {
 		if len(b) > 64<<10 {
 			return
 		}
-		n++
-		sub := filepath.Join(dir, strconv.Itoa(n))
-		if err := os.Mkdir(sub, 0o700); err != nil {
+		name, other := "sax.yaml", "sax.json"
+		if json {
+			name, other = other, name
+		}
+		// The folder holds this input alone: the other name, an earlier input's, is taken away.
+		if err := os.Remove(filepath.Join(dir, other)); err != nil && !os.IsNotExist(err) {
 			t.Fatal(err)
 		}
-		name := "sax.yaml"
-		if json {
-			name = "sax.json"
-		}
-		p := filepath.Join(sub, name)
+		p := filepath.Join(dir, name)
 		if err := os.WriteFile(p, b, 0o600); err != nil {
 			t.Fatal(err)
 		}
