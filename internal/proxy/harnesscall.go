@@ -279,6 +279,30 @@ func callFields(b []byte) (map[string]json.RawMessage, bool) {
 	return out, true
 }
 
+// requestMaxOut is the most output tokens a model call's body asks for: Anthropic's and Chat
+// Completions' max_tokens (max_completion_tokens), the Responses API's max_output_tokens, Gemini's
+// generationConfig.maxOutputTokens; 0 when it names none.
+func requestMaxOut(f map[string]json.RawMessage) int64 {
+	var n int64
+	for _, k := range []string{"max_tokens", "max_completion_tokens", "max_output_tokens"} {
+		var v int64
+		if json.Unmarshal(f[k], &v) == nil {
+			n = max(n, v)
+		}
+	}
+	for _, k := range []string{"generationconfig", "generation_config"} {
+		if g, ok := callFields(f[k]); ok {
+			for _, gk := range []string{"maxoutputtokens", "max_output_tokens"} {
+				var v int64
+				if json.Unmarshal(g[gk], &v) == nil {
+					n = max(n, v)
+				}
+			}
+		}
+	}
+	return n
+}
+
 // startsBackgroundWork reports whether a Responses call may start work that outlives its answer
 // (OpenAI's background mode, which keeps spending after the run): a body that can't be read for
 // it, or one whose "background" is anything but false or null.

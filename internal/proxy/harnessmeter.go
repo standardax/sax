@@ -508,6 +508,7 @@ func (p *Proxy) admitMetered(w http.ResponseWriter, r *http.Request, e *entry) b
 				p.forbid(w, e)
 				return false
 			}
+			e.reqMaxOut = requestMaxOut(f)
 			reason, why = p.hm.refuseRequest(e.reqModel, f)
 		}
 		if why != "" {

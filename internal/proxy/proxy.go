@@ -365,9 +365,10 @@ type entry struct {
 	// the harness's real key.
 	call *HarnessCall
 	// callSlot: the metered call holds one of the meter's slots, given back when it ends (handle).
-	callSlot bool
-	metered  bool   // a metered call admitted: its exchange counts toward the meter's drain
-	reqModel string // the model a metered call's request named ("" when unknown)
+	callSlot  bool
+	metered   bool   // a metered call admitted: its exchange counts toward the meter's drain
+	reqModel  string // the model a metered call's request named ("" when unknown)
+	reqMaxOut int64  // the most output tokens it asked for (requestMaxOut), 0 when unknown
 	// callSent: the provider had a metered call's whole request, and hasn't refused it with a 429
 	// or 503 since (providerTransport): with no answer, its spend is unknown (upstreamError).
 	callSent atomic.Bool
@@ -1113,6 +1114,7 @@ func (p *Proxy) inbound(r *http.Request, e *entry, resp *http.Response) error {
 	}
 	if e.call != nil && e.call.Meter != "" && resp.StatusCode/100 == 2 {
 		cm := newCallMeter(e.call.Meter, e.reqModel, e.call.PerCallUSD, resp.Header.Get("Content-Type"), resp.Header.Get("Content-Encoding"))
+		cm.maxOut = e.reqMaxOut
 		cm.hm = p.hm
 		resp.Body = &meterReader{rc: resp.Body, cm: cm, left: declaredLength(resp.Header), done: p.hm.count}
 	}

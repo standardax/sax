@@ -800,8 +800,10 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   Gemini chunk with a choice or candidate) that then ends in an error is unmetered, what it read still counted, when
   it reported no input before the error (or a search it ran went unreported); one that did (an Anthropic
   `message_start`, a Gemini chunk's `usageMetadata`) is priced as a partial answer, conservatively, and the run goes on: its reported input at the full
-  input rate (cached tokens included), its cache writes as reported, and the more of its reported output and one
-  token per byte of the output it streamed, counted in `harness-spend.json`'s `partial`
+  input rate (cached tokens included), its cache writes as reported, the more of its reported output and one
+  token per byte of the output it streamed, its thinking (billed whole, streamed summarized) at the most output the
+  request asked for (unmetered when it named none), and for Gemini with Google Search allowed, one search; an error
+  after the answer's end changes nothing, counted in `harness-spend.json`'s `partial`
   (`TestHarnessPartialAnswerPriced`, `TestHarnessPartialNeedsItsInput`); a token count isn't metered. A call asking for a premium service (a
   `service_tier` other than `auto`, `default`, `flex` or `standard_only`, a `speed` other than `standard`, an
   `inference_geo` other than `global`), billed at a

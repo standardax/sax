@@ -34,6 +34,12 @@ func TestHarnessPartialAnswerPriced(t *testing.T) {
 			"data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"" + text + "\"}]}}],\"usageMetadata\":{\"promptTokenCount\":1000000,\"cachedContentTokenCount\":500000,\"candidatesTokenCount\":10}}\n\n" +
 				"data: {\"error\":{\"code\":503,\"status\":\"UNAVAILABLE\"}}\n\n",
 			2.0 + 2000*12/1e6},
+		{"anthropic thinking cut: its output at the max_tokens asked for", "/v1/messages", `{"model":"claude-haiku-5-5","stream":true,"max_tokens":32000}`,
+			"event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-haiku-5-5\",\"usage\":{\"input_tokens\":1000,\"output_tokens\":1}}}\n\n" +
+				"event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\"}}\n\n" +
+				"event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"hmm\"}}\n\n" +
+				"event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\"}}\n\n",
+			1000*1/1e6 + 32000*5/1e6},
 	} {
 		stream := c.stream
 		e := meterEnv(t, 10, func(w http.ResponseWriter, r *http.Request) {
@@ -72,6 +78,14 @@ func TestHarnessPartialNeedsItsInput(t *testing.T) {
 			"event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-haiku-5-5\",\"usage\":{\"input_tokens\":1000,\"output_tokens\":1}}}\n\n" +
 				"event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n" +
 				"event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"api_error\"}}\n\n", 0, 0},
+		{"chat without usage, an error after [DONE]", "/v1/chat/completions",
+			"data: {\"model\":\"gpt-6.2-sol\",\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\ndata: [DONE]\n\ndata: {\"error\":{\"message\":\"x\"}}\n\n", 1, 0},
+		{"responses cancelled without usage, then an error", "/v1/responses",
+			"event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"r\"}}\n\nevent: response.cancelled\ndata: {\"type\":\"response.cancelled\",\"response\":{\"id\":\"r\",\"status\":\"cancelled\"}}\n\nevent: error\ndata: {\"type\":\"error\"}\n\n", 1, 0},
+		{"anthropic thinking cut, no max_tokens", "/v1/messages",
+			"event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-haiku-5-5\",\"usage\":{\"input_tokens\":1000,\"output_tokens\":1}}}\n\n" +
+				"event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"redacted_thinking\",\"data\":\"x\"}}\n\n" +
+				"event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\"}}\n\n", 1, 0},
 		{"chat error after [DONE]", "/v1/chat/completions",
 			"data: {\"model\":\"gpt-6.2-sol\",\"choices\":[{\"delta\":{\"content\":\"hi\"}}],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":1}}\n\ndata: [DONE]\n\ndata: {\"error\":{\"message\":\"x\"}}\n\n", 0, 0},
 	} {
@@ -84,12 +98,29 @@ func TestHarnessPartialNeedsItsInput(t *testing.T) {
 		body := `{"model":"claude-haiku-5-5","stream":true}`
 		if strings.HasPrefix(c.path, "/v1beta") {
 			body = `{"contents":[]}`
-		} else if strings.HasPrefix(c.path, "/v1/chat") {
+		} else if strings.HasPrefix(c.path, "/v1/chat") || c.path == "/v1/responses" {
 			body = `{"model":"gpt-6.2-sol","stream":true}`
 		}
 		e.harnessCall(c.path, body)
 		if hs := e.harnessSpend(); hs.Unmetered != c.unmetered || hs.Partial != c.partial {
 			t.Errorf("%s: %+v, want unmetered %d partial %d", c.name, hs, c.unmetered, c.partial)
 		}
+	}
+}
+
+// A Gemini answer cut before its end, on a harness allowed Google Search, is priced with one
+// search: a grounded answer's search is reported only with its last chunks.
+func TestHarnessPartialGeminiSearch(t *testing.T) {
+	cfg := meterConfig(10)
+	cfg.Harness.ProviderTools = []string{ToolGeminiGoogleSearch}
+	e := newEnv(t, cfg, map[string]http.HandlerFunc{"api.model.test": func(w http.ResponseWriter, r *http.Request) {
+		io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"hi\"}]}}],\"usageMetadata\":{\"promptTokenCount\":1000,\"candidatesTokenCount\":1}}\n\n"+
+			"data: {\"error\":{\"code\":503}}\n\n")
+	}})
+	e.harnessCall("/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse", `{"contents":[]}`)
+	if hs := e.harnessSpend(); hs.Partial != 1 || !near(hs.USD, 1000*2/1e6+2*12/1e6+35/1e3) {
+		t.Errorf("%+v, want one partial call with one search", hs)
 	}
 }
