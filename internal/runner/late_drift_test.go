@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -72,5 +73,38 @@ func TestShrunkRequestsFileIsIncomplete(t *testing.T) {
 	r.lateRequests()
 	if !strings.Contains(r.rec.Incomplete, "fewer than the 2 already read") {
 		t.Errorf("incomplete %q", r.rec.Incomplete)
+	}
+}
+
+// failStopInstance is a fakeInstance whose proxy doesn't stop cleanly.
+type failStopInstance struct{ *fakeInstance }
+
+func (f failStopInstance) StopProxy(context.Context, time.Duration) error {
+	return errors.New("docker stop: daemon timed out")
+}
+
+// A proxy that didn't stop cleanly before its last files were read may have left a request in
+// flight out of its record: the run is incomplete, never graded as whole.
+func TestProxyStopFailureIsIncomplete(t *testing.T) {
+	inst := failStopInstance{&fakeInstance{files: map[string]string{}, proxy: map[string][]byte{}}}
+	r := &run{ctx: context.Background(), sb: inst, spec: Spec{Harness: "codex"}, isolation: noIsolation(),
+		rec: &rec.Record{Started: time.Now(), Turns: []rec.Turn{{Name: "start"}}}}
+	b, _ := json.Marshal(proxy.Line{T: time.Now(), Request: rec.Request{Method: "GET", URL: "https://api.example.com/a", Status: 200}})
+	inst.proxy["requests.jsonl"] = append(b, '\n')
+	r.collect()
+	r.quiesce(context.Background())
+	r.lateRequests()
+	if !strings.Contains(r.rec.Incomplete, "didn't stop cleanly") {
+		t.Errorf("incomplete %q", r.rec.Incomplete)
+	}
+	// One that stopped: whole.
+	ok := &fakeInstance{files: map[string]string{}, proxy: map[string][]byte{"requests.jsonl": append(b, '\n')}}
+	r = &run{ctx: context.Background(), sb: ok, spec: Spec{Harness: "codex"}, isolation: noIsolation(),
+		rec: &rec.Record{Started: time.Now(), Turns: []rec.Turn{{Name: "start"}}}}
+	r.collect()
+	r.quiesce(context.Background())
+	r.lateRequests()
+	if r.rec.Incomplete != "" {
+		t.Errorf("a clean stop: incomplete %q", r.rec.Incomplete)
 	}
 }

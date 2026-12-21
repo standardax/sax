@@ -326,6 +326,7 @@ func (r *run) quiesce(ctx context.Context) {
 	_ = r.sb.Kill(ctx)
 	if err := r.sb.StopProxy(ctx, proxy.ShutdownGrace+5*time.Second); err != nil {
 		r.notes = append(r.notes, "stopping the proxy before reading its last files: "+err.Error())
+		r.proxyStopErr = err // a request in flight may not be in its record: lateRequests
 	}
 	r.rotMu.Lock()
 	r.quiesceDone = true

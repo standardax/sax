@@ -165,3 +165,21 @@ func TestProductPagesOpenedSkipsTheFollowUp(t *testing.T) {
 		t.Errorf("the pick's fetch: %v", got)
 	}
 }
+
+// A limit's stop followed by a second fault (a record lost after it: LaterFault) isn't a limit
+// failure in fix: sax didn't observe the run whole, so the arm stays incomplete and its pair is
+// dropped. Grade skipped because the limit stopped the run (Unobserved alone) is still a limit
+// failure.
+func TestFixLaterFaultLimitStopStaysIncomplete(t *testing.T) {
+	stopped := &rec.Record{Case: "use/refund", Harness: rec.Harness{Name: "claude-code"}, Stopped: "timeout", Incomplete: "stopped by the timeout", Unobserved: true, LaterFault: true}
+	v := cutVerdict(false, false)
+	arm := limitFails(newReportRun("a", nil, &v, stopped, nil))
+	if arm.Incomplete == "" || arm.Passed {
+		t.Fatalf("a later fault: %+v", arm)
+	}
+	stopped.LaterFault = false // Unobserved only because Grade was skipped
+	arm = limitFails(newReportRun("a", nil, &v, stopped, nil))
+	if arm.Incomplete != "" || arm.Passed {
+		t.Fatalf("grade skipped by the stop: %+v", arm)
+	}
+}

@@ -105,10 +105,17 @@ func (s *Sandbox) ReadProxyFileFrom(ctx context.Context, name string, off int64)
 	if werr != nil {
 		return nil, werr
 	}
-	if int64(len(whole)) <= off {
-		return nil, nil
+	if int64(len(whole)) < off {
+		return nil, shorterThanRead(name, int64(len(whole)), off)
 	}
 	return whole[off:], nil
+}
+
+// shorterThanRead is the error for a proxy file now shorter than what was read of it (off): the
+// proxy only appends, so what's past off can't be told from what was lost. The caller reads it
+// whole again, and its own check says the record is damaged.
+func shorterThanRead(name string, size, off int64) error {
+	return fmt.Errorf("sandbox: the proxy's %s holds %d bytes, fewer than the %d already read", name, size, off)
 }
 
 // readFileFrom is path's content past off, at most maxProxyFile-off bytes; a missing file whose
@@ -122,6 +129,11 @@ func readFileFrom(path string, off int64, saveErr error) ([]byte, error) {
 		return nil, err
 	}
 	defer f.Close()
+	if fi, err := f.Stat(); err != nil {
+		return nil, err
+	} else if fi.Size() < off {
+		return nil, shorterThanRead(filepath.Base(path), fi.Size(), off)
+	}
 	if _, err := f.Seek(off, io.SeekStart); err != nil {
 		return nil, err
 	}

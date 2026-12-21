@@ -196,15 +196,20 @@ func oneFile(r io.Reader, name string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(tr, h.Size))
 }
 
+// errProxyOutGone is saveProxyOut's error when the proxy's container (or its out_dir) isn't there:
+// nothing to save, which for a proxy that started means its files were lost. It never wraps
+// fs.ErrNotExist: a reader must not take the files it held for files never written.
+var errProxyOutGone = errors.New("sandbox: the proxy's container or its out_dir was gone when its files were saved")
+
 // saveProxyOut copies the proxy's out_dir to the host's dir: its regular files, never the
-// SecretFiles (real tokens). A container (or out_dir) that isn't there has nothing to save. A
-// file is written under its own name only once it's whole: one whose copy failed is left as
-// name+IncompleteSuffix, and the error names it.
+// SecretFiles (real tokens). A container (or out_dir) that isn't there has nothing to save
+// (errProxyOutGone). A file is written under its own name only once it's whole: one whose copy
+// failed is left as name+IncompleteSuffix, and the error names it.
 func saveProxyOut(ctx context.Context, container, dir string) error {
 	serr, err, msg := cpOut(ctx, container, ProxyOutDir, func(r io.Reader) error { return writeProxyFiles(r, dir) })
 	if err != nil {
 		if serr == nil && (cpPathMissing(msg) || cpContainerGone(msg)) {
-			return nil
+			return errProxyOutGone
 		}
 		if serr != nil {
 			return fmt.Errorf("sandbox: saving the proxy's files: %v: %s: %w", err, msg, serr)
