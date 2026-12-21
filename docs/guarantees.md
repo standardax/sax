@@ -696,11 +696,17 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   signal them to live past the kill; Modal's kill stops every process of the agent's user, keeping none), so no process the agent left running acts
   after the session unrecorded (a request still in flight when the session's were taken is in the session's record:
   the lines read before the first grading command starts, or after the sandbox stops when there's none, are the
-  session's; a line read later is placed by its arrival on the sandbox clock's skew read at collect: one that arrived
-  after a grading command started, or less than 3 seconds (maxSkew and the reading's error) before its start, is that
-  command's, so a grading request is never filed as the agent's; with the sandbox's clock unread such a line goes with
-  the last command started, and a note says so: `TestInFlightRequestsAreTheSessions`,
-  `TestDriftNeverFilesAGradingRequestAsTheSessions`),
+  session's; in a case with Grade, the proxy stamps each request but the harness's with the stage it arrived in, read
+  from a file the host writes before each grading command starts (the agent's container's by the stage its connection
+  was accepted in, the browser's by the stage it arrives in, a local MCP server's and the person's as the session's),
+  and a line read later is filed by its stamp, never by clocks: a session request in flight is the session's however
+  late its line, a command's own request is the command's whatever the clocks say, and the host failing to write the
+  stage leaves the run incomplete with the command not run. A line with no stamp, or one whose stamp the proxy
+  couldn't read, is placed by its arrival on the sandbox clock; one within 3 seconds of a grading command's start
+  either side, or with the sandbox's clock unread, can't be told and makes the run incomplete; so does a browser whose
+  pages couldn't be closed before grading: `TestStageStamped`, `TestStageUnreadableFile`,
+  `TestStampedLinesPlacedByStage`, `TestUnstampedLinesNearAStartAreAmbiguous`, `TestGradeStageMustBeSet`,
+  `TestInFlightRequestsAreTheSessions`, `TestDriftNeverFilesAGradingRequestAsTheSessions`),
   nor forges or reads grading's files (`TestLeftoverProcessesStopped`,
   `TestKillProcessesDocker`, `TestContainerProcessesArentTheAgents`), even with the agent at its process
   limit, where Docker's backend kills from a helper container sharing the agent's processes (`TestResourceLimitsDocker`,

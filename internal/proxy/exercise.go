@@ -134,11 +134,14 @@ func (p *Proxy) requestPhase(m acceptMark) string {
 type acceptedKey struct{}
 
 // acceptState is an explicit proxy connection's acceptMark.
-type acceptState struct{ mark acceptMark }
+type acceptState struct {
+	mark  acceptMark
+	stage string // the run's stage when it was accepted (stage.go)
+}
 
 // acceptConn is the outer server's ConnContext: the exercise's mark when c was accepted.
 func (p *Proxy) acceptConn(ctx context.Context, _ net.Conn) context.Context {
-	return context.WithValue(ctx, acceptedKey{}, &acceptState{mark: p.acceptNow()})
+	return context.WithValue(ctx, acceptedKey{}, &acceptState{mark: p.acceptNow(), stage: p.stage()})
 }
 
 // acceptedMark is the mark of the connection r came on: its tunnel's (a CONNECT's, a transparent

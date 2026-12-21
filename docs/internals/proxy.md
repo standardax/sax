@@ -389,6 +389,16 @@ refuses the charge. Of two charges racing for the last of the cap at least one s
 both; each side lets one response-priced request through at a time, so such requests pass the cap by at most two
 calls, one a side (`TestSharedVendorCap`, `TestSharedVendorCapRace`, `TestSharedCapUncountedAndPerResponsePost`).
 
+Stages (`"stamp_stage"`, which needs `"host_spend_file"`; the runner sets both in a case with Grade): the host
+writes `"grade": "<command>"` before each grading command starts, once every process of the agent's (and of the
+command before) is stopped. Each request but the harness's is stamped `"stage"`: `"session"`, `"grade:<command>"`,
+or `"unknown"` when the file couldn't be read (tried for a quarter second). The agent's container's requests take
+the stage their connection was accepted in (an explicit proxy connection's, a CONNECT's, a transparent one's), so a
+request queued on an older connection, or a CONNECT that closes later, keeps the older stage; World.Browser's take
+the stage they arrive in; a local MCP server's and the person's are the session's (both stopped before grading). The
+runner files a line it reads after a command started by its stage (`placeLate`), never by clocks
+(`TestStageStamped`, `TestStageUnreadableFile`, `TestStageNeedsTheConfig`).
+
 Grading's own cap (`"grade_vendor_usd"` above 0, which needs `"host_spend_file"`): the proxy keeps two counts, the
 agent's under `"vendor_usd"` and grading's under its own cap. A charged request (only one a charge matches) reads the
 host file until it says `"grading": true`, which the runner writes once Grade begins and the meter's posts keep;

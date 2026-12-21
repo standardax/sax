@@ -130,7 +130,8 @@ func (p *Proxy) serveTransparent(ln net.Listener, port int) {
 			continue
 		}
 		ex := p.acceptNow() // at accept: a connection from before the exercise is the agent's
-		go p.transparentConn(c, port, ex)
+		st := p.stage()     // and the run's stage then (stage.go)
+		go p.transparentConn(c, port, ex, st)
 	}
 }
 
@@ -139,7 +140,7 @@ func (p *Proxy) serveTransparent(ln net.Listener, port int) {
 // acceptance said of the exercise, exercise.go). Its source is
 // the browser's or the person's when it comes from their sidecar, else the agent's: proxy
 // credentials are never read here.
-func (p *Proxy) transparentConn(c net.Conn, port int, ex acceptMark) {
+func (p *Proxy) transparentConn(c net.Conn, port int, ex acceptMark, stage string) {
 	if !p.pend.add(c) {
 		return
 	}
@@ -154,7 +155,7 @@ func (p *Proxy) transparentConn(c net.Conn, port int, ex acceptMark) {
 	}
 	if first[0] != 0x16 {
 		c.SetReadDeadline(time.Time{})
-		p.innerLn.push(&tunnelConn{Conn: pc, scheme: "http", source: source, port: port, exercise: ex})
+		p.innerLn.push(&tunnelConn{Conn: pc, scheme: "http", source: source, port: port, exercise: ex, stage: stage})
 		return
 	}
 	var name string
@@ -176,7 +177,7 @@ func (p *Proxy) transparentConn(c net.Conn, port int, ex acceptMark) {
 		return
 	}
 	c.SetDeadline(time.Time{})
-	p.innerLn.push(&tunnelConn{Conn: tc, scheme: "https", target: name, source: source, port: port, exercise: ex})
+	p.innerLn.push(&tunnelConn{Conn: tc, scheme: "https", target: name, source: source, port: port, exercise: ex, stage: stage})
 }
 
 // transparentRequest serves one request on a transparent connection. Only origin-form requests
@@ -226,7 +227,7 @@ func (p *Proxy) refuse(w http.ResponseWriter, r *http.Request, tc *tunnelConn, h
 	if tc.scheme == "https" {
 		u = "https://" + tc.target + r.URL.EscapedPath()
 	}
-	q := rec.Request{Method: r.Method, URL: p.sec.redactURL(u), Status: status, Source: tc.source}
+	q := rec.Request{Method: r.Method, URL: p.sec.redactURL(u), Status: status, Source: tc.source, Stage: p.stageFor(tc.source, tc.stage)}
 	if tc.source == "" {
 		// The app's refused request is still the app's (exercise.go).
 		if ph := p.requestPhase(tc.exercise); ph != "" {
