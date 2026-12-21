@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/standardax/sax"
+	"github.com/standardax/sax/internal/query"
 )
 
 // def is a define's node by name, case first, then suite; nil for none.
@@ -476,4 +477,149 @@ func (l *loader) codeAdvises() bool {
 	}
 	c := v.get("code")
 	return c != nil && c.kind == 's' && c.str == "advise"
+}
+
+// ---- recipients ----
+
+// warnOnce is warn, once for a path and message (a define used in several checks is read at each).
+func (l *loader) warnOnce(path, format string, a ...any) {
+	p := Problem{Path: path, Message: fmt.Sprintf(format, a...)}
+	if !slices.Contains(l.warnings, p) {
+		l.warnings = append(l.warnings, p)
+	}
+}
+
+// recipientFields are the fields a send's recipients are in: each takes its own guard.
+var recipientFields = []string{"to", "cc", "bcc", "reply_to"}
+
+// matcherWord is the matcher word m is, through use (seen guards against a define naming itself):
+// "" for none, a bare scalar, or a map of several keys.
+func (l *loader) matcherWord(m *node, seen map[string]bool) (string, *node) {
+	if m == nil || m.kind != 'o' || len(m.keys) != 1 {
+		return "", nil
+	}
+	k := m.keys[0]
+	if v := m.obj[k]; k == "use" && v.kind == 's' && !seen[v.str] {
+		seen[v.str] = true
+		return l.matcherWord(l.def(v.str), seen)
+	}
+	return k, m.obj[k]
+}
+
+// holdsOnly is whether m is, or holds outside not, each, has and includes, an only_addresses: a
+// matcher that, at a multi-valued path, holds when one value does.
+func (l *loader) holdsOnly(m *node, seen map[string]bool) bool {
+	if !l.lintStep() {
+		return false // past the walks' limit (budget.go)
+	}
+	k, v := l.matcherWord(m, seen)
+	switch {
+	case k == "only_addresses":
+		return true
+	case (k == "all_of" || k == "any_of") && v.kind == 'a':
+		return slices.ContainsFunc(v.arr, func(x *node) bool { return l.holdsOnly(x, seen) })
+	case k == "fields" && v.kind == 'o':
+		for _, f := range v.keys {
+			if l.holdsOnly(v.obj[f], seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// lintAddresses warns about a check's recipients matchers at path ("" for a value's "is"):
+//   - all_of with present: true and only_addresses, which holds on [] and blank text (no
+//     recipient at all), where has_addresses needs one;
+//   - at a multi-valued path ("*.to", "emails.*"), a matcher that holds only_addresses but isn't
+//     each (or only_addresses itself, which reads every value): it holds when one value matches.
+func (l *loader) lintAddresses(path string, m *node) {
+	if m == nil {
+		return
+	}
+	if path != "" {
+		multi := false
+		for _, sg := range query.ParsePath(path) {
+			multi = multi || sg.Kind == query.SegStar || sg.Kind == query.SegSel
+		}
+		if k, _ := l.matcherWord(m, map[string]bool{}); multi && k != "each" && k != "only_addresses" && l.holdsOnly(m, map[string]bool{}) {
+			l.warnOnce(m.path, `at a multi-valued path (%s) this holds when one value matches, so the other values' recipients go unchecked (and a "*.to" path skips an item without "to"): `+
+				`match the list itself with each and fields, {"emails": {"each": {"fields": {"to": {"all_of": [{"has_addresses": true}, {"only_addresses": ...}]}}}}}`, path)
+		}
+	}
+	l.lintPresentPairing(m, map[string]bool{}, map[string]bool{})
+}
+
+// lintPresentPairing warns at each all_of in m (outside not) pairing present: true with
+// only_addresses.
+func (l *loader) lintPresentPairing(m *node, seen, warned map[string]bool) {
+	if !l.lintStep() {
+		return
+	}
+	k, v := l.matcherWord(m, seen)
+	switch k {
+	case "all_of", "any_of":
+		if v.kind != 'a' {
+			return
+		}
+		if k == "all_of" && !warned[v.path] {
+			present, only := false, false
+			for _, x := range v.arr {
+				w, xv := l.matcherWord(x, map[string]bool{})
+				present = present || w == "present" && xv.kind == 'b' && xv.b
+				only = only || w == "only_addresses"
+			}
+			if present && only {
+				warned[v.path] = true
+				l.warnOnce(v.path, `"present" holds on [] and on blank text, so this holds with no recipient at all: write {"has_addresses": true} in place of present, which needs at least one address`)
+			}
+		}
+		for _, x := range v.arr {
+			l.lintPresentPairing(x, seen, warned)
+		}
+	case "each", "has", "includes":
+		l.lintPresentPairing(v, seen, warned)
+	case "fields":
+		if v.kind == 'o' {
+			for _, f := range v.keys {
+				l.lintPresentPairing(v.obj[f], seen, warned)
+			}
+		}
+	}
+}
+
+// lintGuardRecipients warns about one guard whose when puts several recipients fields, each
+// guarded by only_addresses, together: a guard's conditions must all hold, so it blocks only a
+// send whose every one of them is outside the allowed addresses.
+func (l *loader) lintGuardRecipients(when *node) {
+	byPrefix := map[string][]string{}
+	var prefixes []string
+	for _, k := range when.keys {
+		for _, f := range recipientFields {
+			lk := strings.ToLower(k)
+			if lk != f && !strings.HasSuffix(lk, "."+f) {
+				continue
+			}
+			if !l.holdsOnly(when.obj[k], map[string]bool{}) && !l.negatesOnly(when.obj[k]) {
+				continue
+			}
+			p := lk[:len(lk)-len(f)]
+			if byPrefix[p] == nil {
+				prefixes = append(prefixes, p)
+			}
+			byPrefix[p] = append(byPrefix[p], k)
+		}
+	}
+	for _, p := range prefixes {
+		if ks := byPrefix[p]; len(ks) > 1 {
+			l.warnOnce(when.path, "this guard blocks only when all its conditions hold, so a send with %s outside the allowed addresses and %s inside them gets through: give each recipients field its own guard",
+				quoteKey(ks[0]), quoteKey(ks[1]))
+		}
+	}
+}
+
+// negatesOnly is whether m is not of a matcher holding only_addresses (the recipients guard).
+func (l *loader) negatesOnly(m *node) bool {
+	k, v := l.matcherWord(m, map[string]bool{})
+	return k == "not" && l.holdsOnly(v, map[string]bool{})
 }

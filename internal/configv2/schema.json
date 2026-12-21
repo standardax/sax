@@ -3580,6 +3580,18 @@
         {
           "type": "object",
           "properties": {
+            "has_addresses": {
+              "const": true
+            }
+          },
+          "required": [
+            "has_addresses"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
             "has": {
               "$ref": "#/$defs/matcher"
             }

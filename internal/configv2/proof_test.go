@@ -563,7 +563,7 @@ func TestMatcherRegistry(t *testing.T) {
 	sample := map[string]string{"m": `{eq: x}`, "ms": `[{eq: x}]`, "map": `{f: {eq: x}}`, "list": `[a]`, "pair": `[1, 5]`,
 		"saved": `ids`, "regex": `'^e'`, "true": `true`, "value": `5`}
 	// The words that never say what a value is, whatever their operand.
-	notPositive := map[string]bool{"only_addresses": true, "len": true, "chars": true, "present": true, "absent": true,
+	notPositive := map[string]bool{"only_addresses": true, "has_addresses": true, "len": true, "chars": true, "present": true, "absent": true,
 		"not": true, "lte": true}
 	for _, w := range matcherWords {
 		kind := matcherOperands[w]

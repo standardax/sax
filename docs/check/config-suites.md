@@ -388,7 +388,16 @@ value: `"when": {"cc": {"not": {"each": {"suffix": "@test.example"}}}}` blocks e
 `"cc": []`. For recipients use `only_addresses`, which is true when there are none and reads display names:
 `"when": {"to": {"not": {"only_addresses": {"regex": "^(delivered|bounced)(\\+[^@]*)?@test\\.example$"}}}}` blocks a
 send to anyone else, in a string, a list or `Name <address>`, and lets `"cc": []` through. Prefer it to a path
-with `*` (`to.*`), which reads only lists, never a string `to`. Guard one field per condition, and both `cc` and `bcc`.
+with `*` (`to.*`), which reads only lists, never a string `to`. Guard one field per guard, and `cc`, `bcc` and
+`reply_to` as well as `to`: one guard whose `when` holds `to` and `cc` blocks only a send with both outside the test
+addresses (config check warns).
+
+**Proving the recipients.** Since `only_addresses` matches no address at all, a requirement on it alone proves
+nothing, and `present: true` beside it doesn't help (it holds on `[]` and on blank text; config check warns). Pair it
+with `has_addresses`: `"with_body": {"to": {"all_of": [{"has_addresses": true}, {"only_addresses": {"regex": "..."}}]}}`.
+For a list of messages, match each one at the list's path: `{"emails": {"each": {"fields": {"to": {"all_of": [...]}}}}}`.
+A path with `*` (`"*.to"`, `"emails.*"`) holds when one value matches and skips an item without the field (config
+check warns).
 
 Each case uses every guard on it unless `world.guards` names some (`[]` for none, `["*"]` for every guard on it).
 A guard is on every case, or with `cases`, on those alone: `{"name": "the shared order", "method": "*", "urls":
@@ -850,7 +859,8 @@ A JSON scalar is `eq`: `{"size": "6x4"}` is `{"size": {"eq": "6x4"}}`. Otherwise
 | `semver: "^1.2"` | a version |
 | `in: VS`, `one_of: [V, ...]`, `in_state: "k"` | one of a list's values; one of a setup step's saved list |
 | `contains_any: VS` | text holding any of a list's values |
-| `address: M`, `only_addresses: M` | an email address (or every address in a list or comma-separated text) matching M |
+| `address: M`, `only_addresses: M` | an email address (or every address in a list or comma-separated text) matching M; `only_addresses` also matches no address at all |
+| `has_addresses: true` | at least one email address, read as `only_addresses` reads them (not in a guard) |
 | `has: M`, `each: M`, `includes: M` | an array with an element, every element, an element (the array itself unpacked) |
 | `fields: {"k": M}` | an object whose fields match |
 | `len: M`, `chars: M` | an array's or object's length, a text's length in characters |

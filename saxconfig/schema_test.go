@@ -218,7 +218,7 @@ var kindTypes = map[string]map[string]string{
 		"hook": "string", "stray_writes": "#stray_writes", "transition": "#transition", "as": "string", "role": "string"},
 	"matcher": {"eq": "#value", "contains": "#value", "contains_fold": "#value", "word": "#value", "mention": "#value", "prefix": "#value",
 		"suffix": "#value", "fold": "#value", "same_code": "#value", "regex": "#value", "in": "#value", "one_of": "values",
-		"in_state": "string", "address": "#matcher", "only_addresses": "#matcher", "present": "true", "absent": "true",
+		"in_state": "string", "address": "#matcher", "only_addresses": "#matcher", "has_addresses": "true", "present": "true", "absent": "true",
 		"has": "#matcher", "each": "#matcher", "includes": "#matcher", "fields": "matcherMap", "len": "#matcher",
 		"chars": "#matcher", "gte": "#value", "lte": "#value", "between": "values", "after": "#value", "not_after": "#value",
 		"near": "#value", "within_seconds": "number", "semver": "string", "amount": "#value", "tolerance": "number",

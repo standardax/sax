@@ -85,8 +85,8 @@ type fact struct {
 // v1 value objects, which v2 doesn't write: v2 says one_of and any_of (v1Only).
 var matcherWords = []string{"eq", "contains", "contains_fold", "word", "prefix", "suffix", "fold", "same_code", "regex",
 	"gte", "lte", "between", "after", "not_after", "near", "amount", "semver", "one_of", "in_state",
-	"address", "only_addresses", "has", "each", "includes", "fields", "len", "chars", "present", "absent", "not",
-	"all_of", "any_of"}
+	"address", "only_addresses", "has_addresses", "has", "each", "includes", "fields", "len", "chars", "present", "absent",
+	"not", "all_of", "any_of"}
 
 // v1Only are v1 matcher words v2 refuses, with what to write instead.
 var v1Only = map[string]string{
@@ -100,7 +100,7 @@ var v1Only = map[string]string{
 // true/false). Every word in matcherWords has one (TestMatcherRegistry).
 var matcherOperands = map[string]string{"not": "m", "all_of": "ms", "any_of": "ms", "has": "m", "each": "m",
 	"includes": "m", "len": "m", "chars": "m", "address": "m", "only_addresses": "m", "fields": "map",
-	"one_of": "list", "between": "pair", "in_state": "saved", "regex": "regex", "present": "true", "absent": "true",
+	"one_of": "list", "between": "pair", "in_state": "saved", "regex": "regex", "present": "true", "absent": "true", "has_addresses": "true",
 	"eq": "value", "contains": "value", "contains_fold": "value", "word": "value", "prefix": "value", "suffix": "value",
 	"fold": "value", "same_code": "value", "gte": "value", "lte": "value", "after": "value", "not_after": "value",
 	"near": "value", "amount": "value", "semver": "value"}
@@ -824,11 +824,32 @@ func positiveBody(b *Node) bool {
 	}
 	for _, k := range b.Keys {
 		m := b.Fields[k]
-		if positiveMatcher(m) || m.Kind == Map && len(m.Keys) == 1 && m.Keys[0] == "present" && m.Fields["present"].Kind == Bool && m.Fields["present"].Bool {
+		if positiveMatcher(m) || trueWord(m, "present") || trueWord(m, "has_addresses") {
 			return true
 		}
 	}
 	return false
+}
+
+// trueWord reports whether m is {word: true}.
+func trueWord(m *Node, word string) bool {
+	return m.Kind == Map && len(m.Keys) == 1 && m.Keys[0] == word && m.Fields[word].Kind == Bool && m.Fields[word].Bool
+}
+
+// pairedAddrs is the matcher of only_addresses in an all_of list that also holds
+// has_addresses: true. The pair holds only on at least one address, every one matching it.
+func pairedAddrs(items []*Node) (*Node, bool) {
+	var inner *Node
+	has := false
+	for _, it := range items {
+		switch {
+		case trueWord(it, "has_addresses"):
+			has = true
+		case it.Kind == Map && len(it.Keys) == 1 && it.Keys[0] == "only_addresses":
+			inner = it.Fields["only_addresses"]
+		}
+	}
+	return inner, has && inner != nil
 }
 
 // positiveMatcher reports whether a matcher says what a value is: an allowlist. A scalar (text
@@ -897,6 +918,9 @@ func positiveMatcher(m *Node) bool {
 		}
 		return false
 	case "all_of":
+		if inner, ok := pairedAddrs(itemsOf(op)); ok && positiveMatcher(inner) {
+			return true
+		}
 		for _, it := range itemsOf(op) {
 			if positiveMatcher(it) {
 				return true
@@ -2118,6 +2142,9 @@ func matcherRequiresToken(m *Node) bool {
 			// requiring the token means the value carries it.
 			return matcherRequiresToken(op)
 		case "all_of":
+			if inner, ok := pairedAddrs(op.Items); ok && matcherRequiresToken(inner) {
+				return true
+			}
 			for _, it := range op.Items {
 				if matcherRequiresToken(it) {
 					return true

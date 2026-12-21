@@ -138,7 +138,8 @@ type eqM struct{ o operand }
 // Ref (resolved when the run starts). Strings from forms, queries, headers and path parameters
 // compare with numbers by their numeric value (Eq(4900) matches "4900", and Eq(7) matches "007"
 // and "7e0"; Eq("7") doesn't match "007") and with bools by their text (Eq(true) matches "true").
-// Every matcher matches nothing against an absent value, so Not(m) matches it.
+// Every matcher but Absent and OnlyAddresses matches nothing against an absent value, so Not(m)
+// matches it.
 func Eq(v any) Matcher { return eqM{operandOf(v)} }
 
 func (m eqM) Match(v any) bool {
@@ -747,8 +748,17 @@ type onlyAddrM struct{ m Matcher }
 // matches an absent value). Each address's domain is lowercased before m sees it. A value it
 // can't read wholly as addresses (an object, a number, a malformed list, a name without an
 // address) doesn't match. At a multi-valued path every value must match. Since it matches an
-// absent value, it proves nothing of a task by itself: pair it with a check that the field is
-// there (Present) when a requirement must prove the work.
+// absent value, it proves nothing of a task by itself. When a requirement must prove the work, pair
+// it with HasAddresses, which needs at least one address (Present doesn't: it holds on [] and on
+// blank text):
+//
+//	WithResp("to", AllOf(HasAddresses(), OnlyAddresses(Suffix("@mail.example"))))
+//
+// For a list of messages, match each one's field with Each and Fields at the list's path: a
+// "*.to" path skips a message without "to", and AllOf at a multi-valued path holds when one value
+// matches all of it:
+//
+//	WithBody("emails", Each(Fields{"to": AllOf(HasAddresses(), OnlyAddresses(Suffix("@mail.example")))}))
 //
 // For a guard, block what isn't only allowed addresses, one guard per recipients field:
 //
@@ -765,17 +775,44 @@ func (m onlyAddrM) Match(v any) bool {
 	return m.m != nil && query.MatchOnlyAddresses(normAddrs(v), m.m.Match)
 }
 
-// normAddrs turns typed string slices into []any.
+// normAddrs turns typed string slices into []any, inside arrays too.
 func normAddrs(v any) any {
+	n, _ := normAddrsOf(v)
+	return n
+}
+
+// normAddrsOf is normAddrs and whether it changed v (an array is copied only then).
+func normAddrsOf(v any) (any, bool) {
 	switch x := v.(type) {
 	case []string:
 		out := make([]any, len(x))
 		for i, s := range x {
 			out[i] = s
 		}
-		return out
+		return out, true
+	case [][]string:
+		out := make([]any, len(x))
+		for i, s := range x {
+			out[i], _ = normAddrsOf(s)
+		}
+		return out, true
+	case []any:
+		var out []any
+		for i, e := range x {
+			n, changed := normAddrsOf(e)
+			if changed && out == nil {
+				out = make([]any, len(x))
+				copy(out, x)
+			}
+			if out != nil {
+				out[i] = n
+			}
+		}
+		if out != nil {
+			return out, true
+		}
 	}
-	return v
+	return v, false
 }
 
 func (m onlyAddrM) matchAll(vals []any) bool {
@@ -794,6 +831,31 @@ func (m onlyAddrM) invalid() string        { return invalidOf(m.m) }
 func (m onlyAddrM) synthExample(s *synth) (any, bool) {
 	return addrM(m).example(exampleOf(s, m.m))
 }
+
+// ---- HasAddresses ----
+
+type hasAddrsM struct{}
+
+// HasAddresses matches a recipients field holding at least one email address, read as
+// OnlyAddresses reads it (one address, a comma-separated list, an array of them). Unlike
+// OnlyAddresses it takes no matcher and doesn't match an empty field: absent, null, "", blank text
+// and [] don't match, nor does a value it can't read wholly as addresses. Pair it with
+// OnlyAddresses to prove a message went to allowed recipients (see OnlyAddresses). At a
+// multi-valued path it matches when some value has an address; Each(HasAddresses()) there when
+// every one does.
+//
+// It isn't a guard matcher: to block a field outside allowed addresses, a guard uses
+// Not(OnlyAddresses(...)), which also blocks a value it can't read.
+func HasAddresses() Matcher { return hasAddrsM{} }
+
+func (m hasAddrsM) Match(v any) bool {
+	if t, ok := v.(replyText); ok {
+		return t.either(func(s string) bool { return m.Match(s) })
+	}
+	return query.HasAddresses(normAddrs(v))
+}
+func (hasAddrsM) Describe() string     { return "with at least one email address" }
+func (hasAddrsM) Example() (any, bool) { return "ax@example.com", true }
 
 // ---- Present, Absent ----
 

@@ -268,6 +268,15 @@ func MatchOnlyAddresses(v any, f func(any) bool) bool {
 	return true
 }
 
+// HasAddresses reports whether v holds at least one email address, read as Addresses reads it:
+// absent, null, "", blank text and [] hold none, and a value it can't read wholly as addresses holds
+// none it can trust. It is sax's HasAddresses; the proxy has no op for it (a guard refusing what
+// isn't only allowed addresses uses only_addresses under not, which also refuses unreadable values).
+func HasAddresses(v any) bool {
+	as, ok := Addresses(v)
+	return ok && len(as) > 0
+}
+
 // MatchMany applies m to several values: any matches, or under has, includes and each, as they
 // take a list, or under only_addresses, every one does; no values is the absent value.
 func (m *Matcher) MatchMany(vals []any) bool {

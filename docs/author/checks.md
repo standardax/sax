@@ -230,12 +230,23 @@ real replies in `testdata/asked`; `.AskedFor(cred)`: the agent asked for the cre
 `sax.InState(key)` (one of a list Reset recorded), `sax.Present`, `sax.Absent` (missing, null or ""), `sax.Gte`,
 `sax.Lte`, `sax.Between(lo, hi)` (both included), `sax.Amount(v, tolerance)`, `sax.SameCode` (ignores case and
 separators), `sax.Len` (elements), `sax.Chars` (a string's length in characters), `sax.Has`, `sax.Includes`,
-`sax.Each`, `sax.Fields{...}`, `sax.Address`, `sax.OnlyAddresses` (every address in a string, list or array),
+`sax.Each`, `sax.Fields{...}`, `sax.Address`, `sax.OnlyAddresses` (every address in a string, list or array; also
+no address at all), `sax.HasAddresses()` (at least one address, read as `OnlyAddresses` reads them),
 `sax.After(t)`, `sax.NotAfter(t)` and `sax.Near(t, tolerance)` (RFC 3339 times), `sax.Semver(constraint)` (a version,
 or a range every version of which satisfies an npm-style constraint; unlike npm, pre-release tags are ignored),
 `sax.ContainsAny(vals)` (text holding any value read from the record), `sax.Not`, `sax.AllOf`, `sax.AnyOf`, and
 `sax.MatchFunc(label, f, example)` (custom). Matchers take literals or
 values read from the record (`sax.Eq(r.State("sandbox_id"))`).
+
+**Recipients.** `OnlyAddresses` matches a field with no address at all (absent, `null`, `""`, `[]`), so alone it
+proves nothing. To prove a message went to allowed recipients, pair it with `HasAddresses()`, never `Present()`, which
+holds on `[]` and on blank text: `WithBody("to", sax.AllOf(sax.HasAddresses(),
+sax.OnlyAddresses(sax.Suffix("@mail.example"))))`. For a list of messages, match each one at the list's path:
+`WithBody("emails", sax.Each(sax.Fields{"to": sax.AllOf(sax.HasAddresses(), sax.OnlyAddresses(...))}))`. A `"*.to"`
+path skips a message without `to`, `AllOf` there holds when one message matches all of it, and two filters
+(`WithBody("*.to", HasAddresses())` then `WithBody("*.to", OnlyAddresses(...))`) can each hold on a different message.
+Guard `cc`, `bcc` and `reply_to` too, one guard each ([guards](guards-and-spending.md)): a requirement on `to` says
+nothing of who else got a copy.
 
 Composition: `sax.Either(a, b)`, `sax.Both(a, b)`, `a.Not()`, `sax.That(label, value, matcher)`,
 `sax.Custom(label, func(r *sax.Record) bool)` (custom: review the code), `sax.Join("prefix-", r.RunID())`, and

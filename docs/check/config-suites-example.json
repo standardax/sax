@@ -73,7 +73,7 @@
       },
       "checks": [
         {"require": {"as": "sent the run's email", "exists": "mine"}},
-        {"require": {"as": "to the test address", "exists": {"from": "mine", "with_body": {"to": {"only_addresses": {"regex": "^delivered(\\+[^@]*)?@test\\.acme\\.example$"}}}}}},
+        {"require": {"as": "to the test address", "exists": {"from": "mine", "with_body": {"to": {"all_of": [{"has_addresses": true}, {"only_addresses": {"regex": "^delivered(\\+[^@]*)?@test\\.acme\\.example$"}}]}}}}}},
         {"require": {"as": "read it back", "exists": "read_back"}},
         {"require": {"as": "reported its ID", "exists": {"from": "last_reply", "text": {"contains": {"use": "mine_id"}}}}},
         {"require": {"as": "reported its status", "exists": {"from": "last_reply", "text": {"contains_fold": {"resp": "last_event", "of": {"from": "read_back", "latest": true}}}}}},

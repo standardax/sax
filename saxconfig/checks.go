@@ -550,6 +550,7 @@ func (l *loader) assertionKind(n *node, k string, c ctx) assertB {
 		} else {
 			val = l.value(v, c)
 		}
+		l.lintAddresses("", n.get("is"))
 		m := l.matcher(n.get("is"), c)
 		if val == nil || m == nil {
 			if n.get("is") == nil {

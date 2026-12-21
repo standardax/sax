@@ -384,6 +384,9 @@ func (l *loader) readGuards(n *node) {
 				l.bad(cn.path, "want an object of names and matchers, not %s", cn.what())
 				continue
 			}
+			if k == "when" {
+				l.lintGuardRecipients(cn)
+			}
 			for _, ck := range cn.keys {
 				if m := l.matcher(cn.obj[ck], ctxGuard); m != nil {
 					g = apply(g, ck, m(env{}))

@@ -2676,6 +2676,18 @@
         {
           "additionalProperties": false,
           "properties": {
+            "has_addresses": {
+              "const": true
+            }
+          },
+          "required": [
+            "has_addresses"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
             "hook": {
               "type": "string"
             }
