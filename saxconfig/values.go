@@ -159,21 +159,7 @@ func (l *loader) valueOf(n *node, c ctx) valB {
 		}
 		return func(e env) any { return sax.Join(evalAll(parts, e)...) }
 	case "format":
-		f, _ := l.str(v)
-		var args []valB
-		if a := n.get("args"); a != nil {
-			if args = l.valueList(a, c); args == nil {
-				return nil
-			}
-		}
-		if why := formatProblem(f, len(args)); why != "" {
-			l.bad(v.path, "format: %s", why)
-			return nil
-		}
-		if !l.spend(v.path, textCost(l.builtText(n, 0))) {
-			return nil
-		}
-		return func(e env) any { return sax.Format(f, evalAll(args, e)...) }
+		return l.formatValue(n, v, c)
 	case "file":
 		f, _ := l.str(v)
 		p := ""
@@ -201,6 +187,25 @@ func (l *loader) valueOf(n *node, c ctx) valB {
 		return b
 	}
 	return nil
+}
+
+// formatValue compiles a format value: n is the value object, v its format.
+func (l *loader) formatValue(n, v *node, c ctx) valB {
+	f, _ := l.str(v)
+	var args []valB
+	if a := n.get("args"); a != nil {
+		if args = l.valueList(a, c); args == nil {
+			return nil
+		}
+	}
+	if why := formatProblem(f, len(args)); why != "" {
+		l.bad(v.path, "format: %s", why)
+		return nil
+	}
+	if !l.spend(v.path, textCost(l.builtText(n, 0))) {
+		return nil
+	}
+	return func(e env) any { return sax.Format(f, evalAll(args, e)...) }
 }
 
 // refValue is a value in a guard or an id_segment: a ref (run_id, state, var, inbox) bound to the run
@@ -803,7 +808,7 @@ func (l *loader) inState(v *node, c ctx) matchB {
 // digits, or one taken from an arg (*); an arg used twice (%[1]s%[1]s doubles its arg, and so at
 // every format holding the last); an arg index that isn't one of the args ([0], [+1], [9] of two);
 // a %% with a flag, width, precision or index (fmt writes % and takes no arg, so the verbs after it
-// take other args than they seem to); a verb fmt doesn't have, or none. A verb past the args
+// take other args than they seem to); or a verb fmt doesn't have (none at the end is fmt's %!(NOVERB), and takes no arg). A verb past the args
 // prints a marker of its own (%!s(MISSING)), nothing of theirs.
 func formatProblem(format string, n int) string {
 	used := map[int]bool{}
@@ -834,7 +839,7 @@ func formatProblem(format string, n int) string {
 		}
 		i++
 		if i >= len(format) {
-			return "a % at the end has no verb: write %% for a %"
+			break // a % at the end: fmt writes %!(NOVERB), and takes no arg
 		}
 		if format[i] == '%' {
 			continue
@@ -867,7 +872,7 @@ func formatProblem(format string, n int) string {
 			break
 		}
 		if i >= len(format) {
-			return "a % at the end has no verb: write %% for a %"
+			break // no verb: fmt writes %!(NOVERB), and takes no arg
 		}
 		verb, size := utf8.DecodeRuneInString(format[i:])
 		i += size - 1

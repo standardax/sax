@@ -55,7 +55,6 @@ func TestFormatProblemStrict(t *testing.T) {
 		{"%[1s", 1, "no ]"},
 		{"%[2]s", 1, "isn't one of"},
 		{"%w", 1, "no verb fmt knows"},
-		{"100%", 0, "no verb"},
 		{"%[1]s%s%[1]s", 1, "used twice"},
 		{"%1000s", 1, "at most 999"},
 		{"%*s", 1, "(*)"},
@@ -64,8 +63,8 @@ func TestFormatProblemStrict(t *testing.T) {
 			t.Errorf("%q: got %q, want %q", c.format, got, c.says)
 		}
 	}
-	for _, f := range []string{"%s-%d", "%[2]s %[1]s", "100%%", "%5.2f", "%-8v|% x", "%#v", "%s"} {
-		if got := formatProblem(f, 2); got != "" && !(f == "%s" && got == "") {
+	for _, f := range []string{"%s-%d", "%[2]s %[1]s", "100%%", "100%", "%5.2f", "%-8v|% x", "%#v", "%s"} {
+		if got := formatProblem(f, 2); got != "" {
 			t.Errorf("%q: got %q", f, got)
 		}
 	}
