@@ -270,11 +270,17 @@ func (l *loader) statementOf(n *node) stmtB {
 			def  bool
 		}
 		var arms []arm
+		otherwise := ""
 		for _, an := range v.arr {
 			if !l.object(an, "switch arm") {
 				continue
 			}
+			if otherwise != "" {
+				// The arms after an otherwise are never taken: the switch would drop them ungraded.
+				l.bad(an.path, "an otherwise arm (at %s) goes last, once: the arms after it are never taken", otherwise)
+			}
 			if o := an.get("otherwise"); o != nil {
+				otherwise = an.path
 				if an.get("when") != nil {
 					l.bad(an.path, "an arm is when or otherwise, not both")
 				}
@@ -343,6 +349,9 @@ func (l *loader) statementOf(n *node) stmtB {
 			if d.kind != 'o' || d.get("checks") == nil || len(d.keys) != 1 {
 				l.bad(v.path, `include names a define holding {"checks": [...]}; %q isn't one`, name)
 				return nil
+			}
+			if !l.hasChecks(d, fmt.Sprintf("the define %q", name)) {
+				return nil // its checks are empty: it would include nothing, and drop out ungraded
 			}
 			return l.statements(d.get("checks"))
 		})
