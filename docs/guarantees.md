@@ -762,8 +762,8 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   in every API, content the provider would fetch itself is refused too (`remote_input`), wherever the body holds it,
   at any depth and in any case: an image, file, video, audio or document by a URL that isn't a `data:` one, a file by
   ID or URI, file data that isn't a `data:` URL (Gemini's `fileData`), and a content source of any type but `base64`,
-  `text` or `content`; an object naming a key twice (in any case), or a body nested past 128 levels, can't be read and
-  is refused; a tool call's arguments, a function's output and the schemas aren't read for it, since the provider
+  `text` or `content`, and another provider's image, video, audio or file part holding such a URL; an object naming a
+  key twice (in any case), or content nested past 128 levels, can't be read and is refused; a tool call's arguments, a function's output and the schemas aren't read for it, since the provider
   never fetches them. The token counts (Claude Code's `count_tokens`, agy's `countTokens`), which bill nothing, are
   read the same way before the key goes into them, and refused the same way; Chat Completions' tool types,
   `web_search_options`, `plugins` and an `:online` model, and Gemini's `tools` and `cachedContent`. A call declaring

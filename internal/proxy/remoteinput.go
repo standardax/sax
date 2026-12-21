@@ -27,6 +27,10 @@ var (
 	// sourceTypes are the content source types that carry their content inline (Anthropic's
 	// base64 and text, and content, whose parts are read): any other is refused.
 	sourceTypes = map[string]bool{"base64": true, "text": true, "content": true}
+	// remoteMediaKeys are other providers' media parts (OpenAI-compatible servers'): one holding a
+	// URL that isn't a data: one, anywhere in it, is fetched.
+	remoteMediaKeys = map[string]bool{"image": true, "video": true, "audio": true, "document": true, "file": true,
+		"input_audio": true, "input_image": true, "input_video": true, "input_file": true}
 	// toolUseTypes are Anthropic's tool call blocks, whose input is the call's arguments.
 	toolUseTypes = map[string]bool{"tool_use": true, "server_tool_use": true, "mcp_tool_use": true}
 	// opaqueKeys hold what no provider fetches: the tools (read for provider-side tools instead)
@@ -49,6 +53,7 @@ var (
 func remoteInput(f map[string]json.RawMessage) bool {
 	top := &jnode{kind: 'o'}
 	for k, v := range f {
+		k = foldKey(k)
 		n, ok := parseJSON(v)
 		if !ok {
 			return true
@@ -119,7 +124,7 @@ func parseValue(dec *json.Decoder, depth int) (*jnode, error) {
 				if err != nil {
 					return nil, err
 				}
-				n.keys, n.vals = append(n.keys, strings.ToLower(k)), append(n.vals, val)
+				n.keys, n.vals = append(n.keys, foldKey(k)), append(n.vals, val)
 			}
 			if _, err := dec.Token(); err != nil { // '}'
 				return nil, err
@@ -141,9 +146,10 @@ func parseValue(dec *json.Decoder, depth int) (*jnode, error) {
 		}
 		return nil, errors.New("an unexpected delimiter")
 	case string:
-		// Only a string's start is kept (a type, a URL's scheme): an image's data isn't held twice.
+		// Only a string's start is kept (a type, a URL's scheme), copied: an image's data isn't
+		// held for the walk.
 		if len(v) > jstrMax {
-			return &jnode{kind: 's', str: v[:jstrMax], long: true}, nil
+			return &jnode{kind: 's', str: strings.Clone(v[:jstrMax]), long: true}, nil
 		}
 		return &jnode{kind: 's', str: v}, nil
 	case nil:
@@ -189,7 +195,7 @@ func remoteObject(o *jnode, key string) bool {
 		case opaqueKeys[k]:
 		case k == "args" && (key == "functioncall" || key == "function_call"):
 		case k == "response" && (key == "functionresponse" || key == "function_response"):
-		case k == "input" && toolUseTypes[typ]:
+		case k == "input" && key != "" && toolUseTypes[typ]:
 		case remoteURLKeys[k]:
 			if !inlineURL(v) || remoteNode(v, k) {
 				return true
@@ -206,6 +212,9 @@ func remoteObject(o *jnode, key string) bool {
 			if v.kind != 'o' || !sourceTypes[sourceType(v)] || remoteObject(v, k) {
 				return true
 			}
+		case remoteMediaKeys[k] && hasURL(v):
+			// A compatible provider's own media part ({"type":"image","image":"https://…"}).
+			return true
 		case k == "url" && (key == "file" || key == "source"):
 			// A file's URL (OpenRouter's Chat Completions file), or a URL on an inline source.
 			if !inlineURL(v) {
@@ -249,6 +258,36 @@ func inlineURL(v *jnode) bool {
 		}
 	}
 	return false
+}
+
+// hasURL reports whether a value holds a string, anywhere in it, that names a URL (a scheme's
+// "://") and isn't a data: one.
+func hasURL(v *jnode) bool {
+	switch v.kind {
+	case 's':
+		return strings.Contains(v.str, "://") && !isDataURL(v.str)
+	case 'o':
+		for _, x := range v.vals {
+			if hasURL(x) {
+				return true
+			}
+		}
+	case 'a':
+		for _, x := range v.items {
+			if hasURL(x) {
+				return true
+			}
+		}
+	case 'd':
+		return true
+	}
+	return false
+}
+
+// foldKey is a key as the walk compares it: case-folded, so a key spelled with a character whose
+// upper case is ASCII ("ſ" for "s") reads as the ASCII key a decoder folding case would match.
+func foldKey(k string) string {
+	return strings.ToLower(strings.ToUpper(k))
 }
 
 func isDataURL(s string) bool {

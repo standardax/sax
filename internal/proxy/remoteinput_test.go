@@ -20,8 +20,8 @@ func isRemote(t *testing.T, meter, body string) bool {
 }
 
 // Content the provider would fetch itself is refused wherever the body holds it, at any depth,
-// in any case, and whatever part or field carries it (S3-SA4-1): the nine shapes sweep 3 proved
-// went out with the real key, and their kin. A source of a type the proxy doesn't know is refused;
+// in any case, and whatever part or field carries it: the nine shapes once proved to go
+// out with the real key, and their kin. A source of a type the proxy doesn't know is refused;
 // an object naming a key twice (in any case) is unreadable, so refused. What the provider never
 // fetches (a tool call's arguments, a tool's schema, a function's output, a search result's URL,
 // a source named as text, inline data) isn't.
@@ -38,7 +38,7 @@ func TestRemoteInputAnyDepth(t *testing.T) {
 		name, meter, body string
 		remote            bool
 	}{
-		// The nine shapes from sweep 3 (TestS3RemoteInputRoutes).
+		// The nine shapes the earlier check let through.
 		{"anthropic duplicate-key source", MeterAnthropic, `{"messages":[{"role":"user","content":[{"type":"image","source":{"type":"base64","type":"url","url":"https://x.test/a.png"}}]}]}`, true},
 		{"chat duplicate-key file", MeterOpenAIChat, `{"messages":[{"role":"user","content":[{"type":"file","file":{"file_id":"f","file_id":"g"}}]}]}`, true},
 		{"anthropic content source nesting a URL image", MeterAnthropic, `{"messages":[{"role":"user","content":[{"type":"document","source":{"type":"content","content":[{"type":"image","source":{"type":"url","url":"https://x.test/a.png"}}]}}]}]}`, true},
@@ -69,6 +69,11 @@ func TestRemoteInputAnyDepth(t *testing.T) {
 		{"args outside a function call", MeterGemini, `{"contents":[{"parts":[{"text":"hi","args":{"fileData":{"fileUri":"gs://b/x"}}}]}]}`, true},
 		{"input on a block that isn't a tool call", MeterAnthropic, `{"messages":[{"role":"user","content":[{"type":"not_a_tool_use","input":{"type":"image","source":{"type":"url","url":"https://x.test"}}}]}]}`, true},
 		{"input before its tool_use type", MeterAnthropic, `{"messages":[{"role":"assistant","content":[{"input":{"a":1,"A":2,"image_url":"https://x.test"},"id":"t","name":"f","type":"tool_use"}]}]}`, false},
+		{"a compatible provider's image part", MeterOpenAIChat, `{"messages":[{"role":"user","content":[{"type":"image","image":"https://e/1.jpg"}]}]}`, true},
+		{"a compatible provider's video frames", MeterOpenAIChat, `{"messages":[{"role":"user","content":[{"type":"video","video":["https://e/1.jpg"]}]}]}`, true},
+		{"audio data by URL", MeterOpenAIChat, `{"messages":[{"role":"user","content":[{"type":"input_audio","input_audio":{"data":"https://e/a.mp3","format":"mp3"}}]}]}`, true},
+		{"a look-alike key", MeterAnthropic, `{"messages":[{"role":"user","content":[{"type":"image","ſource":{"type":"url","url":"https://e"}}]}]}`, true},
+		{"top-level input beside a tool_use type", MeterOpenAIResponses, `{"type":"tool_use","input":[{"role":"user","content":[{"type":"input_image","image_url":"https://e"}]}]}`, true},
 		// What the provider never fetches.
 		{"base64 image", MeterAnthropic, `{"messages":[{"role":"user","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AA=="}}]}]}`, false},
 		{"text document and content source", MeterAnthropic, `{"messages":[{"role":"user","content":[{"type":"document","source":{"type":"text","media_type":"text/plain","data":"hi"}},{"type":"document","source":{"type":"content","content":[{"type":"text","text":"hi"}]}}]}]}`, false},
@@ -82,6 +87,7 @@ func TestRemoteInputAnyDepth(t *testing.T) {
 		{"gemini a function's parameters", MeterGemini, `{"contents":[{"parts":[{"text":"hi"}]}],"tools":[{"functionDeclarations":[{"name":"f","parameters":{"type":"object","properties":{"file_uri":{"type":"string"}}}}]}]}`, false},
 		{"chat inline file and image", MeterOpenAIChat, `{"messages":[{"role":"user","content":[{"type":"file","file":{"filename":"a.pdf","file_data":"data:application/pdf;base64,AA=="}},{"type":"image_url","image_url":{"url":"data:image/png;base64,AA==","detail":"auto"}}]},{"role":"assistant","tool_calls":[{"type":"function","function":{"name":"f","arguments":"{\"image_url\":\"https://x.test\"}"}}]}]}`, false},
 		{"responses function call and its output", MeterOpenAIResponses, `{"input":[{"type":"function_call","call_id":"c","name":"f","arguments":"{\"file_id\":\"x\"}"},{"type":"function_call_output","call_id":"c","output":"{\"image_url\":\"https://x.test\"}"}],"text":{"format":{"type":"json_schema","name":"n","schema":{"properties":{"file_id":{"type":"string"}}}}}}`, false},
+		{"inline audio", MeterOpenAIChat, `{"messages":[{"role":"user","content":[{"type":"input_audio","input_audio":{"data":"AAAA","format":"wav"}},{"type":"text","text":"see https://x.test"}]}]}`, false},
 		{"a null marker", MeterOpenAIChat, `{"messages":[{"role":"user","content":[{"type":"text","text":"hi","image_url":null,"file_id":null,"file_url":""}]}]}`, false},
 	} {
 		if got := isRemote(t, c.meter, c.body); got != c.remote {
@@ -91,7 +97,7 @@ func TestRemoteInputAnyDepth(t *testing.T) {
 }
 
 // A duplicate-key source on a metered Messages call is refused before it goes: the provider never
-// gets it, nor the real key (sweep 3's TestS3DupKeySourceSent).
+// gets it, nor the real key.
 func TestHarnessDuplicateKeySourceRefused(t *testing.T) {
 	var mu sync.Mutex
 	calls := 0
@@ -117,7 +123,7 @@ func TestHarnessDuplicateKeySourceRefused(t *testing.T) {
 }
 
 // An unmetered call whose body is a model API's (a token count) is read like a metered call's
-// before the key goes into it (S3-SA4-2): provider-fetched content or a provider-side tool is
+// before the key goes into it: provider-fetched content or a provider-side tool is
 // refused, and so is a body that can't be read; a plain count goes with the key, unmetered. A
 // call with no body API (telemetry) goes as before.
 func TestHarnessTokenCountRead(t *testing.T) {
