@@ -30,7 +30,7 @@ func TestFakePlaceholderAndKeylessReachTheRecord(t *testing.T) {
 		f.Placeholder(acme, "key", "ax-ph-acme")
 		f.Keyless(acme, acme)
 	})
-	if !res.Passed() {
+	if !res.AssertionsPassed() {
 		t.Errorf("Judge: not passed: %v", res.Failed())
 	}
 	if ph != "ax-ph-acme" || !phOK {

@@ -41,18 +41,18 @@ func TestJudgeInTheSuiteGiven(t *testing.T) {
 	s := sax.NewSuite(sax.Product{Name: "P"}, sax.Cases(c), sax.Baseline("b", asked))
 	other := sax.NewSuite(sax.Product{Name: "Q"}, sax.Cases(c))
 	reply := func(f *sax.Fake) { f.Reply("start", "done") }
-	if res := saxtest.Judge(t, s, c, reply); res.Passed() || !res.HoldsNamed("replied") || res.HoldsNamed("asked") {
+	if res := saxtest.Judge(t, s, c, reply); res.AssertionsPassed() || !res.HoldsNamed("replied") || res.HoldsNamed("asked") {
 		t.Errorf("in its suite, the baseline runs: %s", res)
 	}
 	for name, in := range map[string]*sax.Suite{"nil": nil, "another": other} {
-		if res := saxtest.Judge(t, in, c, reply); !res.Passed() || strings.Contains(res.String(), "asked") {
+		if res := saxtest.Judge(t, in, c, reply); !res.AssertionsPassed() || strings.Contains(res.String(), "asked") {
 			t.Errorf("%s suite: no baseline: %s", name, res)
 		}
 	}
 	// Verdicts(Decide, Advise) makes judged assertions advise: only in the suite that says so.
 	j := sax.Case{ID: "suite/roles", Check: func(t *sax.T, r *sax.Record) { t.Require(sax.Judge("The reply names a total.")) }}
 	roles := sax.NewSuite(sax.Product{Name: "P"}, sax.Cases(j), sax.Verdicts(sax.Decide, sax.Advise))
-	if !saxtest.Judge(t, roles, j, reply).Passed() || saxtest.Judge(t, nil, j, reply).Passed() {
+	if !saxtest.Judge(t, roles, j, reply).AssertionsPassed() || saxtest.Judge(t, nil, j, reply).AssertionsPassed() {
 		t.Error("verdict roles: read from the suite given, and only from it")
 	}
 	if turns := saxtest.Drive(t, s, c, nil); len(turns) != 1 {

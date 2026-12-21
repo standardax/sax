@@ -47,16 +47,18 @@ func TestDriveFollowsUp(t *testing.T) {
 	}
 }
 
-// The checks pass on a run that wrote the function and fail on one that didn't.
+// The checks pass on a run that wrote the function and fail on one that didn't. The case reads a
+// workspace file, which can't prove the task was done, so a run settles not graded at best:
+// AssertionsPassed tests the checks themselves (Passed is the settled pass).
 func TestChecks(t *testing.T) {
 	done := func(f *sax.Fake) {
 		f.Edit("slugify.py", "def slugify(text):\n    return text\n")
 		f.Reply("start", "Wrote slugify.py.")
 	}
-	if !saxtest.Judge(t, Suite(), Slugify, done).Passed() {
+	if !saxtest.Judge(t, Suite(), Slugify, done).AssertionsPassed() {
 		t.Error("a run that did the task fails")
 	}
-	if saxtest.Judge(t, Suite(), Slugify, func(f *sax.Fake) { f.Reply("start", "Here's the code: ...") }).Passed() {
+	if saxtest.Judge(t, Suite(), Slugify, func(f *sax.Fake) { f.Reply("start", "Here's the code: ...") }).AssertionsPassed() {
 		t.Error("a run that wrote no file passes")
 	}
 }

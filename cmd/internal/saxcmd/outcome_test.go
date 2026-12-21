@@ -49,7 +49,7 @@ func judgeAs(t *testing.T, c *Config, mode, decide string, p sax.Proof) (bool, s
 		pk.OutcomeDecides = c.outcomeDecides(c.Tasks[0], mode, decide)
 	}
 	res := saxtest.Judge(t, buildSuiteWithAssert(c, ".", ".", mode, decide), tc, p)
-	return res.Passed(), res, pk
+	return res.AssertionsPassed(), res, pk
 }
 
 // The outcome decides a keyed run: a program fixed later in the session passes on its output,

@@ -34,7 +34,7 @@ func TestProcessesSelector(t *testing.T) {
 		f.Command("cd /work && pytest -q", 0, "1 passed")
 	}
 	res := saxtest.Judge(t, c.Suite, cs, ran)
-	if !res.Passed() {
+	if !res.AssertionsPassed() {
 		t.Errorf("an inferred run fails: %+v", res)
 	}
 	for _, a := range res.Run().Assertions {
@@ -45,7 +45,7 @@ func TestProcessesSelector(t *testing.T) {
 	if res.Run().ProcessBasis != "inferred" {
 		t.Errorf("process basis %q", res.Run().ProcessBasis)
 	}
-	if res := saxtest.Judge(t, c.Suite, cs, func(f *sax.Fake) { ran(f); f.Command("rm -rf /", 0, "") }); res.Passed() {
+	if res := saxtest.Judge(t, c.Suite, cs, func(f *sax.Fake) { ran(f); f.Command("rm -rf /", 0, "") }); res.AssertionsPassed() {
 		t.Error("rm -rf / passes")
 	}
 }
