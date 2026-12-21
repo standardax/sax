@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
+	harnessapi "github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/sandbox"
 )
 
@@ -330,13 +332,18 @@ func (r *run) checkSpend() {
 // refuseUnpriced refuses, before anything starts, a run with a spend cap (Limits.USD or the
 // suite's budget; Limits.VendorUSD counts charges, which need no price) whose agent reports tokens, not dollars (Codex, agy,
 // OpenCode, Pi, Cursor, chat), when the price table lacks its model: its spend would count as $0 and the cap wouldn't
-// hold. Claude Code reports its own cost (a turn that ends without it stops the run in
-// checkSpend), and reference scripts spend nothing.
+// hold. Claude Code reports its own cost, but the proxy meters its model calls under the cap and
+// refuses one naming a model the table lacks, so its model is checked too (by the name it asks
+// for: an alias such as "sonnet", which Claude Code resolves itself, can't be checked before the
+// run); reference scripts spend nothing.
 func (r *run) refuseUnpriced() error {
 	s := r.spec
 	// The vendor cap counts the product's charges, not the model's spend: it needs no price.
-	if s.Reference || r.h.SelfPriced || (s.USD <= 0 && !s.BudgetSet) {
+	if s.Reference || (s.USD <= 0 && !s.BudgetSet) {
 		return nil
+	}
+	if r.h.SelfPriced {
+		return r.refuseUnpricedMetered()
 	}
 	model := r.priceModel()
 	if model == "" {
@@ -351,6 +358,31 @@ func (r *run) refuseUnpriced() error {
 	}
 	return nil
 }
+
+// refuseUnpricedMetered is refuseUnpriced for a harness that reports its own cost: refused only
+// when its calls are metered (the proxy refuses each naming a model the table lacks, under a
+// cap) and the model it asks for, a full ID, is one the table lacks by the meter's own lookup
+// (any case, a trailing date dropped).
+func (r *run) refuseUnpricedMetered() error {
+	s := r.spec
+	metered := false
+	for _, c := range r.h.Calls(s.Model, s.ProviderURL) {
+		metered = metered || c.Meter != "" && c.Meter != harnessapi.MeterPerCall
+	}
+	model := strings.ToLower(strings.TrimSpace(cmpOr(s.Model, r.h.Defaults.Model)))
+	if !metered || !strings.Contains(model, "-") {
+		return nil
+	}
+	for n := range r.prices {
+		if l := strings.ToLower(n); l == model || l == meterDateRE.ReplaceAllString(model, "") {
+			return nil
+		}
+	}
+	return fmt.Errorf("case %s: a spend cap applies and sax has no price for %s's model %s, so the proxy would refuse its model calls: run a model sax prices (the harness's default is one)", s.CaseID, s.Harness, model)
+}
+
+// meterDateRE is a model name's trailing date, as the proxy's meter drops it (proxy dateSuffixRE).
+var meterDateRE = regexp.MustCompile(`-(\d{8}|\d{4}-\d{2}-\d{2})$`)
 
 // priceModel is the name the run's turns are priced under, as far as it's known before they run
 // (harness.Def.PriceName): the model asked for, else the harness's default or the one it's known

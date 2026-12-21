@@ -214,8 +214,8 @@ func TestUnknownSpendOfACutTurnLeavesTheStopToTheTimeout(t *testing.T) {
 	}
 }
 
-// A capped run of a harness that reports tokens is refused before it starts when its model has
-// no price; with the price (the built-in table's, or -prices'), or without a cap, it starts.
+// A capped run of a harness whose model calls are metered is refused before it starts when its
+// model has no price (Claude Code's too: the proxy would refuse each of its calls); with the price (the built-in table's, or -prices'), or without a cap, it starts.
 func TestRefuseUnpricedCappedRun(t *testing.T) {
 	cases := []struct {
 		name, harness, model string
@@ -229,7 +229,13 @@ func TestRefuseUnpricedCappedRun(t *testing.T) {
 		{"chat unknown model, suite budget", "chat", "openai:gpt-unknown", 0, 0, true, true},
 		{"chat priced", "chat", "anthropic:claude-sonnet-5-5", 1, 0, false, false},
 		{"agy unknown model, no cap", "agy", "gemini-unknown", 0, 0, false, false},
-		{"claude code reports dollars", "claude-code", "claude-unknown", 1, 0, false, false},
+		// Claude Code reports dollars, but the proxy meters its calls under a cap and refuses an
+		// unpriced model's: refused before it starts, by its model's full ID.
+		{"claude code unknown model", "claude-code", "claude-unknown", 1, 0, false, true},
+		{"claude code dated model", "claude-code", "claude-sonnet-5-5-20261001", 1, 0, false, false},
+		{"claude code alias", "claude-code", "sonnet", 1, 0, false, false},
+		{"claude code default", "claude-code", "", 0, 0, true, false},
+		{"claude code unknown model, no cap", "claude-code", "claude-unknown", 0, 0, false, false},
 	}
 	for _, c := range cases {
 		spec := Spec{CaseID: "x", Harness: c.harness, Model: c.model, USD: c.usd, VendorUSD: c.vendor, BudgetSet: c.budget}

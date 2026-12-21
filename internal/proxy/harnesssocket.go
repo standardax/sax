@@ -49,6 +49,10 @@ type harnessSocket struct {
 	serverTool string
 	closed     bool
 	once       sync.Once
+	// keyOn, when set, says whether the harness's key may be used now (Proxy.harnessKeyOn): a
+	// create once it's off closes the socket. onEnd, when set, is told the socket ended.
+	keyOn func() bool
+	onEnd func()
 }
 
 // startedResponse is a response started on the socket: the model its create named, and whether it
@@ -56,6 +60,25 @@ type harnessSocket struct {
 type startedResponse struct {
 	model string
 	slot  bool
+}
+
+// openHarnessSocket is a metered harness WebSocket on rwc, registered so Shutdown closes it, and
+// refusing creates once the harness's key is off.
+func (p *Proxy) openHarnessSocket(kind string, rwc io.ReadWriteCloser) *harnessSocket {
+	s := newHarnessSocket(p.hm, kind, rwc)
+	s.keyOn = p.harnessKeyOn
+	p.wsMu.Lock()
+	if p.harnessSockets == nil {
+		p.harnessSockets = map[*harnessSocket]bool{}
+	}
+	p.harnessSockets[s] = true
+	p.wsMu.Unlock()
+	s.onEnd = func() {
+		p.wsMu.Lock()
+		delete(p.harnessSockets, s)
+		p.wsMu.Unlock()
+	}
+	return s
 }
 
 func newHarnessSocket(hm *harnessMeter, kind string, rwc io.ReadWriteCloser) *harnessSocket {
@@ -111,7 +134,8 @@ func (s *harnessSocket) Read(b []byte) (int, error) {
 			s.hm.refuseTool(tool)
 			s.hm.refuseSocket(rec.HarnessRefusedProviderTool)
 			s.Close()
-			return n, err
+			// The message that reported it never reaches the client: these bytes are withheld.
+			return 0, net.ErrClosed
 		}
 		end := !ok
 		if !end && s.hm.closed() {
@@ -166,13 +190,21 @@ func (s *harnessSocket) serverMessage(m []byte) []socketEnd {
 	var typ string
 	json.Unmarshal(v["type"], &typ)
 	id := responseID(v)
-	if s.serverTool == "" {
-		s.serverTool = s.hm.key.serverTool(v["response"])
+	if t := s.hm.key.serverTool(v["response"]); t != "" && s.serverTool == "" {
+		s.serverTool = t
+	}
+	// Once the provider reported a tool no request should have brought, no response on the socket
+	// is seen (it closes): one may hold that tool's state.
+	tainted := s.serverTool != ""
+	if tainted {
+		s.hm.taint(id)
 	}
 	var ends []socketEnd
 	if _, known := s.started[id]; typ != "error" && id != "" && !known && !slices.Contains(s.ended, id) {
 		if len(s.unstarted) > 0 {
-			s.hm.markSeen(id) // a response to a create the proxy read
+			if !tainted {
+				s.hm.markSeen(id) // a response to a create the proxy read
+			}
 			s.started[id] = startedResponse{model: s.unstarted[0], slot: true}
 			s.unstarted = s.unstarted[1:]
 		} else {
@@ -184,7 +216,11 @@ func (s *harnessSocket) serverMessage(m []byte) []socketEnd {
 	meter := func(model string) (usage, bool) {
 		cm := &callMeter{kind: s.kind, reqModel: model, eof: true, stream: true}
 		cm.responses(v)
-		return cm.result()
+		u, metered := cm.result()
+		if tainted {
+			u.id = "" // never seen
+		}
+		return u, metered
 	}
 	switch typ {
 	case "response.completed", "response.incomplete", "response.failed", "response.cancelled", "response.done":
@@ -262,6 +298,16 @@ func (s *harnessSocket) Write(b []byte) (int, error) {
 // admit takes a slot for a create about to go: false when the cap is reached (before or while it
 // waited: the cap's refusal), the wait ran out or the socket closed.
 func (s *harnessSocket) admit(model string) bool {
+	keyOff := func() bool {
+		if s.keyOn != nil && !s.keyOn() {
+			s.hm.refuseSocket(rec.HarnessRefusedKeyOff) // the session is over: no harness runs
+			return true
+		}
+		return false
+	}
+	if keyOff() {
+		return false
+	}
 	if s.hm.closed() {
 		s.hm.refuse()
 		s.hm.refuseSocket(rec.HarnessRefusedSpendCap)
@@ -271,6 +317,10 @@ func (s *harnessSocket) admit(model string) bool {
 	got := s.hm.acquire(ctx)
 	cancel()
 	if !got {
+		return false
+	}
+	if keyOff() { // turned off while it waited
+		s.hm.release()
 		return false
 	}
 	if s.hm.closed() { // reached while it waited
@@ -395,6 +445,9 @@ func (s *harnessSocket) end() {
 		for i := 0; i < open; i++ {
 			s.hm.count(usage{}, false)
 			s.hm.release()
+		}
+		if s.onEnd != nil {
+			s.onEnd()
 		}
 	})
 }

@@ -5,6 +5,7 @@ package proxy
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -166,8 +167,8 @@ func providerTools(meter string, f map[string]json.RawMessage) []string {
 			if len(t) == 0 {
 				add("unreadable:tools") // a tool that says nothing of what it is
 			}
-			for k, v := range t {
-				if string(bytes.TrimSpace(v)) == "null" {
+			for _, k := range slices.Sorted(maps.Keys(t)) {
+				if string(bytes.TrimSpace(t[k])) == "null" {
 					continue
 				}
 				if k != "functiondeclarations" && k != "function_declarations" {
@@ -283,7 +284,7 @@ var responsesCallItems = map[string]string{"web_search_call": "web_search", "fil
 // namespace of them.
 func responsesTools(f map[string]json.RawMessage, tools []map[string]json.RawMessage, add func(string),
 	known func(string, map[string]string, string) string) {
-	for k := range f {
+	for _, k := range slices.Sorted(maps.Keys(f)) { // in order, so the first family refused is always the same
 		if fam := responsesFieldShape(k, f[k]); fam != "" {
 			add(fam)
 		}
@@ -417,6 +418,14 @@ func (m *harnessMeter) unseenPrevious(f map[string]json.RawMessage) string {
 func (k *HarnessKey) serverTool(raw json.RawMessage) string {
 	r, ok := callFields(raw)
 	if !ok {
+		return ""
+	}
+	return k.serverToolOf(r)
+}
+
+// serverToolOf is serverTool of a response object already read.
+func (k *HarnessKey) serverToolOf(r map[string]json.RawMessage) string {
+	if k == nil {
 		return ""
 	}
 	v, ok := r["tools"]

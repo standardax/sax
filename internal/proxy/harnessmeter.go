@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"os"
@@ -106,6 +107,7 @@ type harnessMeter struct {
 	wmu     sync.Mutex // held across a write, so the file's last write is the latest count
 	mu      sync.Mutex
 	cap     float64
+	shut    bool // HarnessKey.Closed: every metered call refused
 	prices  map[string]price.Price
 	ceiling price.Price
 	search  float64 // a search's fee per 1,000 where a price has none
@@ -120,6 +122,10 @@ type harnessMeter struct {
 	// seen and seenOrder are the IDs of the responses the proxy saw answered (markSeen).
 	seen      map[string]bool
 	seenOrder []string
+	// tainted are the IDs of responses the provider reported with a provider-side tool the
+	// harness isn't allowed (taint): never seen, so never continued. The last 4,096 are kept.
+	tainted      map[string]bool
+	taintedOrder []string
 }
 
 func newHarnessMeter(cfg Config) *harnessMeter {
@@ -127,7 +133,7 @@ func newHarnessMeter(cfg Config) *harnessMeter {
 	if k == nil {
 		return nil
 	}
-	m := &harnessMeter{key: k, cap: k.CapUSD, prices: map[string]price.Price{}, ceiling: k.Ceiling.price(),
+	m := &harnessMeter{key: k, cap: k.CapUSD, shut: k.Closed, prices: map[string]price.Price{}, ceiling: k.Ceiling.price(),
 		file: filepath.Join(cfg.OutDir, HarnessSpendFile), slots: make(chan struct{}, harnessSlots)}
 	m.search = price.HighestWebSearch
 	m.idle = sync.NewCond(&m.mu)
@@ -139,8 +145,8 @@ func newHarnessMeter(cfg Config) *harnessMeter {
 	return m
 }
 
-// closed reports whether no metered call may be sent: under a cap, once the spend has reached it,
-// or is unknown (an unmetered call), or the count couldn't be kept.
+// closed reports whether no metered call may be sent: a closed key's never; under a cap, once the
+// spend has reached it, or is unknown (an unmetered call), or the count couldn't be kept.
 func (m *harnessMeter) closed() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -148,7 +154,7 @@ func (m *harnessMeter) closed() bool {
 }
 
 func (m *harnessMeter) closedLocked() bool {
-	return m.cap > 0 && (m.spend.USD >= m.cap || m.spend.Unmetered > 0 || m.lost)
+	return m.shut || m.cap > 0 && (m.spend.USD >= m.cap || m.spend.Unmetered > 0 || m.lost)
 }
 
 // refuse counts a call refused at the cap.
@@ -168,6 +174,9 @@ func (m *harnessMeter) markSeen(id string) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.tainted[id] {
+		return
+	}
 	if m.seen == nil {
 		m.seen = map[string]bool{}
 	}
@@ -177,6 +186,29 @@ func (m *harnessMeter) markSeen(id string) {
 			delete(m.seen, m.seenOrder[0])
 			m.seenOrder[0] = ""
 			m.seenOrder = m.seenOrder[1:]
+		}
+	}
+}
+
+// taint keeps a response's ID as one the provider reported with a provider-side tool the harness
+// isn't allowed (its backstop, HarnessKey.serverTool): it's no longer seen, and never will be, so
+// no request may continue it.
+func (m *harnessMeter) taint(id string) {
+	if id == "" {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.seen, id)
+	if m.tainted == nil {
+		m.tainted = map[string]bool{}
+	}
+	if !m.tainted[id] {
+		m.tainted[id] = true
+		if m.taintedOrder = append(m.taintedOrder, id); len(m.taintedOrder) > 4096 {
+			delete(m.tainted, m.taintedOrder[0])
+			m.taintedOrder[0] = ""
+			m.taintedOrder = m.taintedOrder[1:]
 		}
 	}
 }
@@ -339,15 +371,12 @@ func (m *harnessMeter) count(u usage, metered bool) {
 // price adds a call's usage, priced from the table, to the spend and its model's (under m.mu);
 // call says it's a metered call answered. False when it can't be priced (a number out of range).
 func (m *harnessMeter) price(u usage, call bool) bool {
-	p, known := m.priceOf(u.model)
-	if !known && u.reqModel != "" {
-		if rp, ok := m.priceOf(u.reqModel); ok {
-			p, known = rp, true
-		}
-	}
-	if u.model == "" {
+	// The answer's model is priced, the request's only when the answer names none: an answer
+	// naming a model the table lacks is priced at its highest rates, and counted unpriced.
+	if strings.TrimSpace(u.model) == "" {
 		u.model = u.reqModel
 	}
+	p, known := m.priceOf(u.model)
 	usd := p.SearchFeeOr(m.search).Cost(u.tokens)
 	if math.IsNaN(usd) || math.IsInf(usd, 0) || usd < 0 {
 		return false
@@ -511,13 +540,15 @@ func (p *Proxy) admitBody(w http.ResponseWriter, r *http.Request, e *entry) bool
 
 // premiumTiers are the request fields that buy a provider's pricier service (a priority tier,
 // a fast mode), billed at a multiple of the table's price: no call may ask for one.
-var premiumTiers = map[string][]string{"service_tier": {"auto", "default", "flex", "standard_only"}, "speed": {"standard"}}
+var premiumTiers = map[string][]string{"service_tier": {"auto", "default", "flex", "standard_only"}, "speed": {"standard"},
+	"inference_geo": {"global"}} // Anthropic's: a region's inference is billed at a multiple
 
 // refuseRequest says why a metered call mustn't go (its rec.HarnessRefused* reason and words, ""
 // for none): a premium tier asked for, or, under a cap, a model the table doesn't price (its spend
 // couldn't be held to the cap).
 func (m *harnessMeter) refuseRequest(model string, f map[string]json.RawMessage) (reason, why string) {
-	for field, ok := range premiumTiers {
+	for _, field := range slices.Sorted(maps.Keys(premiumTiers)) {
+		ok := premiumTiers[field]
 		if v, set := f[field]; set {
 			var s string
 			if t := string(bytes.TrimSpace(v)); t != "null" && (json.Unmarshal(v, &s) != nil || !slices.Contains(ok, s)) {
