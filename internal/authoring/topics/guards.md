@@ -25,7 +25,9 @@ remove one, and no automatic fix ever relaxes one.
   something, prove the change instead (`W-NO-CHANGE` warns when every proving fact is a read).
 - `no-production: {hosts: [...]}`: the vendor's live hosts.
 - A named guard: `{name, method, urls, when}` blocks matching requests; `when` matches the body, so "mail to anyone but
-  the test inboxes" is one guard. `tool` and `mcp_methods` are refused: v2 has no MCP yet.
+  the test inboxes" is one guard per recipients field (`to`, `cc`, `bcc`, `reply_to`), each
+  `{not: {only_addresses: ...}}`: a guard's conditions must all hold, so one guard on `to` and `cc` lets a bad `cc`
+  through. `tool` and `mcp_methods` are refused: v2 has no MCP yet.
 - `intent: protect` is accepted, but while the standard `blocked` check is on (the default) a run any guard blocked
   fails all the same.
 
