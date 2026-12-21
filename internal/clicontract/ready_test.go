@@ -50,3 +50,13 @@ func TestReadyRowColors(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// TestReadyAttemptWordsUnexpected: a readiness result outside ready, not_ready and unknown reads
+// can't tell, never "" (which left "not graded · " dangling).
+func TestReadyAttemptWordsUnexpected(t *testing.T) {
+	for _, r := range []string{"", "not_assessed", "bogus"} {
+		if got := ReadyAttemptWords(AttemptReady{Result: r, Failed: []string{}}); got != "Can't tell" {
+			t.Errorf("%q: %q", r, got)
+		}
+	}
+}
