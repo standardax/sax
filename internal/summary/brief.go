@@ -57,12 +57,15 @@ func pct(x *float64) string {
 }
 
 // judgeLabelWords is a judge that proved passes uncalibrated, against the person's labels: "the
-// judge of task report agreed with 3 of 3 person labels (2 pass, 1 fail; calibration needs 5 of
-// each, all agreeing)", or that it has none.
+// judge of task report (m) agreed with 3 of 3 person labels (2 pass, 1 fail; calibration needs 5
+// of each, all agreeing)", or that it has none.
 func judgeLabelWords(j runfiles.JudgeLabels) string {
 	who := "the judge of task " + j.Task
 	if j.Task == "" {
 		who = "a judge"
+	}
+	if j.Model != "" {
+		who += " (" + j.Model + ")"
 	}
 	if j.Labeled == 0 {
 		return who + " has no person's labels"

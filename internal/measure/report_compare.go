@@ -105,9 +105,10 @@ func holm(rows ...[]AssertionDelta) int {
 		}
 	}
 	for i, p := range stats.Holm(ps) {
-		p := round6(p)
-		at[i].PAdjusted = &p
+		// Decided on the value itself; the JSON carries it rounded.
 		at[i].Settled = p <= 0.05 && at[i].Delta.Estimate != 0
+		r := round6(p)
+		at[i].PAdjusted = &r
 	}
 	return len(at)
 }

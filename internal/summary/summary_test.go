@@ -272,7 +272,7 @@ func TestBriefJudgeTooFewLabels(t *testing.T) {
 			Plan: []runfiles.PlannedAttempts{plan("report", "codex", "keyed", 1)}}).Brief
 	}
 	b := build(pass)
-	words := "the judge of task report agreed with 3 of 3 person labels (2 pass, 1 fail; calibration needs 5 of each, all agreeing)"
+	words := "the judge of task report (m) agreed with 3 of 3 person labels (2 pass, 1 fail; calibration needs 5 of each, all agreeing)"
 	for _, want := range []string{"; not calibrated yet: " + words, "Some passes were decided by a model judge not yet calibrated against a person's labels: " + words + "."} {
 		if !strings.Contains(b, want) {
 			t.Errorf("no %q in:\n%s", want, b)
