@@ -338,7 +338,7 @@ func RunOffline(ctx context.Context, s OfflineSpec) (ExecResult, error) {
 	}
 	// Under gVisor a command past the memory limit stops the whole container, and its exec ends
 	// without the kernel's 137.
-	if (res.ExitCode == 137 || (rt.GVisor && res.ExitCode != 0)) && oomKilled(ctx, name, user) {
+	if (res.ExitCode == 137 || (rt.GVisor && res.ExitCode != 0)) && oomKilled(ctx, name, user, rt.GVisor) {
 		res.Stderr = append(res.Stderr, fmt.Sprintf("\nsax: the command ran out of memory (its limit is %s; raise it with -agent-resources)", s.Resources.MemoryLimit())...)
 	}
 	if hasWritableMount(s.Mounts) {
@@ -398,17 +398,70 @@ func hasWritableMount(ms []Mount) bool {
 // the cgroup v2 oom_kill counter while the idle container still keeps its cgroup alive (avoiding
 // the systemd scope-teardown race on State.OOMKilled), falling back to docker inspect when
 // memory.events isn't available.
-func oomKilled(ctx context.Context, name, user string) bool {
+//
+// Under gVisor (gvisor) the container shows no cgroup, and a kill for memory stops the whole
+// container: the exec that ran into the limit returns as soon as runsc loses the sandbox, while
+// Docker records the stop, and OOMKilled, from containerd's events a moment later (gvisorOOMKilled).
+func oomKilled(ctx context.Context, name, user string, gvisor bool) bool {
+	if gvisor {
+		return gvisorOOMKilled(ctx, name, user)
+	}
 	ictx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
-	args := append([]string{"exec", "-u", user, "-w", "/"}, sysEnvArgs()...)
-	args = append(args, name, "/bin/cat", "/sys/fs/cgroup/memory.events")
-	if out, err := docker(ictx, nil, args...); err == nil {
+	if out, err := docker(ictx, nil, oomExecArgs(name, user, "/bin/cat", "/sys/fs/cgroup/memory.events")...); err == nil {
 		if n, ok := cgroupOOMKills(out); ok {
 			return n > 0
 		}
 	}
-	// The fallback has its own time: an exec that hung to its deadline mustn't leave it none.
+	return inspectOOMKilled(ctx, name)
+}
+
+// gvisorOOMWait bounds how long gvisorOOMKilled waits for Docker to record a container's stop
+// (Docker handles it within a second; a live container whose exec failed for another reason, such
+// as its process limit, costs the whole wait), and gvisorOOMSettle how long after that for its
+// OOMKilled: containerd reports the kill and the exit as two events, which Docker can handle in
+// either order. Docker's "running" can't cut the wait short: until it has handled the exit, it
+// still says running for a container that's gone.
+var (
+	gvisorOOMWait   = 5 * time.Second
+	gvisorOOMSettle = 2 * time.Second
+)
+
+// gvisorOOMKilled is oomKilled under gVisor. A container that still runs a command wasn't killed
+// for memory (that stops it whole). Otherwise it waits for Docker to record the stop (docker wait,
+// at most gvisorOOMWait), then reads OOMKilled until it says true or gvisorOOMSettle passes: read
+// at once, it can still say false for a container that was.
+func gvisorOOMKilled(ctx context.Context, name, user string) bool {
+	ectx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	if _, err := docker(ectx, nil, oomExecArgs(name, user, "/bin/true")...); err == nil {
+		return false
+	}
+	wctx, wcancel := context.WithTimeout(context.WithoutCancel(ctx), gvisorOOMWait)
+	defer wcancel()
+	_, _ = docker(wctx, nil, "wait", name)
+	settled := time.Now().Add(gvisorOOMSettle)
+	for {
+		if inspectOOMKilled(ctx, name) {
+			return true
+		}
+		if time.Now().After(settled) {
+			return false
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// oomExecArgs are docker's arguments to run argv in name's container as user, from /, with the
+// system environment.
+func oomExecArgs(name, user string, argv ...string) []string {
+	args := append([]string{"exec", "-u", user, "-w", "/"}, sysEnvArgs()...)
+	return append(append(args, name), argv...)
+}
+
+// inspectOOMKilled reads Docker's State.OOMKilled for name, with its own time: an exec that hung
+// to its deadline mustn't leave it none.
+func inspectOOMKilled(ctx context.Context, name string) bool {
 	nctx, ncancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer ncancel()
 	out, err := docker(nctx, nil, "inspect", "-f", "{{.State.OOMKilled}}", name)
