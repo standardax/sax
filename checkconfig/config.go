@@ -148,6 +148,10 @@ type Cred struct {
 	Secret string `json:"secret,omitempty"`
 	// Live marks a key whose calls spend real money or touch real data: -keyed needs -allow-live too.
 	Live bool `json:"live,omitempty"`
+	// RequirePrefix is the start the real key must have (a test key's "sk_test_"): a -keyed run
+	// whose key doesn't start with it doesn't start, and a test key with it isn't asked about when
+	// it looks live (prod in a project's name). Never shown in output.
+	RequirePrefix string `json:"require_prefix,omitempty"`
 	// Placement is where the proxy swaps the key's placeholder, and nowhere else (sax's
 	// Credential.Placement): "header:Authorization", "basic:user", "query:api_key",
 	// "body:api_key". Empty: what api.auth names (bearer or another scheme: header:Authorization;

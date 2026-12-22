@@ -220,6 +220,19 @@ spend cap of its own, as `sax validate --live` takes none.
 | `standard` | `skip:` standard checks off for every case |
 | `patterns` | named URL patterns for `expr` and long-form guards (v1), each written out: a pattern naming another (`@name`) is refused (`V-PATTERN`) |
 
+`require_prefix` is the start the real key must have (`api.require_prefix: sk_test_`; a `keys` entry's is a map by
+part, `require_prefix: {key: sk_test_}`): a run whose key doesn't start with it doesn't start, and the error shows
+neither the key nor the prefix.
+
+**A test key that looks live.** Before anything is sent with a `class: test` key (`sax test`, `sax fix`,
+`sax validate --live`, `sax config record`), sax reads it, and when it looks live (`live`, `prod` or `production` as a
+segment near its start, as `sax key upload` refuses) and the part has no `require_prefix`, it asks: "this key looks
+live, but the config says it's a test key. Did you mean live?" `live` stops: mark it `class: live`, and its runs need
+`-allow-live` and the live-key notice. `test` carries on. With no one to answer (CI, a coding agent), the command
+stops with exit 2 and says how to answer it in the config: a test key's `require_prefix` (sax then checks every run's
+key starts with it and doesn't ask), or `class: live`. No flag answers it. `sax doctor --for use` fails a row with the
+same question. Nothing said holds the key or any part of it.
+
 ## A case
 
 ```yaml
