@@ -246,7 +246,9 @@ approval is otherwise refused, and the turn may end with nothing); agy's own ter
 `--sandbox` is given, so commands run in the Docker sandbox, which is the boundary (confirmed: a probe's `python3`
 command ran under `--cap-drop ALL`). `--settings` applies settings for the run only, never saved: `modelProvider`
 `gemini` makes agy use `GEMINI_API_KEY` instead of starting a Google sign-in, with nothing written to the agent's
-home. Later turns pass `--conversation` with the first turn's ID. `--print-timeout` is the run's remaining time
+home. With an API key agy's own model list lacks Gemini Helium (`--model gemini-helium-medium` is refused), so sax
+passes `--model gemini-api://gemini-helium --effort <level>` for it, and records the model asked for in place of that
+URL. Later turns pass `--conversation` with the first turn's ID. `--print-timeout` is the run's remaining time
 (`SessionEnv.Deadline`, the run's limit as the provider's waits have moved it, else the turn context's deadline)
 less a tenth of it, at most 15 s, so agy ends a turn `Limits.Timeout` is about to cut
 with its events flushed and exits 3 (or 0, with a `SUCCESS` result whose `finished_reason` is `print_timeout`): that's

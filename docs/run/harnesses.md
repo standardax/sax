@@ -7,7 +7,7 @@ several, comma-separated, run each case on each, and a subset skips harnesses wh
 |---|---|---|---|
 | `claude-code` | Claude Code CLI in the sandbox | `ANTHROPIC_API_KEY` | `claude-sonnet-5-5` |
 | `codex` | OpenAI's Codex CLI in the sandbox | `CODEX_API_KEY` | `gpt-6.2-sol` |
-| `agy` | Google's Antigravity CLI on the Gemini API | `GEMINI_API_KEY` | `gemini-4-neon-medium` (pick studies: `gemini-4-hydrogen-medium`) |
+| `agy` | Google's Antigravity CLI on the Gemini API | `GEMINI_API_KEY` | `gemini-4-neon-medium` (pick studies: `gemini-helium-medium`) |
 | `opencode` | OpenCode (npm's `opencode-ai`) in the sandbox | the model's provider's | `anthropic/claude-sonnet-5-5` |
 | `pi` | Pi (npm's `@earendil-works/pi-coding-agent`) in the sandbox | the model's provider's | `anthropic/claude-sonnet-5-5` |
 | `cursor` | the Cursor CLI (`cursor-agent`) in the sandbox | `CURSOR_API_KEY` | Cursor's own (the account's default) |
@@ -34,8 +34,8 @@ variable, `ANTHROPIC_API_KEY` for Anthropic's: a Codex or agy key never goes to 
 ## Models
 
 `-model` (or `sax.lock`'s, from `pin`), else Claude Code and chat use `claude-sonnet-5-5`, OpenCode and Pi
-`anthropic/claude-sonnet-5-5`, agy `gemini-4-neon-medium` (`gemini-4-neon` and `gemini-4-hydrogen` thinking
-variants are both in the built-in price table; agy's pick-study runs default to `gemini-4-hydrogen-medium`, at half
+`anthropic/claude-sonnet-5-5`, agy `gemini-4-neon-medium` (`gemini-4-neon`, `gemini-4-hydrogen` and `gemini-helium` thinking
+variants are all in the built-in price table; agy's pick-study runs default to `gemini-helium-medium`, at half
 Neon's token prices, unless `-model` or sax.lock names a model, or a `pick -runners` pair names its own), Codex
 `gpt-6.2-sol` (asked for explicitly, so it never runs its account's default), and Cursor its own (the account's default
 model). The judge is `claude-opus-5-5` unless `-judge-model` says otherwise.

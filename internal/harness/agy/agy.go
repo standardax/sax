@@ -16,7 +16,8 @@
 // applies settings to this run only, never saved: modelProvider "gemini" makes agy use
 // GEMINI_API_KEY from the environment (a placeholder the proxy swaps on
 // generativelanguage.googleapis.com) instead of starting a Google sign-in, and nothing is written
-// to the agent's home for it. The image turns agy's auto-update off (AGY_CLI_DISABLE_AUTO_UPDATE).
+// to the agent's home for it. A model agy's list lacks with an API key (Gemini Helium) goes as a
+// model URL and an effort instead (modelArgs). The image turns agy's auto-update off (AGY_CLI_DISABLE_AUTO_UPDATE).
 //
 // --print-timeout is the run's remaining time less a margin, so agy ends a turn the run's
 // Limits.Timeout is about to cut with its partial events flushed, and exits 3. The first turn's
@@ -62,6 +63,31 @@ func APIModel(model string) string {
 	return model
 }
 
+// heliumAPI is Gemini Helium's name in the Gemini API. agy lists it only for a Google sign-in: with
+// GEMINI_API_KEY (as sax runs it), `--model gemini-helium-medium` is refused as unknown (1.5.24
+// through 1.6.2), and its model URL is taken.
+const heliumAPI = "gemini-helium"
+
+// modelArgs are the flags that choose model: --model, or for Helium its model URL with its thinking
+// level as --effort. Helium named without a level gets high, the Gemini API's default for it: with
+// no --effort agy sends a thinking budget in place of a level.
+func modelArgs(model string) []string {
+	if model == "" {
+		return nil
+	}
+	if APIModel(model) != heliumAPI {
+		return []string{"--model", model}
+	}
+	level := strings.TrimPrefix(strings.TrimPrefix(model, heliumAPI), "-")
+	if level == "" {
+		level = "high"
+	}
+	return []string{"--model", modelURL(heliumAPI), "--effort", level}
+}
+
+// modelURL is agy's name for a Gemini API model outside its own list.
+func modelURL(apiModel string) string { return "gemini-api://" + apiModel }
+
 // turn is one turn's outcome: what the runner records (harness.TurnResult) and what the session
 // keeps of agy's own accounting.
 //
@@ -69,7 +95,8 @@ func APIModel(model string) string {
 // with it, else the result's response, else the last agent response's text so far. CostUSD is this
 // turn's cost, computed from its usage with the session's price table (Prices): agy reports
 // tokens, never a cost, so with no price for the model it's 0. Version is `agy --version` in the
-// sandbox ("1.5.24"); Model the model the init event names, else the one asked for. Events have At
+// sandbox ("1.5.24"); Model the model the init event names, else the one asked for (the one asked for
+// too when the event names its model URL, which has no price and no thinking level). Events have At
 // as wall-clock offsets from the turn's start (Turn and Source are set by the runner).
 type turn struct {
 	harness.TurnResult
@@ -243,10 +270,7 @@ func (s *Session) ConversationID() string { return s.id }
 
 // argv is the command line for the next turn; printTimeout "" gives agy no limit.
 func (s *Session) argv(printTimeout string) []string {
-	argv := []string{"agy"}
-	if s.model != "" {
-		argv = append(argv, "--model", s.model)
-	}
+	argv := append([]string{"agy"}, modelArgs(s.model)...)
 	argv = append(argv, "--output-format", "stream-json", "--input-format", "stream-json",
 		"--dangerously-skip-permissions", "--settings", Settings)
 	if printTimeout != "" {
@@ -331,7 +355,7 @@ func (s *Session) turn(ctx context.Context, message string) (turn, error) {
 	default:
 		tr.resumeNote = common.ResumeNote("agy", tr.conversationID)
 	}
-	if tr.Model == "" {
+	if tr.Model == "" || tr.Model == modelURL(APIModel(s.model)) {
 		tr.Model = s.model
 	}
 	switch {
@@ -491,7 +515,7 @@ func (s *Session) watchProvider(ctx context.Context, p *parser, cancelRun contex
 // rate limit, with no spend (no model step ran; every model call was refused).
 func (s *Session) providerCut(ctx context.Context, tr turn, raw []byte, cut string, status int) (turn, error) {
 	tr.Raw, tr.Cut = raw, cut
-	if tr.Model == "" {
+	if tr.Model == "" || tr.Model == modelURL(APIModel(s.model)) {
 		tr.Model = s.model
 	}
 	if tr.conversationID != "" && common.ResumeID(tr.conversationID) {

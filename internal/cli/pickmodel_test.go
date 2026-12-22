@@ -14,7 +14,7 @@ import (
 func TestPickRunModel(t *testing.T) {
 	dir := t.TempDir()
 	o := PickOptions{SuiteDir: dir}
-	if m := pickRunOptions(o, "agy").Model; m != "gemini-4-hydrogen-medium" {
+	if m := pickRunOptions(o, "agy").Model; m != "gemini-helium-medium" {
 		t.Errorf("agy's pick model: %q", m)
 	}
 	if m := (RunOptions{Harness: "agy", SuiteDir: dir}).WithHarnessDefaults().Model; m != "gemini-4-neon-medium" {

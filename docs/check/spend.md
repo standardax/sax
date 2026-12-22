@@ -25,7 +25,7 @@ is; pass `-harness claude-code,codex,agy` to estimate them all without keys.
   of its kind spent there: a task run by mode and harness (never above its cap, `limits.usd`), a pick run's agent by
   harness, mode (plain, search, research) and whether it had the follow-up the study now asks for, each only from
   runs of the model it will use (a `pick.runners` pair's; else `-model`, else `sax.lock`'s, else the harness's
-  default (Gemini 4 Hydrogen for agy's pick runs), else the one it's known to
+  default (Gemini Helium for agy's pick runs), else the one it's known to
   choose; a date suffix or a chat provider prefix such as `anthropic:` doesn't make another model, an alias such as
   `sonnet` does). A pick run's classifying is always priced at the classifier it will use, as without history; a task
   run's judge model isn't compared. Runs whose spend is unknown, or that spent nothing, aren't history.
@@ -36,7 +36,7 @@ is; pass `-harness claude-code,codex,agy` to estimate them all without keys.
   $0.29 to $1.25 on tasks where Claude Code's cost about $0.05. The line gives the expected figure alone (`4 task runs
   $0.54`): set `-max-usd` at what you're willing to spend, which can be more. A pick run counts as a
   typical run of its mode at its agent's model's price (a `pick.runners` pair's; else `-model`, else `sax.lock`'s,
-  else the harness's default; agy's pick runs default to Gemini 4 Hydrogen),
+  else the harness's default; agy's pick runs default to Gemini Helium),
   plus a typical classification (one call on a 6 KB answer, about the 90th percentile of measured classifications)
   at the classifier's price, about $0.03 on Opus 5.5. The typical run's tokens come from measured pick runs: plain
   about 20k cached input, 6k fresh and 1k output; research 90k, 12k and 4.5k; search, when the study has a starter
@@ -47,8 +47,8 @@ is; pass `-harness claude-code,codex,agy` to estimate them all without keys.
   turn of 45k, 1.5k and 1.4k, and a second classification that reads the answer and the follow-up. At Sonnet 5.5's
   and GPT-6.2 Sol's prices a search run is about $0.08 without a repository and $0.13 with one ($0.02 and $0.03 of
   it searches), and a plain one $0.02; at Gemini 4 Neon's (input, cached input and output $3.00, $0.15 and $15.00
-  per million tokens, $14 per 1,000 searches) about $0.12, $0.19 and $0.04 (or $0.06, $0.12 and $0.02 on Gemini 4
-  Hydrogen, $1.50, $0.075 and $7.50), though agy's output counts its thinking, so its runs can cost more until
+  per million tokens, $14 per 1,000 searches) about $0.12, $0.19 and $0.04 (or $0.06, $0.12 and $0.02 on Gemini
+  Helium, $1.50, $0.075 and $7.50), though agy's output counts its thinking, so its runs can cost more until
   history exists; at Opus 5.5's, a search run is about $0.14 without a repository and $0.23 with one. sax
   runs three harnesses by default (`claude-code,codex,agy`), each whose key is set; pass `-harness` for a subset to
   spend less. An agent that writes code spends more (measured up to $0.26 a search run on Sonnet 5.5); the estimate
