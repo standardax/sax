@@ -2284,7 +2284,7 @@ envelope ([the check](check/README.md)):
   the deadline) isn't an answer: the pages it guards are refused as unread, never as the site's robots.txt
   (`TestRobotsRefusedIsNotAnAnswer`).
 - It names itself: `sax-check/1 (+https://github.com/standardax/sax; public reads only)`. Only `blocking_layer` and
-  `default-client-ua` send another user agent, the ones they test (`TestProbeCleanSitePasses`). `blocking_layer`'s browser stand-in sends a browser's user agent over Go's TLS, which some firewalls
+  `default-client-ua` send another user agent, the ones they test (`TestProbeCleanSitePasses`); `blocking_layer`'s pass names only the agents it read a page as, and says which robots.txt kept out (`TestBlockingLayerNamesOnlyTheAgentsItReadAs`). `blocking_layer`'s browser stand-in sends a browser's user agent over Go's TLS, which some firewalls
   (Cloudflare) refuse whatever the user agent: a page that refuses it too is Not settled, never a finding
   (`TestBlockingLayerNeedsTheBrowserToGetIn`).
 - Every request, refused ones included, is kept as evidence in `probe.json` (a peer's in `peers.json`), and every finding names the requests
@@ -2554,7 +2554,7 @@ the operator's machine; only a reader that runs the product's own code (a CLI's 
   skips a schema holding itself; a local spec file must be a regular file (`TestDecodeAndRefs`, `TestHostileSpec`).
 - `-local` sets `Options.LoopbackOnly` and `LoopbackPort`: every address a host resolves to must be loopback and the
   port the dev server's, or the dial is refused, so a redirect, a link or a name off the machine, or to another of its
-  services, is never read; plain HTTP is allowed then, and only then. The target and every `-openapi`, `-mcp` and
+  services, is never read; plain HTTP is allowed then, and only then, and `tls` doesn't judge what was read over it (Not tested when nothing was read over HTTPS; a host that fails over HTTPS but answered over HTTP isn't a failure) (`TestTLSNotTestedOverLocalHTTP`). The target and every `-openapi`, `-mcp` and
   `-docs` URL must be loopback (`TestLoopbackOnly`, `TestDiscoverBrief`).
 - What the product says is untrusted: brief.md quotes it in fences longer than any backtick run in it, control and
   format characters removed, apart from sax's guidance. The name the brief uses is the config's or the domain, never

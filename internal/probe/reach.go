@@ -3,6 +3,7 @@ package probe
 import (
 	"fmt"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 
@@ -118,6 +119,24 @@ func (r *run) isVendors(host string) bool {
 // leaves it Not tested only when it cut a vendor host that never answered.
 func (r *run) tlsCheck(exchanges []Exchange) {
 	res := Result{ID: checkcatalog.TLS, Stage: "Find", Hard: true}
+	// A dev server on this machine (-local) is the only place the probe reads plain HTTP: what it read over HTTP
+	// says nothing of HTTPS, so it isn't judged (internal#443).
+	var plain []string
+	local := r.c != nil && r.c.o.LoopbackOnly
+	if local {
+		var kept []Exchange
+		for _, e := range exchanges {
+			if overHTTP(e) {
+				if h := terminalHost(e); r.isVendors(h) && !slices.Contains(plain, h) {
+					plain = append(plain, h)
+				}
+				continue
+			}
+			kept = append(kept, e)
+		}
+		exchanges = kept
+		sort.Strings(plain)
+	}
 	answered := map[string]bool{}
 	failed := map[string][]Exchange{}
 	edge := map[string][]Exchange{} // vendor hosts' answers from an edge that didn't reach them
@@ -131,8 +150,8 @@ func (r *run) tlsCheck(exchanges []Exchange) {
 			continue
 		}
 		for _, h := range e.Hops {
-			if u, err := url.Parse(h.URL); err == nil {
-				answered[strings.ToLower(u.Hostname())] = true
+			if u, err := url.Parse(h.URL); err == nil && !(local && strings.EqualFold(u.Scheme, "http")) {
+				answered[strings.ToLower(u.Hostname())] = true // an HTTP hop on a local site says nothing of HTTPS
 			}
 		}
 		if !r.isVendors(host) {
@@ -145,6 +164,8 @@ func (r *run) tlsCheck(exchanges []Exchange) {
 			answered[host] = true
 		case e.Error == DeadlinePassed:
 			cutHosts[host] = true
+		case slices.Contains(plain, host):
+			// A dev server read over HTTP that fails over HTTPS only speaks HTTP: not the vendor's failure.
 		case NetFailure(e.Error) == "vendor":
 			failed[host] = append(failed[host], e)
 		}
@@ -219,13 +240,34 @@ func (r *run) tlsCheck(exchanges []Exchange) {
 			res.Summary += "; not counted: " + edgeText(edgeOnly)
 			res.Evidence = evidence(edgeOnly)
 		}
+		var httpOnly []string
+		for _, h := range plain {
+			if !answered[h] {
+				httpOnly = append(httpOnly, h)
+			}
+		}
+		if len(httpOnly) > 0 {
+			res.Summary += "; not counted, read over HTTP only: " + strings.Join(httpOnly, ", ")
+		}
 	case len(edgeOnly) > 0:
 		res.Status, res.Summary = NotSettled, "no vendor host's own server answered: "+edgeText(edgeOnly)+", so its HTTPS can't be told"
 		res.Evidence = evidence(edgeOnly)
+	case len(plain) > 0:
+		res.Status, res.Summary = NotChecked, "a local site over HTTP: nothing was read over HTTPS"
 	default:
 		res.Status, res.Summary = NotChecked, "no request to the vendor's hosts got an answer or failed on the vendor's side"
 	}
 	r.rep.Results = append(r.rep.Results, res) // after the deadline rewrite: it decides its own
+}
+
+// overHTTP reports whether e ended over plain HTTP: its last redirect's target, else its URL (terminalHost's).
+func overHTTP(e Exchange) bool {
+	raw := e.URL
+	if len(e.Hops) > 0 {
+		raw = e.Hops[len(e.Hops)-1].Location
+	}
+	u, err := url.Parse(raw)
+	return err == nil && strings.EqualFold(u.Scheme, "http")
 }
 
 // edgeStatus is whether status is an edge's answer for a server it couldn't reach or whose TLS

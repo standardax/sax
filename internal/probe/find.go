@@ -512,10 +512,16 @@ func (r *run) blockingLayer() {
 	}
 	var refused, browserToo, unsure, skipped []string
 	checked, walled := 0, false
+	// Which agents read a page, and on how many pages robots.txt kept each out (internal#443): the summary names
+	// only the agents it read as.
+	readBy, keptOff, compared, probeKept := map[string]bool{}, map[string]int{}, 0, 0
 	for _, p := range uniq(pages...) {
 		browser := r.c.Do(r.ctx, Request{URL: p, Check: checkcatalog.BlockingLayer, UserAgent: BrowserUA, NoFollow: true})
 		res.Evidence = appendN(res.Evidence, browser.N)
 		if browser.Refused != "" {
+			if RobotsBlocked(browser.Exchange) {
+				probeKept++
+			}
 			continue
 		}
 		bk := kind(browser)
@@ -525,13 +531,18 @@ func (r *run) blockingLayer() {
 			skipped = append(skipped, fmt.Sprintf("%s not compared: the browser stand-in got %d", p, browser.Status))
 			continue
 		}
+		compared++
 		for _, a := range agentUAs {
 			resp := r.c.Do(r.ctx, Request{URL: p, Check: checkcatalog.BlockingLayer, UserAgent: a.ua, RobotsAlso: a.token, NoFollow: true})
 			res.Evidence = appendN(res.Evidence, resp.N)
 			if resp.Refused != "" {
+				if RobotsBlocked(resp.Exchange) {
+					keptOff[a.name]++
+				}
 				continue // robots.txt keeps this agent (or the probe) out: robots_purpose's to report
 			}
 			checked++
+			readBy[a.name] = true
 			k := kind(resp)
 			if k != "challenge" && k != "blocked" {
 				if k == "rate" || k == "error" {
@@ -567,11 +578,56 @@ func (r *run) blockingLayer() {
 		res.Status, res.Summary = NotChecked, "no page answered the browser stand-in with a page (2xx) to compare agents against"
 	case checked == 0:
 		res.Status, res.Summary = NotChecked, "no page could be read as an agent"
+		if k := keptText(keptOff, readBy, compared, probeKept); k != "" {
+			res.Summary += ": " + k
+		}
 	default:
-		res.Status, res.Summary = Pass, fmt.Sprintf("%d page reads as Claude-User, ChatGPT-User, python-httpx and curl; none refused", checked)
+		var names []string
+		for _, a := range agentUAs {
+			if readBy[a.name] {
+				names = append(names, a.name)
+			}
+		}
+		res.Status, res.Summary = Pass, fmt.Sprintf("%d page reads as %s; none refused", checked, andList(names))
+		if k := keptText(keptOff, readBy, compared, probeKept); k != "" {
+			res.Summary += "; " + k
+		}
 	}
 	res.Details = skipped
 	r.add(res)
+}
+
+// keptText says which agents robots.txt kept out of blocking_layer's reads: out of every page compared, or off
+// some of them, and the pages it kept the probe itself off. "" for none.
+func keptText(keptOff map[string]int, readBy map[string]bool, compared, probeKept int) string {
+	var all, some, out []string
+	for _, a := range agentUAs {
+		switch n := keptOff[a.name]; {
+		case n == 0:
+		case !readBy[a.name] && n == compared:
+			all = append(all, a.name)
+		default:
+			some = append(some, fmt.Sprintf("%s off %d of %d pages", a.name, n, compared))
+		}
+	}
+	if len(all) > 0 {
+		out = append(out, "robots.txt keeps "+andList(all)+" out, so no page was read as "+map[bool]string{true: "them", false: "it"}[len(all) > 1])
+	}
+	if len(some) > 0 {
+		out = append(out, "robots.txt keeps "+andList(some))
+	}
+	if probeKept > 0 {
+		out = append(out, "robots.txt keeps the probe itself off pages it would compare")
+	}
+	return strings.Join(out, "; ")
+}
+
+// andList is "a", "a and b" or "a, b and c".
+func andList(ss []string) string {
+	if len(ss) < 2 {
+		return strings.Join(ss, "")
+	}
+	return strings.Join(ss[:len(ss)-1], ", ") + " and " + ss[len(ss)-1]
 }
 
 // addOnce appends s to list unless it's there: two targets on one host (its home and its docs)
