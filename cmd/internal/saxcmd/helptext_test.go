@@ -59,9 +59,15 @@ func TestDoctorNoConfigNoPickStudy(t *testing.T) {
 	doctorDocker = func(context.Context) error { return errors.New("no Docker here") }
 	t.Cleanup(func() { doctorDocker = old })
 	t.Chdir(t.TempDir())
+	t.Setenv("ANTHROPIC_API_KEY", "")
 	var out, errb bytes.Buffer
-	runDoctorCmd(context.Background(), []string{"-for", "pick"}, &out, &errb)
-	if strings.Contains(out.String(), "pick study") {
+	if code := runDoctorCmd(context.Background(), []string{"-for", "pick"}, &out, &errb); code == 0 {
+		t.Errorf("exit 0 with no Docker and no classifier key:\n%s", out.String())
+	}
+	if !strings.Contains(out.String(), "classifier key") {
+		t.Errorf("the classifier's key isn't checked:\n%s", out.String())
+	}
+	if strings.Contains(out.String(), " pick study:") {
 		t.Errorf("pick study checked with no config:\n%s", out.String())
 	}
 	if !strings.Contains(out.String(), "no config here") {
