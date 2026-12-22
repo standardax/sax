@@ -19,7 +19,7 @@ func TestImageRunsAgy(t *testing.T) {
 		image = "sax/agy:1.5.24-r7"
 	}
 	if _, err := exec.LookPath("docker"); err != nil {
-		t.Skip("no docker")
+		t.Skip("docker unavailable")
 	}
 	if err := exec.Command("docker", "image", "inspect", image).Run(); err != nil {
 		t.Skipf("image %s not built", image)
