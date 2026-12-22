@@ -138,15 +138,20 @@ func livePackages(ctx context.Context, pkgs []runner.Package, pinned []runner.Pa
 	}
 	var out []runner.Package
 	for _, p := range pkgs {
-		v, ok := byName[p.Manager+":"+p.Name]
+		v, pinnedOK := byName[p.Manager+":"+p.Name]
 		var tags map[string]string
-		if !ok {
+		// An npm tag your change names (latest, next) is read through the dist-tags even when the
+		// live version is pinned, so a tag pointing at it is caught.
+		if !pinnedOK || p.Manager == "npm" && p.File == "" && npmTag(p.Version) {
 			r, err := lookupReleased(ctx, p)
 			if err != nil {
 				return nil, fmt.Errorf("-package %s: its released version, for the live runs, couldn't be read: %v (-live-package %s:%s@<version> names it; -no-live-package runs the live side without it)",
 					p, err, p.Manager, p.Name)
 			}
-			v, tags = r.version, r.tags
+			tags = r.tags
+			if !pinnedOK {
+				v = r.version
+			}
 		}
 		if p.File == "" && (p.Version == v || tags[p.Version] == v) {
 			return nil, fmt.Errorf("-package %s: the live runs install %s too, so nothing would differ", p, v)
@@ -177,6 +182,13 @@ func fixLivePackages(specs []string, pkgs []runner.Package) ([]runner.Package, e
 		seen[key] = true
 	}
 	return out, nil
+}
+
+// npmTag reports whether an npm version names a dist-tag (latest, next), not a version: a tag
+// doesn't start with a digit or a "v" and a digit.
+func npmTag(v string) bool {
+	v = strings.TrimPrefix(v, "v")
+	return v == "" || v[0] < '0' || v[0] > '9'
 }
 
 func hasPackage(pkgs []runner.Package, mgr, name string) bool {

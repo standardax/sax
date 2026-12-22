@@ -156,6 +156,7 @@ func TestFixLiveSide(t *testing.T) {
 		{FixArgs{}, []string{"npm:@acme/sdk@latest"}, "the live runs install 6.1.0 too"},
 		{FixArgs{}, []string{"pip:acme-sdk@3.4.0"}, "the live runs install 3.4.0 too"},
 		{FixArgs{LivePackages: StringList{"npm:@acme/sdk@7.0.0"}}, []string{"npm:@acme/sdk@7.0.0"}, "the live runs install 7.0.0 too"},
+		{FixArgs{LivePackages: StringList{"npm:@acme/sdk@6.2.0"}}, []string{"npm:@acme/sdk@next"}, "the live runs install 6.2.0 too"},
 		{FixArgs{}, []string{"npm:@acme/missing@1.0.0"}, "-live-package npm:@acme/missing@<version> names it; -no-live-package"},
 		{FixArgs{NoLivePackage: true}, nil, "-no-live-package goes with -package"},
 		{FixArgs{LivePackages: StringList{"npm:@acme/sdk@1.0.0"}}, nil, "-live-package goes with -package"},
