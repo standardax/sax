@@ -12,7 +12,7 @@ import (
 )
 
 // defaultModel is the chat harness's model when a run names none.
-const defaultModel = "claude-sonnet-5-5"
+const defaultModel = "claude-sonnet-5-6"
 
 // servers are the world's servers as the session starts them, in the agent's container: a local
 // one through the relay to its sidecar, a remote one through the relay's bridge (its headers rendered with the

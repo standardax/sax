@@ -46,7 +46,7 @@ the host's Docker can read them with `docker inspect`, as they can every contain
   "harness": {"calls": [{"method": "POST", "host": "api.anthropic.com", "path": "/v1/messages", "meter": "anthropic"},
                         {"method": "POST", "host": "api.anthropic.com", "path": "/v1/messages/count_tokens"}],
               "phased": true, "cap_usd": 5,
-              "prices": {"claude-sonnet-5-5": {"input": 3, "cached_input": 0.3, "cache_write": 3.75, "output": 15}},
+              "prices": {"claude-sonnet-5-6": {"input": 3, "cached_input": 0.3, "cache_write": 3.75, "output": 15}},
               "ceiling": {"input": 15, "cached_input": 1.5, "cache_write": 18.75, "output": 75}},
   "host_spend_file": "/sax/host-spend.json",
   "guards": [

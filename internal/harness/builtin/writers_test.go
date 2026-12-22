@@ -114,10 +114,10 @@ func TestOpencodeAndPiHome(t *testing.T) {
 // refused before the run, and each provider's key variable is the default.
 func TestProviderModels(t *testing.T) {
 	for _, h := range []string{"opencode", "pi"} {
-		if err := harness.CheckModel(h, "anthropic/claude-sonnet-5-5"); err != nil {
+		if err := harness.CheckModel(h, "anthropic/claude-sonnet-5-6"); err != nil {
 			t.Errorf("%s: %v", h, err)
 		}
-		for _, m := range []string{"claude-sonnet-5-5", "gemini/gemini-4-neon", "/x", ""} {
+		for _, m := range []string{"claude-sonnet-5-6", "gemini/gemini-4-neon", "/x", ""} {
 			if err := harness.CheckModel(h, m); err == nil || !strings.Contains(err.Error(), "provider/model") {
 				t.Errorf("%s %q: %v", h, m, err)
 			}
@@ -132,8 +132,61 @@ func TestProviderModels(t *testing.T) {
 			t.Errorf("%s has a web search", h)
 		}
 	}
-	if def(t, "opencode").CLIModel("anthropic/claude-sonnet-5-5") != "anthropic/claude-sonnet-5-5" {
+	if def(t, "opencode").CLIModel("anthropic/claude-sonnet-5-6") != "anthropic/claude-sonnet-5-6" {
 		t.Error("CLIModel renamed a provider both name alike")
+	}
+}
+
+// OpenCode's default model is in its configuration, so a turn that starts before OpenCode has
+// downloaded its current catalog still finds a model its built-in one lacks; what the home says of
+// the model stays. OpenAI's get nothing.
+func TestOpenCodeAnthropicModel(t *testing.T) {
+	f, opencode := harness.Files{Home: t.TempDir()}, def(t, "opencode")
+	f.Model = opencode.Defaults.Model
+	if err := opencode.WriteHome(f); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(f.Home, ".config", "opencode", "opencode.json")
+	id := harness.ModelID(f.Model)
+	entry := `"provider":{"anthropic":{"models":{"` + id + `":{"attachment":true,"limit":{"context":1000000,"output":128000},"modalities":{"input":["text","image","pdf"],"output":["text"]},"reasoning":true}}}}`
+	if got := jsonFile(t, path); got != `{"$schema":"https://opencode.ai/config.json",`+entry+`}` {
+		t.Errorf("opencode.json %s", got)
+	}
+	// The run's MCP servers and key, written after it, leave it as it is.
+	if _, err := opencode.WriteMCP(f, []harness.MCPServer{{Name: "n", Command: "/t"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := opencode.WriteKey(f, "placeholder"); err != nil {
+		t.Fatal(err)
+	}
+	if got := jsonFile(t, path); !strings.Contains(got, `"mcp":{"n":`) || !strings.Contains(got, entry) || strings.Contains(got, "placeholder") {
+		t.Errorf("opencode.json with a server and the key: %s", got)
+	}
+	// A model the built-in catalog has gets no more than its name: the catalog's own entry stands.
+	f = harness.Files{Home: t.TempDir(), Model: "anthropic/claude-opus-5-5"}
+	if err := opencode.WriteHome(f); err != nil {
+		t.Fatal(err)
+	}
+	if got := jsonFile(t, filepath.Join(f.Home, ".config", "opencode", "opencode.json")); got != `{"$schema":"https://opencode.ai/config.json","provider":{"anthropic":{"models":{"claude-opus-5-5":{}}}}}` {
+		t.Errorf("opencode.json for a model the catalog has: %s", got)
+	}
+	f = harness.Files{Home: filepath.Dir(filepath.Dir(filepath.Dir(path))), Model: opencode.Defaults.Model}
+	own := `{"$schema":"https://opencode.ai/config.json","provider":{"anthropic":{"models":{"` + id + `":{"name":"mine"}}}}}`
+	if err := os.WriteFile(path, []byte(own), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := opencode.WriteHome(f); err != nil {
+		t.Fatal(err)
+	}
+	if got := jsonFile(t, path); got != own {
+		t.Errorf("the home's own entry: %s", got)
+	}
+	f = harness.Files{Home: t.TempDir(), Model: "openai/gpt-6.2-sol"}
+	if err := opencode.WriteHome(f); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(f.Home, ".config", "opencode", "opencode.json")); !os.IsNotExist(err) {
+		t.Errorf("an OpenAI model wrote opencode.json: %v", err)
 	}
 }
 

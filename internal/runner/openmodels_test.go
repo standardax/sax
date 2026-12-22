@@ -36,7 +36,7 @@ func writeOpenHome(t *testing.T, h, home, model, base string) error {
 
 // An open-model provider's model is written under its provider in OpenCode's naming, so a model
 // OpenCode's catalog doesn't list still runs; a compatible provider is written whole, at the base
-// URL, its key from MODEL_API_KEY, for OpenCode and Pi. Anthropic's and OpenAI's models get nothing.
+// URL, its key from MODEL_API_KEY, for OpenCode and Pi. OpenAI's models get nothing.
 func TestOpenModelProviderConfig(t *testing.T) {
 	oc := filepath.Join(".config", "opencode", "opencode.json")
 	home := t.TempDir()

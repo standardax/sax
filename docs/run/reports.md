@@ -24,7 +24,7 @@ stderr naming the command that prints its report; its runs are reported.
 ## The checklist
 
 **The checklist** (the default text, `report_check.go`) is facts first, with no editorial: one block per group, a
-column per harness (its name and model: `Claude Code (Sonnet 5.5)`; a provider's path, `openrouter/qwen/qwen3-coder`,
+column per harness (its name and model: `Claude Code (Sonnet 5.6)`; a provider's path, `openrouter/qwen/qwen3-coder`,
 named by its last part), and, for several blocks, a line of totals.
 
 ```
@@ -33,7 +33,7 @@ use/quote — Quotes 50 paperbacks shipped by ground in the US from the sandbox,
 3 runs per harness · 2026-12-07 · suite rev 6fb13e1f · sax 1a2b3c4d
 
                                              Claude Code        Codex
-                                             (Sonnet 5.5)       (GPT-6.2 Sol)
+                                             (Sonnet 5.6)       (GPT-6.2 Sol)
 Passed                                       ✅ 3/3             ❌ 1/3
   wording: cheapest                          ✅ 1/1             ✅ 1/1
   wording: task                              ✅ 2/2             ❌ 0/2

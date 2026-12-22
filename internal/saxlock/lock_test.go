@@ -18,7 +18,7 @@ func TestLockReadWrite(t *testing.T) {
 	if l, err := Read(dir); l != nil || err != nil {
 		t.Fatalf("no lock: %v %v", l, err)
 	}
-	l := &File{Harnesses: map[string]Harness{"claude-code": {Image: "sax/claude-code:2.1.336-r7", Version: "2.1.336 (Claude Code)", Model: "claude-sonnet-5-5"}},
+	l := &File{Harnesses: map[string]Harness{"claude-code": {Image: "sax/claude-code:2.1.336-r7", Version: "2.1.336 (Claude Code)", Model: "claude-sonnet-5-6"}},
 		Judge: Judge{Model: "claude-opus-5-5"}}
 	if err := Write(dir, l); err != nil {
 		t.Fatal(err)
@@ -75,7 +75,7 @@ func TestPin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h := l.Harnesses["claude-code"]; h.Image != "sax/claude-code:2.1.336-r7" || h.Version != "2.1.336 (Claude Code)" || h.Model != "claude-sonnet-5-5" {
+	if h := l.Harnesses["claude-code"]; h.Image != "sax/claude-code:2.1.336-r7" || h.Version != "2.1.336 (Claude Code)" || h.Model != "claude-sonnet-5-6" {
 		t.Errorf("claude-code: %+v", h)
 	}
 	if h := l.Harnesses["codex"]; h.Image != "sax/codex:0.173.0-r7" || h.Version != "codex-cli 0.173.0" || h.Model != "gpt-6.2-sol" {
@@ -90,14 +90,14 @@ func TestPin(t *testing.T) {
 
 	// Pinning again, with no harnesses named, re-pins the lock's; flags override its values.
 	if err := Pin(context.Background(), &out, PinOptions{SuiteDir: dir, Harnesses: []string{"claude-code"},
-		Images: map[string]string{"claude-code": "sax/claude-code:3.0.0"}, Models: map[string]string{"claude-code": "claude-haiku-5"}, JudgeModel: "claude-sonnet-5-5"}); err != nil {
+		Images: map[string]string{"claude-code": "sax/claude-code:3.0.0"}, Models: map[string]string{"claude-code": "claude-haiku-5"}, JudgeModel: "claude-sonnet-5-6"}); err != nil {
 		t.Fatal(err)
 	}
 	l, _ = Read(dir)
 	if h := l.Harnesses["claude-code"]; h.Image != "sax/claude-code:3.0.0" || h.Version != "3.0.0 (Claude Code)" || h.Model != "claude-haiku-5" {
 		t.Errorf("re-pinned: %+v", h)
 	}
-	if _, ok := l.Harnesses["codex"]; !ok || l.Judge.Model != "claude-sonnet-5-5" {
+	if _, ok := l.Harnesses["codex"]; !ok || l.Judge.Model != "claude-sonnet-5-6" {
 		t.Errorf("codex kept, judge changed: %+v %q", l.Harnesses, l.Judge.Model)
 	}
 	if err := Pin(context.Background(), &out, PinOptions{SuiteDir: dir, Harnesses: []string{"claude-code"}, Images: map[string]string{"claude-code": "sax/missing:1"}}); err == nil {
@@ -113,8 +113,8 @@ func TestSameModel(t *testing.T) {
 		{"claude-sonnet-5", "claude-sonnet-5", true},
 		{"claude-sonnet-5", "claude-sonnet-5-20261101", true},
 		{"claude-sonnet-5-20261101", "claude-sonnet-5", true},
-		{"claude-sonnet-5", "claude-sonnet-5-5", false},
-		{"claude-sonnet-5-5", "claude-sonnet-5", false},
+		{"claude-sonnet-5", "claude-sonnet-5-6", false},
+		{"claude-sonnet-5-6", "claude-sonnet-5", false},
 		{"gpt-6", "gpt-6.1", false},
 	} {
 		if got := sameModel(tc.pinned, tc.got); got != tc.same {
@@ -258,10 +258,10 @@ func TestPinWithoutDocker(t *testing.T) {
 		t.Errorf("codex: %+v", h)
 	}
 	// The judge's model changes; the images don't: nothing runs.
-	if err := Pin(context.Background(), &out, PinOptions{SuiteDir: dir, JudgeModel: "claude-sonnet-5-5"}); err != nil {
+	if err := Pin(context.Background(), &out, PinOptions{SuiteDir: dir, JudgeModel: "claude-sonnet-5-6"}); err != nil {
 		t.Fatal(err)
 	}
-	if l, _ = Read(dir); l.Judge.Model != "claude-sonnet-5-5" || l.Harnesses["codex"].Version != "codex-cli 0.173.0" {
+	if l, _ = Read(dir); l.Judge.Model != "claude-sonnet-5-6" || l.Harnesses["codex"].Version != "codex-cli 0.173.0" {
 		t.Errorf("re-pinned: %+v", l)
 	}
 	if len(*ran) > 0 {

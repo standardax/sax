@@ -157,7 +157,7 @@ func Tail(b []byte, n int) string {
 // OpenAI- or Anthropic-compatible API at a base URL the run gives (-provider-url). A run's model is
 // <provider>/<model ID>: the provider is one of these names, and the model ID is exactly what the
 // provider's own API and model pages call it ("openrouter/qwen/qwen3-coder-next",
-// "fireworks/accounts/fireworks/models/kimi-k3", "anthropic/claude-sonnet-5-5"). The provider
+// "fireworks/accounts/fireworks/models/kimi-k3", "anthropic/claude-sonnet-5-6"). The provider
 // chooses the key's variable and the hosts the key may reach; the harness's ProviderNames turn it
 // into the harness's own name (OpenCode calls Fireworks "fireworks-ai"). The key is the run's
 // harness credential, as for every harness: the agent's variable holds a placeholder and the

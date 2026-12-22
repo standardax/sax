@@ -28,7 +28,7 @@ func TestTaskEstimateTypical(t *testing.T) {
 	}
 	c.Pick = nil
 	limit := c.RunLimits().USD
-	sonnet := measure.TaskRunTypicalUSD(price.Default()["claude-sonnet-5-5"])
+	sonnet := measure.TaskRunTypicalUSD(price.Default()["claude-sonnet-5-6"])
 	luna := measure.TaskRunTypicalUSD(measure.PickPrice("codex", price.Default()["gpt-6-luna"]))
 	e := est(c, []string{"claude-code", "codex"}, 2, []string{ModeKeyless}, false, History{}, map[string]string{"codex": "gpt-6-luna"})
 	if want := 2 * (sonnet + luna); e.TaskRuns != 4 || math.Abs(e.Tasks-want) > 1e-9 {
@@ -57,7 +57,7 @@ func TestTaskEstimateTypical(t *testing.T) {
 		t.Errorf("over the cap: $%.4f", e.Tasks)
 	}
 	c.Limits = nil
-	h := History{task: map[string][]spent{ModeKeyless + "|claude-code": {{"claude-sonnet-5-5", 0.02}}}}
+	h := History{task: map[string][]spent{ModeKeyless + "|claude-code": {{"claude-sonnet-5-6", 0.02}}}}
 	if e := est(c, []string{"claude-code"}, 1, []string{ModeKeyless}, false, h, nil); e.Tasks != 0.02 || e.FromHistory != 1 {
 		t.Errorf("history: %+v", e)
 	}
@@ -72,7 +72,7 @@ func TestPickEstimateByRepo(t *testing.T) {
 	}
 	c.Pick.Modes = nil
 	k := float64(len(c.Pick.Prompts) * max(c.Pick.Runs, 5))
-	p := price.Default()["claude-sonnet-5-5"]
+	p := price.Default()["claude-sonnet-5-6"]
 	for _, repo := range []string{"", "starter"} {
 		c.Pick.Repo = repo
 		e := est(c, []string{"claude-code"}, 1, nil, true, History{}, nil)

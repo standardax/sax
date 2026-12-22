@@ -276,13 +276,13 @@
             "Skills": null,
             "ToolCalls": null
           },
-          "Model": "claude-sonnet-5-5",
+          "Model": "claude-sonnet-5-6",
           "Notes": [
-            "no price for model claude-sonnet-5-5: the run's cost is left at $0"
+            "no price for model claude-sonnet-5-6: the run's cost is left at $0"
           ],
           "Raw": "{\"prompt\":\"You are a helpful assistant with access to MCP tools.\\n\\nYou have no tools in this conversation, no shell, no file system and no way to run code.\\n\\nThe current date is DATE.\",\"t\":\"T\",\"type\":\"system\"}\n{\"t\":\"T\",\"tools\":null,\"type\":\"tools\"}\n{\"t\":\"T\",\"text\":\"Message 1.\",\"type\":\"user\"}\n{\"iteration\":1,\"raw_stop\":\"end_turn!\",\"stop_reason\":\"end_turn\",\"t\":\"T\",\"text\":\"Default.\",\"tool_calls\":null,\"type\":\"assistant\",\"usage\":{\"input\":120,\"cached\":20,\"output\":30,\"reasoning\":5}}\n",
           "Reply": "Default.",
-          "Unpriced": "claude-sonnet-5-5",
+          "Unpriced": "claude-sonnet-5-6",
           "Usage": {
             "cached": 20,
             "input": 120,

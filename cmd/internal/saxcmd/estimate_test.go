@@ -84,7 +84,7 @@ func TestPickHistoryFollowupAndClassifier(t *testing.T) {
 	k := float64(len(c.Pick.Prompts) * max(c.Pick.Runs, 5))
 	models := map[string]string{"claude-code": "m"}
 	c.Pick.Followup = false
-	e := estimateWith(c, []string{"claude-code"}, nil, true, h, "claude-sonnet-5-5", models)
+	e := estimateWith(c, []string{"claude-code"}, nil, true, h, "claude-sonnet-5-6", models)
 	if math.Abs(e.PickHistory-k*0.4) > 1e-9 || e.PickClassifier <= 0 {
 		t.Errorf("no follow-up: history $%.4f, classifier $%.4f", e.PickHistory, e.PickClassifier)
 	}
@@ -92,7 +92,7 @@ func TestPickHistoryFollowupAndClassifier(t *testing.T) {
 		t.Errorf("a dearer classifier: $%.4f, not above $%.4f", dearer.Total(), e.Total())
 	}
 	c.Pick.Followup = true
-	if e := estimateWith(c, []string{"claude-code"}, nil, true, h, "claude-sonnet-5-5", models); math.Abs(e.PickHistory-k*0.6) > 1e-9 {
+	if e := estimateWith(c, []string{"claude-code"}, nil, true, h, "claude-sonnet-5-6", models); math.Abs(e.PickHistory-k*0.6) > 1e-9 {
 		t.Errorf("follow-up: history $%.4f", e.PickHistory)
 	}
 	if strings.Contains(e.Parts(), "agents $0.00") {

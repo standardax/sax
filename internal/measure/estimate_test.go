@@ -54,7 +54,7 @@ func TestPrintRunEstimate(t *testing.T) {
 	// (Cursor) its account's.
 	w.Reset()
 	PrintRunEstimate(&w, s, RunEstimateConfig{Cases: []int{1}, Harnesses: []string{"claude-code", "codex"}, RunsEach: 1})
-	if got := w.String(); !strings.Contains(got, "; models: Claude Code claude-sonnet-5-5, Codex gpt-6.2-sol\n") {
+	if got := w.String(); !strings.Contains(got, "; models: Claude Code claude-sonnet-5-6, Codex gpt-6.2-sol\n") {
 		t.Errorf("models: %q", got)
 	}
 	w.Reset()
@@ -90,7 +90,7 @@ func TestPrintPickEstimate(t *testing.T) {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		b, _ := json.Marshal(pickRun{SchemaVersion: 4, Study: "s", Prompt: "p", Harness: "claude-code", Model: "claude-sonnet-5-5", Mode: modePlain, CostUSD: usd})
+		b, _ := json.Marshal(pickRun{SchemaVersion: 4, Study: "s", Prompt: "p", Harness: "claude-code", Model: "claude-sonnet-5-6", Mode: modePlain, CostUSD: usd})
 		if err := os.WriteFile(filepath.Join(dir, "classification.json"), b, 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -143,7 +143,7 @@ func TestPrintPickEstimateTypical(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	b, _ := json.Marshal(pickRun{SchemaVersion: 4, Study: "s", Prompt: "p", Harness: "claude-code", Model: "claude-sonnet-5-5-20261001", Mode: modeSearch, CostUSD: 0.5})
+	b, _ := json.Marshal(pickRun{SchemaVersion: 4, Study: "s", Prompt: "p", Harness: "claude-code", Model: "claude-sonnet-5-6-20261001", Mode: modeSearch, CostUSD: 0.5})
 	if err := os.WriteFile(filepath.Join(dir, "classification.json"), b, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -389,7 +389,7 @@ func TestPickTypicalMemory(t *testing.T) {
 	judge := prices["claude-opus-5-5"]
 	typical := typicalRun(PickConfig{}, prices, judge, true)
 	c := &pickCellRun{st: Study{ID: "s"}, prompt: Prompt{ID: "p", Text: "Which notes API should I use?"}, harness: "claude-code",
-		def: HarnessDefaults{Model: "claude-sonnet-5-5"}, mode: modeMemory}
+		def: HarnessDefaults{Model: "claude-sonnet-5-6"}, mode: modeMemory}
 	if got := typical(c); got <= 0 || got > 0.5 {
 		t.Errorf("memory baseline typical $%v", got)
 	}
@@ -408,7 +408,7 @@ func TestPickHistoryLeavesOutIncomplete(t *testing.T) {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		r.SchemaVersion, r.Study, r.Prompt, r.Harness, r.Model, r.Mode = 4, "s", "p", "claude-code", "claude-sonnet-5-5", modePlain
+		r.SchemaVersion, r.Study, r.Prompt, r.Harness, r.Model, r.Mode = 4, "s", "p", "claude-code", "claude-sonnet-5-6", modePlain
 		b, _ := json.Marshal(r)
 		if err := os.WriteFile(filepath.Join(dir, "classification.json"), b, 0o644); err != nil {
 			t.Fatal(err)

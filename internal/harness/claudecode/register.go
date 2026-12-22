@@ -7,7 +7,7 @@ import (
 func init() {
 	harness.Register(harness.Def{
 		Name: "claude-code", Rank: 1, Agent: true, CLI: "claude", SearchOff: true, SelfPriced: true,
-		Defaults: harness.Defaults{Image: "sax/claude-code:2.1.336-r7", Model: "claude-sonnet-5-5", KeyEnv: "ANTHROPIC_API_KEY"},
+		Defaults: harness.Defaults{Image: "sax/claude-code:2.1.336-r7", Model: "claude-sonnet-5-6", KeyEnv: "ANTHROPIC_API_KEY"},
 		KeyVar:   "ANTHROPIC_API_KEY",
 		KeyScope: []harness.Scope{{Host: "api.anthropic.com", Path: "/*"}},
 		// Its key goes only to the Messages API and the CLI's own requests that carry it, as

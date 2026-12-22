@@ -97,7 +97,7 @@ harness runs (`measure.CheckRunner`); a pair given twice, or two sharing a folde
   `search` column (on agy the two ask the same, under their own modes). A Codex plain run from before it was recorded counts as search on (Codex searched in all of
   them). The answer is the first turn's reply.
 - **Memory baseline** calls the model from the host with no tools (`memoryAPI`): the Messages API for Claude Code
-  (model: `-model`, default `claude-sonnet-5-5`), the Responses API (`POST /v1/responses`, `input`,
+  (model: `-model`, default `claude-sonnet-5-6`), the Responses API (`POST /v1/responses`, `input`,
   `max_output_tokens` 4096, Bearer key) for Codex (model: `-model codex=…`, else the model most of the study's Codex
   runs used; memory cells run after the agent cells), the Gemini API (`generateContent`, room for thinking besides
   the 4096) for agy (model: `-model`, else sax.lock's, default `gemini-helium-medium`, agy's pick model), and the model's own provider for chat; a `-runners` pair's call asks its own model

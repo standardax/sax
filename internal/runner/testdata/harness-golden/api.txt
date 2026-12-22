@@ -5,7 +5,7 @@ ChatImage "sax/chat:<tag>"
 traits.StateVars ["CLAUDE_CONFIG_DIR" "CODEX_HOME" "OPENCODE_CONFIG" "OPENCODE_CONFIG_DIR" "PI_CODING_AGENT_DIR" "XDG_CACHE_HOME" "XDG_CONFIG_HOME" "XDG_DATA_HOME" "XDG_STATE_HOME"]
 == "claude-code"
 CLI "claude" true
-Defaults {Image:sax/claude-code:<tag> Model:claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY PickModel:}
+Defaults {Image:sax/claude-code:<tag> Model:claude-sonnet-5-6 KeyEnv:ANTHROPIC_API_KEY PickModel:}
 PriceModel "", with m ""
 ToolsOnly false
 WebSearch on "on", off "off"
@@ -62,39 +62,39 @@ Traits {"Title":"agy","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"
 "openai-compatible/qwen3-coder": KeyEnv "GEMINI_API_KEY", APIModel "openai-compatible/qwen3-coder", CheckHarnessModel <nil>
 == "opencode"
 CLI "opencode" true
-Defaults {Image:sax/opencode:<tag> Model:anthropic/claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY PickModel:}
-PriceModel "anthropic/claude-sonnet-5-5", with m "m"
+Defaults {Image:sax/opencode:<tag> Model:anthropic/claude-sonnet-5-6 KeyEnv:ANTHROPIC_API_KEY PickModel:}
+PriceModel "anthropic/claude-sonnet-5-6", with m "m"
 ToolsOnly false
 WebSearch on "off", off "off"
 Traits {"Title":"OpenCode","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ProviderFetch":false,"ModelProvider":"","ChoosesModel":false,"ClaudeSkills":true,"NoMemoryBaseline":"","StateVars":["OPENCODE_CONFIG","OPENCODE_CONFIG_DIR","XDG_CONFIG_HOME","XDG_DATA_HOME","XDG_CACHE_HOME","XDG_STATE_HOME"],"TaskRunScale":0,"PlainSearchedUnrecorded":false}
-"": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the opencode harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "" names none of them
-"claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the opencode harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "claude-sonnet-5-5" names none of them
-"gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the opencode harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "gpt-6.2-sol" names none of them
-"gemini-4-neon-medium": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the opencode harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "gemini-4-neon-medium" names none of them
-"sonnet-5.5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the opencode harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "sonnet-5.5" names none of them
+"": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the opencode harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-6): "" names none of them
+"claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the opencode harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-6): "claude-sonnet-5-5" names none of them
+"gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the opencode harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-6): "gpt-6.2-sol" names none of them
+"gemini-4-neon-medium": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the opencode harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-6): "gemini-4-neon-medium" names none of them
+"sonnet-5.5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the opencode harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-6): "sonnet-5.5" names none of them
 "anthropic/claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
 "openai/gpt-6.2-sol": KeyEnv "OPENAI_API_KEY", APIModel "", CheckHarnessModel <nil>
-"gemini/gemini-4-neon": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the opencode harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "gemini/gemini-4-neon" names none of them
-"openai:gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the opencode harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "openai:gpt-6.2-sol" names none of them
+"gemini/gemini-4-neon": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the opencode harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-6): "gemini/gemini-4-neon" names none of them
+"openai:gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the opencode harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-6): "openai:gpt-6.2-sol" names none of them
 "openrouter/qwen/qwen3-coder-next": KeyEnv "OPENROUTER_API_KEY", APIModel "", CheckHarnessModel <nil>
 "fireworks/accounts/fireworks/models/kimi-k3": KeyEnv "FIREWORKS_API_KEY", APIModel "", CheckHarnessModel <nil>
 "openai-compatible/qwen3-coder": KeyEnv "MODEL_API_KEY", APIModel "", CheckHarnessModel <nil>
 == "pi"
 CLI "pi" true
-Defaults {Image:sax/pi:<tag> Model:anthropic/claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY PickModel:}
-PriceModel "anthropic/claude-sonnet-5-5", with m "m"
+Defaults {Image:sax/pi:<tag> Model:anthropic/claude-sonnet-5-6 KeyEnv:ANTHROPIC_API_KEY PickModel:}
+PriceModel "anthropic/claude-sonnet-5-6", with m "m"
 ToolsOnly false
 WebSearch on "off", off "off"
 Traits {"Title":"Pi","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ProviderFetch":false,"ModelProvider":"","ChoosesModel":false,"ClaudeSkills":true,"NoMemoryBaseline":"","StateVars":["PI_CODING_AGENT_DIR"],"TaskRunScale":0,"PlainSearchedUnrecorded":false}
-"": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the pi harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "" names none of them
-"claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the pi harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "claude-sonnet-5-5" names none of them
-"gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the pi harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "gpt-6.2-sol" names none of them
-"gemini-4-neon-medium": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the pi harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "gemini-4-neon-medium" names none of them
-"sonnet-5.5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the pi harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "sonnet-5.5" names none of them
+"": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the pi harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-6): "" names none of them
+"claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the pi harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-6): "claude-sonnet-5-5" names none of them
+"gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the pi harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-6): "gpt-6.2-sol" names none of them
+"gemini-4-neon-medium": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the pi harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-6): "gemini-4-neon-medium" names none of them
+"sonnet-5.5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the pi harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-6): "sonnet-5.5" names none of them
 "anthropic/claude-sonnet-5-5": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
 "openai/gpt-6.2-sol": KeyEnv "OPENAI_API_KEY", APIModel "", CheckHarnessModel <nil>
-"gemini/gemini-4-neon": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the pi harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "gemini/gemini-4-neon" names none of them
-"openai:gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the pi harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-5): "openai:gpt-6.2-sol" names none of them
+"gemini/gemini-4-neon": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the pi harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-6): "gemini/gemini-4-neon" names none of them
+"openai:gpt-6.2-sol": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the pi harness's model is provider/model, with the provider one of anthropic, anthropic-compatible, baseten, fireworks, openai, openai-compatible, openrouter, together (e.g. anthropic/claude-sonnet-5-6): "openai:gpt-6.2-sol" names none of them
 "openrouter/qwen/qwen3-coder-next": KeyEnv "OPENROUTER_API_KEY", APIModel "", CheckHarnessModel <nil>
 "fireworks/accounts/fireworks/models/kimi-k3": KeyEnv "FIREWORKS_API_KEY", APIModel "", CheckHarnessModel <nil>
 "openai-compatible/qwen3-coder": KeyEnv "MODEL_API_KEY", APIModel "", CheckHarnessModel <nil>
@@ -119,8 +119,8 @@ Traits {"Title":"Cursor","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":fals
 "openai-compatible/qwen3-coder": KeyEnv "CURSOR_API_KEY", APIModel "", CheckHarnessModel <nil>
 == "chat"
 CLI "" true
-Defaults {Image:sax/chat:<tag> Model:claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY PickModel:}
-PriceModel "claude-sonnet-5-5", with m "m"
+Defaults {Image:sax/chat:<tag> Model:claude-sonnet-5-6 KeyEnv:ANTHROPIC_API_KEY PickModel:}
+PriceModel "claude-sonnet-5-6", with m "m"
 ToolsOnly true
 WebSearch on "off", off "off"
 Traits {"Title":"chat","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,"ProviderFetch":false,"ModelProvider":"","ChoosesModel":false,"ClaudeSkills":false,"NoMemoryBaseline":"","StateVars":null,"TaskRunScale":0,"PlainSearchedUnrecorded":false}
@@ -138,7 +138,7 @@ Traits {"Title":"chat","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,
 "openai-compatible/qwen3-coder": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel the chat harness can't tell the provider of the model "openai-compatible/qwen3-coder": name a claude-, gpt- or gemini- model, or give it as anthropic:<model>, openai:<model> or gemini:<model>
 == "reference"
 CLI "" false
-Defaults {Image:sax/claude-code:<tag> Model:claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY PickModel:}
+Defaults {Image:sax/claude-code:<tag> Model:claude-sonnet-5-6 KeyEnv:ANTHROPIC_API_KEY PickModel:}
 PriceModel "", with m ""
 ToolsOnly false
 WebSearch on "on", off "on"
@@ -157,7 +157,7 @@ Traits {"Title":"reference","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":f
 "openai-compatible/qwen3-coder": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
 == "nope"
 CLI "" false
-Defaults {Image:sax/claude-code:<tag> Model:claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY PickModel:}
+Defaults {Image:sax/claude-code:<tag> Model:claude-sonnet-5-6 KeyEnv:ANTHROPIC_API_KEY PickModel:}
 PriceModel "", with m ""
 ToolsOnly false
 WebSearch on "off", off "off"
@@ -176,7 +176,7 @@ Traits {"Title":"nope","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":false,
 "openai-compatible/qwen3-coder": KeyEnv "ANTHROPIC_API_KEY", APIModel "", CheckHarnessModel <nil>
 == ""
 CLI "" false
-Defaults {Image:sax/claude-code:<tag> Model:claude-sonnet-5-5 KeyEnv:ANTHROPIC_API_KEY PickModel:}
+Defaults {Image:sax/claude-code:<tag> Model:claude-sonnet-5-6 KeyEnv:ANTHROPIC_API_KEY PickModel:}
 PriceModel "", with m ""
 ToolsOnly false
 WebSearch on "off", off "off"

@@ -1420,7 +1420,7 @@ type scriptedModel struct {
 }
 
 func (m *scriptedModel) Name() string     { return "anthropic" }
-func (m *scriptedModel) Model() string    { return "claude-sonnet-5-5" }
+func (m *scriptedModel) Model() string    { return "claude-sonnet-5-6" }
 func (m *scriptedModel) CheckAuth() error { return nil }
 func (m *scriptedModel) Chat(_ context.Context, req llm.ChatRequest) (llm.ChatResponse, error) {
 	m.mu.Lock()
@@ -1584,10 +1584,10 @@ func TestRunCaseOnChat(t *testing.T) {
 			t.Errorf("%s doesn't hold; tool calls %+v", k, rc.ToolCalls)
 		}
 	}
-	if askedFor != "anthropic claude-sonnet-5-5" || launched.Harness != "chat" || launched.Image != chat.Image {
+	if askedFor != "anthropic claude-sonnet-5-6" || launched.Harness != "chat" || launched.Image != chat.Image {
 		t.Errorf("model %q, launch %+v", askedFor, launched)
 	}
-	if len(rc.Turns) != 1 || rc.Turns[0].Reply != "I added your note about milk." || rc.Harness.Model != "claude-sonnet-5-5" {
+	if len(rc.Turns) != 1 || rc.Turns[0].Reply != "I added your note about milk." || rc.Harness.Model != "claude-sonnet-5-6" {
 		t.Errorf("turns %+v harness %+v", rc.Turns, rc.Harness)
 	}
 	// The blocked call's refusal went back to the model as an error.
@@ -1940,7 +1940,7 @@ func TestLockDefaults(t *testing.T) {
 		t.Errorf("codex: flags win over the lock: %+v", o)
 	}
 	o = runOptions{SuiteDir: t.TempDir()}.WithHarnessDefaults()
-	if o.Image != "sax/claude-code:2.1.336-r7" || o.Model != "claude-sonnet-5-5" {
+	if o.Image != "sax/claude-code:2.1.336-r7" || o.Model != "claude-sonnet-5-6" {
 		t.Errorf("built-in defaults: %+v", o)
 	}
 }
@@ -1956,7 +1956,7 @@ func (v versionSess) Turn(ctx context.Context, name, message string) (harness.Tu
 func TestRunNotesLockDifferences(t *testing.T) {
 	dir := t.TempDir()
 	if err := saxlock.Write(dir, &saxlock.File{Harnesses: map[string]saxlock.Harness{
-		"claude-code": {Image: "sax/claude-code:2.1.336-r7", Version: "2.1.336 (Claude Code)", Model: "claude-sonnet-5-5"},
+		"claude-code": {Image: "sax/claude-code:2.1.336-r7", Version: "2.1.336 (Claude Code)", Model: "claude-sonnet-5-6"},
 	}, Judge: saxlock.Judge{Model: "claude-opus-5-5"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -1974,12 +1974,12 @@ func TestRunNotesLockDifferences(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if o.Image == "" && (launched != "sax/claude-code:2.1.336-r7" || model != "claude-sonnet-5-5") {
+		if o.Image == "" && (launched != "sax/claude-code:2.1.336-r7" || model != "claude-sonnet-5-6") {
 			t.Errorf("not from the lock: %s %s", launched, model)
 		}
 		return v
 	}
-	v := run(versionSess{version: "2.1.336", model: "claude-sonnet-5-5-20261101"}, runOptions{})
+	v := run(versionSess{version: "2.1.336", model: "claude-sonnet-5-6-20261101"}, runOptions{})
 	for _, n := range v.Notes {
 		if strings.Contains(n, "sax.lock") {
 			t.Errorf("a run matching the lock shouldn't note it: %s", n)
@@ -1987,7 +1987,7 @@ func TestRunNotesLockDifferences(t *testing.T) {
 	}
 	v = run(versionSess{version: "2.1.340", model: "claude-haiku-5"}, runOptions{Image: "sax/claude-code:2.1.340"})
 	notes := strings.Join(v.Notes, "\n")
-	for _, want := range []string{"image sax/claude-code:2.1.340, pinned sax/claude-code:2.1.336-r7", "claude-code 2.1.340, pinned 2.1.336 (Claude Code)", "model claude-haiku-5, pinned claude-sonnet-5-5"} {
+	for _, want := range []string{"image sax/claude-code:2.1.340, pinned sax/claude-code:2.1.336-r7", "claude-code 2.1.340, pinned 2.1.336 (Claude Code)", "model claude-haiku-5, pinned claude-sonnet-5-6"} {
 		if !strings.Contains(notes, "differs from sax.lock: "+want) {
 			t.Errorf("notes lack %q:\n%s", want, notes)
 		}

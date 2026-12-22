@@ -487,7 +487,7 @@ func CheckModel(name, model string) error {
 	d := lookup(name)
 	if d != nil && d.Providers != nil {
 		if p, ok := ProviderOf(model); !ok || d.Providers[p].KeyVar == "" || ModelID(model) == "" {
-			return fmt.Errorf("the %s harness's model is provider/model, with the provider one of %s (e.g. anthropic/claude-sonnet-5-5): %q names none of them",
+			return fmt.Errorf("the %s harness's model is provider/model, with the provider one of %s (e.g. anthropic/claude-sonnet-5-6): %q names none of them",
 				d.Name, strings.Join(d.ProviderList(), ", "), model)
 		}
 		return nil

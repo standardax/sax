@@ -4,7 +4,7 @@
 
 ```json
 {
-  "harnesses": {"claude-code": {"image": "sax/claude-code:2.1.336-r7", "version": "2.1.336 (Claude Code)", "model": "claude-sonnet-5-5"},
+  "harnesses": {"claude-code": {"image": "sax/claude-code:2.1.336-r7", "version": "2.1.336 (Claude Code)", "model": "claude-sonnet-5-6"},
                 "codex": {"image": "sax/codex:0.173.0-r7", "version": "codex-cli 0.173.0"}},
   "judge": {"model": "claude-opus-5-5"},
   "mcp": {},
