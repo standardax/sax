@@ -194,26 +194,107 @@ func TestSkillHostedStatusContract(t *testing.T) {
 	}
 }
 
-// TestSkillPlanCardBeforeConsent: the hosted skill shows the whole plan card as its own text before
-// any question, with a question tool too, and asks consent only after it was shown.
-func TestSkillPlanCardBeforeConsent(t *testing.T) {
+// skillText is a skill file with its white space folded, so a rule can wrap.
+func skillText(t *testing.T, f string) string {
+	t.Helper()
+	b, err := os.ReadFile(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(strings.Fields(string(b)), " ")
+}
+
+// TestSkillMessagesEndTheTurn: harnesses hide or shorten text written before a tool call, so every message the person
+// must read before answering (the plan, the key command, the closing message) ends the turn, with no question tool.
+func TestSkillMessagesEndTheTurn(t *testing.T) {
 	chdirRoot(t)
+	skill, messages := skillText(t, "skills/sax/SKILL.md"), skillText(t, "skills/sax/messages.md")
+	for _, c := range []struct{ file, text, want string }{
+		{"skills/sax/SKILL.md", skill, "ends your turn: no tool call after it, no question tool with it"},
+		{"skills/sax/SKILL.md", skill, "Show **the plan, at a glance** as your final message and end your turn"},
+		{"skills/sax/SKILL.md", skill, "as your final message and end your turn, for the person to run in their own terminal window"},
+		{"skills/sax/SKILL.md", skill, "Call no tool after printing the command"},
+		{"skills/sax/SKILL.md", skill, "show **the closing message**"},
+		{"skills/sax/SKILL.md", skill, "Finish every tool call"},
+		{"skills/sax/messages.md", messages, "End your turn. Call no tool after it, and no question tool with it."},
+		{"skills/sax/messages.md", messages, "Silence or a headless run is never a yes."},
+	} {
+		if !strings.Contains(c.text, c.want) {
+			t.Errorf("%s doesn't say %q", c.file, c.want)
+		}
+	}
+	for _, removed := range []string{
+		"before calling step 7's question tool",
+		`immediately ask "Key upload"`,
+		"as visible chat text before any of this step's questions",
+	} {
+		if strings.Contains(skill, removed) {
+			t.Errorf("skills/sax/SKILL.md asks for a message right before a question tool, which hides it: %q", removed)
+		}
+	}
+}
+
+// TestSkillPlanBeforeConsent: the plan is shown at a glance with every word of it one reply away, it says what the
+// agents may do and what Standard AX receives, a change is shown before the start, and consent comes after all of it.
+func TestSkillPlanBeforeConsent(t *testing.T) {
+	chdirRoot(t)
+	skill, messages := skillText(t, "skills/sax/SKILL.md"), skillText(t, "skills/sax/messages.md")
+	for _, c := range []struct{ file, text, want string }{
+		{"skills/sax/SKILL.md", skill, "Offer `everything` every time you show the plan"},
+		{"skills/sax/SKILL.md", skill, "every task's text, `success` and `reject`, both pick prompts and what Standard AX receives, word for word"},
+		{"skills/sax/SKILL.md", skill, "show the plan again with what changed, before any other question"},
+		{"skills/sax/SKILL.md", skill, "only once the plan you're about to run was shown as step 3 says, with every later change shown too"},
+		{"skills/sax/messages.md", messages, "**Agents may:**"},
+		{"skills/sax/messages.md", messages, "**We receive:** this plan, your consent and the findings"},
+		{"skills/sax/messages.md", messages, "It must be true to the full plan."},
+		{"skills/sax/messages.md", messages, "List every difference, ones you made yourself included"},
+	} {
+		if !strings.Contains(c.text, c.want) {
+			t.Errorf("%s doesn't say %q", c.file, c.want)
+		}
+	}
+}
+
+// TestSkillClosingMessage: the closing message leads with the finding, shares the report, keeps its counts to the
+// report's, and every reply word SKILL.md offers is one messages.md defines.
+func TestSkillClosingMessage(t *testing.T) {
+	chdirRoot(t)
+	skill, messages := skillText(t, "skills/sax/SKILL.md"), skillText(t, "skills/sax/messages.md")
+	for _, want := range []string{
+		"### Your full report is ready to share",
+		"Anyone with the link can open it",
+		"**Every number matches the report.**",
+		"**Say when the cause is your best guess.**",
+		"never a word for the person",
+	} {
+		if !strings.Contains(messages, want) {
+			t.Errorf("skills/sax/messages.md doesn't say %q", want)
+		}
+	}
 	b, err := os.ReadFile("skills/sax/SKILL.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	skill := strings.Join(strings.Fields(string(b)), " ")
-	for _, want := range []string{
-		"Print the plan card in chat, in full, as visible chat text before any of this step's questions",
-		"This holds with a question tool too.",
-		"only once step 3's full card",
-	} {
-		if !strings.Contains(skill, want) {
-			t.Errorf("skills/sax/SKILL.md doesn't say %q", want)
+	_, table, ok := strings.Cut(string(b), "| Case | Reply words, in order |")
+	if !ok {
+		t.Fatal("skills/sax/SKILL.md has no table of reply words")
+	}
+	table, _, _ = strings.Cut(table, "\n\n")
+	words := 0
+	for _, row := range strings.Split(table, "\n")[2:] {
+		cells := strings.Split(row, " | ")
+		for _, m := range regexp.MustCompile("`([a-z][a-z ]+)`").FindAllStringSubmatch(cells[len(cells)-1], -1) {
+			words++
+			if !strings.Contains(messages, "| `"+m[1]+"` |") {
+				t.Errorf("skills/sax/SKILL.md offers %q, which messages.md doesn't define", m[1])
+			}
 		}
 	}
-	if strings.Contains(skill, "one-line title per task") {
-		t.Errorf("skills/sax/SKILL.md's card shows task titles only: it shows each task's text")
+	if words < 20 {
+		t.Errorf("read %d reply words from skills/sax/SKILL.md's table, want at least 20", words)
+	}
+	if !strings.Contains(skill, "first in every other \"Hosted ran\" row") {
+		t.Error("skills/sax/SKILL.md doesn't offer a keyed test first after a keyless one with no top fix")
 	}
 }
 
@@ -245,20 +326,14 @@ func TestSkillKeylessWords(t *testing.T) {
 	}
 }
 
-// TestSkillKeyUploadAndSummaryVisible: a keyed run prints key_upload_command visibly and pauses for
-// the upload before polling, and step 6 prints the summary and report link visibly before step 7's
-// question tool, so harnesses that collapse active-turn narration don't hide either from the person.
-func TestSkillKeyUploadAndSummaryVisible(t *testing.T) {
+// TestSkillKeyCommandBeforePolling: a keyed run shows the upload command and waits for the person before it polls.
+func TestSkillKeyCommandBeforePolling(t *testing.T) {
 	chdirRoot(t)
-	b, err := os.ReadFile("skills/sax/SKILL.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	skill := strings.Join(strings.Fields(string(b)), " ")
+	skill := skillText(t, "skills/sax/SKILL.md")
 	for _, want := range []string{
-		"do not start polling yet: print the command in chat as visible chat text",
-		`immediately ask "Key upload"`,
-		"print a short summary in chat as visible chat text before calling step 7's question tool",
+		"do not start polling yet: show **the key command**",
+		"**`done`** (check that the key sealed and keep polling)",
+		"**`skip`** (poll `find` and `pick` only",
 	} {
 		if !strings.Contains(skill, want) {
 			t.Errorf("skills/sax/SKILL.md doesn't say %q", want)
