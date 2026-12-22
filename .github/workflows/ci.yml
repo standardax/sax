@@ -1,26 +1,29 @@
 # sax's CI: on every pull request and push to main, nightly on main, and called by release-images on the
-# release tag's commit before anything is built (workflow_call). Two tiers:
+# release tag's commit before anything is built (workflow_call). Two tiers, and the gate main requires:
 #
-# - fast (required; it finishes in about two minutes): `fast-lint` (gofmt, the Modal module's vet, internal
-#   packages not importing sax, the public API golden, actionlint), `fast-vet` (with and without the docker tag),
-#   and `fast-test`, the offline tests with -short in parallel shards. A test
-#   skips under -short only for waiting out real time, with its reason; no test docs/guarantees.md names skips
-#   (TestGuaranteeTestsDontSkipShort). The `fast` job is the one to require: it fails unless every fast job passed.
-# - full (not required, run on every pull request and push too): `full-test` (every test under the race
-#   detector, govulncheck for both modules, the Modal module's tests), `full-docker` (on each of two runners every
-#   image built, in parallel, then half of the packages with Docker tests, one package at a time; a test that skips
-#   because an image or Docker is missing fails the job, since the isolation promises are held by those tests) and
-#   `full-docker-runsc` (the sandbox's and the runner's Docker-tagged tests again under gVisor, one package on each of
-#   two runners: runsc from a pinned release checked by its sha512, registered
-#   beside runc, which stays the daemon's default, so a container the run keeps that sax made without --runtime
-#   would run under runc and fail its read-back; its pod-init config traces processes, so the process trace's
-#   conformance checks and the runner's Docker tests run traced, while `full-docker` runs them untraced). A failure here is a bug to fix all the same.
-#   Neither carries an `if:`, so release-images' call runs them before a release.
+# - fast (about two minutes): `fast-lint` (gofmt, the Modal module's vet, internal packages not importing sax, the
+#   public API golden, actionlint), `fast-vet` (with and without the docker tag), and `fast-test`, the offline tests
+#   with -short in parallel shards. A test skips under -short only for waiting out real time, with its reason; no test
+#   docs/guarantees.md names skips (TestGuaranteeTestsDontSkipShort). The `fast` job fails unless every fast job passed.
+# - full: `full-test` (every test under the race detector, govulncheck for both modules, the Modal module's tests),
+#   `full-docker` (on each of two runners every image built, in parallel, then half of the packages with Docker
+#   tests, one package at a time; a test that skips because an image or Docker is missing fails the job, since the
+#   isolation promises are held by those tests) and `full-docker-runsc` (the sandbox's and the runner's
+#   Docker-tagged tests again under gVisor, one package on each of two runners: runsc from a pinned release checked
+#   by its sha512, registered beside runc, which stays the daemon's default, so a container the run keeps that sax
+#   made without --runtime would run under runc and fail its read-back; its pod-init config traces processes, so the
+#   process trace's conformance checks and the runner's Docker tests run traced, while `full-docker` runs them
+#   untraced). They run on a pull request that changes a security-sensitive path (the `changes` job) and on every
+#   other event: main, the nightly and a release's call, so a release runs them all. A failure on main is a bug to
+#   fix all the same.
+# - `merge-gate`, the check main requires: `fast`, and every full job when they ran (CONTRIBUTING.md, "Test").
 name: ci
 on:
   pull_request:
   push:
-    branches: [main]
+    # release/**: a commit pushed straight to main (a release's own) goes to a release/ branch first, where its
+    # merge-gate must pass before main's ruleset takes it (CONTRIBUTING.md, "Releasing").
+    branches: [main, "release/**"]
   schedule:
     - cron: "17 6 * * *"
   workflow_call:
@@ -157,7 +160,7 @@ jobs:
           go test -short -count=1 $pkgs
 
   fast:
-    # The job to require: it passes only when every fast job did.
+    # Passes only when every fast job did. merge-gate, the check main requires, needs it.
     needs: [fast-lint, fast-vet, fast-test]
     if: always()
     runs-on: ubuntu-latest
@@ -172,7 +175,48 @@ jobs:
           echo "fast-lint: $LINT, fast-vet: $VET, fast-test: $TEST"
           [ "$LINT" = success ] && [ "$VET" = success ] && [ "$TEST" = success ]
 
+  # Whether the full jobs run: on a pull request only when it changes a security-sensitive path (CONTRIBUTING.md,
+  # "Test"; repocheck's TestSecurityPathsInStep keeps the two lists alike), and on every other event (main, the
+  # nightly, a release's call), always.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.paths.outputs.full }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # a pull request's merge commit and its parents
+      - name: does the pull request change a security-sensitive path
+        id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != pull_request ]; then
+            echo "full=true" >> "$GITHUB_OUTPUT"
+            echo "$EVENT: every full job runs"
+            exit 0
+          fi
+          # The merge commit against its first parent, the base it merges into; a rename lists both its paths. Names
+          # unquoted and NUL-separated, so no path's characters hide it from the pattern.
+          git rev-parse --verify -q HEAD^2 >/dev/null || { echo "::error::the checkout isn't the pull request's merge commit"; exit 1; }
+          git -c core.quotepath=false diff -z --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed"
+          security="$(grep -zE '^(go\.mod$|go\.sum$|images/|backends/|\.github/workflows/|internal/(proxy|proxyenv|sandbox|secrets|redact|netguard|hostnet|mcpauth|gcp|proctrace|nocall)/)' "$RUNNER_TEMP/changed" | tr '\0' '\n' || true)"
+          if [ -n "$security" ]; then
+            echo "full=true" >> "$GITHUB_OUTPUT"
+            echo "security-sensitive paths changed, so every full job runs:"
+            printf '%s\n' "$security" | sed 's/^/  /'
+          else
+            echo "full=false" >> "$GITHUB_OUTPUT"
+            echo "no security-sensitive path changed: the full jobs are skipped"
+          fi
+
   full-test:
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -214,6 +258,8 @@ jobs:
         run: go test -count=1 ./...
 
   full-docker:
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -289,6 +335,8 @@ jobs:
           fi
 
   full-docker-runsc:
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -385,3 +433,33 @@ jobs:
             echo "a Docker test was skipped: every image must be built (make -C images) on a host with Docker" >&2
             exit 1
           fi
+
+  # The check main requires. It runs whatever the jobs it needs did (always()): GitHub counts a skipped required check as
+  # passing, so this job, never skipped, fails unless fast passed and the full jobs each passed when they had to run
+  # (changes said so) or were skipped when they didn't.
+  merge-gate:
+    needs: [changes, fast, full-test, full-docker, full-docker-runsc]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: fast passed, and every full job did when the change needed them
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          FULL: ${{ needs.changes.outputs.full }}
+          FAST: ${{ needs.fast.result }}
+          FULL_TEST: ${{ needs.full-test.result }}
+          FULL_DOCKER: ${{ needs.full-docker.result }}
+          FULL_DOCKER_RUNSC: ${{ needs.full-docker-runsc.result }}
+        run: |
+          echo "changes: $CHANGES (full: $FULL), fast: $FAST, full-test: $FULL_TEST, full-docker: $FULL_DOCKER, full-docker-runsc: $FULL_DOCKER_RUNSC"
+          [ "$CHANGES" = success ] || { echo "::error::changes didn't pass"; exit 1; }
+          [ "$FAST" = success ] || { echo "::error::fast didn't pass"; exit 1; }
+          case "$FULL" in
+            true) want=success ;;
+            false) want=skipped ;;
+            *) echo "::error::changes gave no answer"; exit 1 ;;
+          esac
+          for r in "$FULL_TEST" "$FULL_DOCKER" "$FULL_DOCKER_RUNSC"; do
+            [ "$r" = "$want" ] || { echo "::error::a full job's result is $r, want $want"; exit 1; }
+          done

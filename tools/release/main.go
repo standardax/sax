@@ -4,10 +4,12 @@
 // pushes. Run it from the module's root:
 //
 //	go run ./tools/release prepare vX.Y.Z  # the release's own commit: SAX_REF and its sums pinned
+//	git push origin HEAD:release/vX.Y.Z  # then wait for its merge-gate check
 //	git push origin HEAD:main
 //	go run ./tools/release root vX.Y.Z   # tag the current commit vX.Y.Z
 //	git push origin vX.Y.Z
 //	go run ./tools/release modal vX.Y.Z  # backends/modal requires it: commit, then tag
+//	git push origin HEAD:release/backends/modal/vX.Y.Z  # then wait for its merge-gate check
 //	git push origin HEAD:main backends/modal/vX.Y.Z
 //	go run ./tools/release check vX.Y.Z  # what CI checks on a backends/modal tag
 //	go run ./tools/release binaries vX.Y.Z dist -reproduce  # at the tag: built twice, the pinned sums
@@ -156,7 +158,7 @@ func tagModal(v string) error {
 	if err := tag(modalDir+"/"+v, "sax backends/modal "+v); err != nil {
 		return err
 	}
-	fmt.Printf("committed and tagged %s/%s. Push both: git push origin HEAD:main %s/%s\n", modalDir, v, modalDir, v)
+	fmt.Printf("committed and tagged %s/%s. Push the commit to a release branch (git push origin HEAD:release/%s/%s), wait for its merge-gate check, then push both: git push origin HEAD:main %s/%s\n", modalDir, v, modalDir, v, modalDir, v)
 	return nil
 }
 

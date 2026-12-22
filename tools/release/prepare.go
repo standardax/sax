@@ -99,7 +99,7 @@ func prepare(args []string) error {
 		return restorePins(err)
 	}
 	fmt.Print(string(sums))
-	fmt.Printf("committed %s's pins (the same sums from a fresh worktree of the pinned tree). Push it (git push origin HEAD:main), then: go run ./tools/release root %s\n", v, v)
+	fmt.Printf("committed %s's pins (the same sums from a fresh worktree of the pinned tree). Push it to a release branch (git push origin HEAD:release/%s), wait for its merge-gate check, then to main (git push origin HEAD:main), then: go run ./tools/release root %s\n", v, v, v)
 	return nil
 }
 
