@@ -308,7 +308,9 @@ func checkFixEnvelope(t *testing.T, name string, f fixFixture, env clicontract.E
 	if f.seq == fixVoid.seq {
 		d := r.Dropped
 		if d == nil || d.Pairs != 7 || d.Of != 10 || d.Void != 7 || len(d.VoidReasons) != 1 || d.VoidReasons[0] != (clicontract.VoidReason{Reason: "rate limit", Pairs: 7}) ||
-			!slices.ContainsFunc(env.Warnings, func(w string) bool { return strings.HasPrefix(w, "7 of 10 pairs were dropped as void (7 rate limit; 6 live, 1 your change)") }) {
+			!slices.ContainsFunc(env.Warnings, func(w string) bool {
+				return strings.HasPrefix(w, "7 of 10 pairs were dropped as void (7 rate limit; 6 live, 1 your change)")
+			}) {
 			t.Errorf("dropped %+v, warnings %q", d, env.Warnings)
 		}
 		if env.Data.Pairs[0].Live != "void" || env.Data.Pairs[0].YourChange != "not_tested" || env.Data.Pairs[3].YourChange != "void" {
