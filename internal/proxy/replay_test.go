@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -337,6 +338,18 @@ func TestCassetteFirstWriterWinsAcrossProxies(t *testing.T) {
 		t.Fatalf("%v %q", err, got.Body)
 	}
 	if e, ok := c.read(key); !ok || string(e.Body) != "new" {
+		t.Errorf("on disk %v %+v", ok, e)
+	}
+	if c.noLink.Load() {
+		t.Error("an unreadable entry read as a file system without hard links")
+	}
+	// A file system without hard links: stored by a rename, and marked so the proxy says so.
+	d := newFixer(&Replay{Cassette: t.TempDir()})
+	d.link = func(string, string) error { return &os.LinkError{Op: "link", Err: syscall.ENOTSUP} }
+	if got, err := d.store(key, &cassetteEntry{Status: 200, Body: []byte("renamed")}); err != nil || string(got.Body) != "renamed" || !d.noLink.Load() {
+		t.Fatalf("%v %q %v", err, got.Body, d.noLink.Load())
+	}
+	if e, ok := d.read(key); !ok || string(e.Body) != "renamed" {
 		t.Errorf("on disk %v %+v", ok, e)
 	}
 }

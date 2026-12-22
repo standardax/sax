@@ -144,3 +144,31 @@ func TestFixAndSingleRunModelFlag(t *testing.T) {
 		t.Fatalf("matching single run -model: code=%d, stdout=%q, stderr=%q", code, stdout, stderr)
 	}
 }
+
+// -serial-pairs runs each pair's two runs one at a time, in a random order: the plan says so.
+// Without it, a case whose runs may overlap runs them at once.
+func TestFixSerialPairsFlag(t *testing.T) {
+	s := &suite.Suite{Cases: []suite.CaseInfo{{CaseMeta: measure.CaseMeta{ID: "use/sample", LimitUSD: 1}}}}
+	never := func(context.Context, *suite.Suite, RunOptions) (verdict.Run, *rec.Record, error) {
+		t.Fatal("run should not be called on -estimate-only")
+		return verdict.Run{}, nil, nil
+	}
+	for _, serial := range []bool{false, true} {
+		dir := t.TempDir()
+		var out bytes.Buffer
+		_, err := RunFix(context.Background(), &out, s, FixArgs{
+			O: RunOptions{Case: "use/sample", SuiteDir: dir, Harness: "claude-code"}, N: 1, SerialPairs: serial,
+			Cand: CandidateArgs{Pages: StringList{"https://docs.example.com/=" + dir}}, Cost: CostFlags{EstimateOnly: true},
+		}, never)
+		if ExitCode(err) != 0 {
+			t.Fatal(err)
+		}
+		want := "each pair's baseline and candidate at once"
+		if serial {
+			want = "one at a time in a random order (-serial-pairs asked for it, so its runs never overlap)"
+		}
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("-serial-pairs %v: no %q in\n%s", serial, want, out.String())
+		}
+	}
+}

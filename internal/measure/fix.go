@@ -535,6 +535,10 @@ type fixSource struct {
 func (s *fixSource) job(c CaseMeta, pair bool) *job {
 	j := &job{scopes: []string{"budget"}, perRun: c.LimitUSD, vscopes: vendorScopes(c)}
 	j.expect, j.expectWhat = s.costs.expect(pair)
+	if pair && s.costs.vn > 0 {
+		j.vexpect = 2 * s.costs.vusd / float64(s.costs.vn)
+		j.expectWhat = "a pair of runs (baseline and candidate)"
+	}
 	return j
 }
 
@@ -1043,6 +1047,15 @@ type fixCosts struct {
 	estimate float64
 	usd      float64 // what the complete, priced runs cost
 	n        int
+	// vusd is what the runs made spent on the product (their vendor spend), over vn runs.
+	vusd float64
+	vn   int
+}
+
+// addVendor counts a run's vendor spend toward what a run is expected to spend on the product.
+func (c *fixCosts) addVendor(sp vendorSpend) {
+	c.vusd += sp.USD
+	c.vn++
 }
 
 func (c *fixCosts) add(rr reportRun) {

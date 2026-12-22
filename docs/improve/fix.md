@@ -202,17 +202,21 @@ record; the response gets the new status, body and headers, without `Content-Enc
 3. **The recording pass:** one live run (`<run-dir>/record/0`), misses allowed, fills the cassette. A recording run
    that can't be made, or is incomplete (its cassette may lack what it didn't reach), stops fix with an error.
 4. **Pairs:** live (`baseline/<i>`) and your change (`candidate/<i>`) **at the same time**, so neither goes first
-   (whatever the first run of a pair leaves behind, a warm cache, objects in the test account, a rate limit used up,
-   can't favor either side), and a fix takes about half as long; one pair at a time, the next only once both runs of
+   (what a first run leaves behind, a warm cache, objects in the test account, a rate limit used up, would otherwise
+   count for or against your change), and a fix takes about half as long; one pair at a time, the next only once both runs of
    the last have ended, under the scheduler's spend gate (the suite's `Budget`, each run's `Limits.USD`), the same
-   wording for both runs of a pair (`-wording`, else rotated by `i`). A case whose runs never overlap (it names
-   `Exclusive` resources, or uses a stored MCP OAuth token: the runner's locks) runs each pair's two runs one after
-   the other instead, the first chosen at random for each pair, so neither side goes first by rule either; the plan
+   wording for both runs of a pair (`-wording`, else rotated by `i`). The two runs share the test account and the
+   product's key while they run: a case whose runs can't (its `Reset` empties the account, or sweeps what other runs
+   made: [per-run vendor state](../author/vendor-state.md)) names its resources `Exclusive`. A case whose runs never
+   overlap (it names `Exclusive` resources, or uses a stored MCP OAuth token: the runner's locks), and any fix given
+   `-serial-pairs` (which a config's `limits.parallel` of 1 passes), runs each pair's two runs one after the other
+   instead, the first chosen at random for each pair, so neither side goes first by rule either; the plan
    line says which (`each pair's baseline and candidate at once`, or `… one at a time in a random order (…)`), and
    `fix.json` records it (`pairs_ran`: `together` or `one_at_a_time`; each pair's `ran`: `together`, `live_first` or
    `change_first`). Under a budget, a run is expected to cost the estimate until fix has made a complete, priced run,
    then the average of those; a pair starts only when what's left covers twice that, else fix stops (`a pair of runs
-   (baseline and candidate) is expected to cost …`) rather than start a pair it would drop. Run at once, each of a
+   (baseline and candidate) is expected to cost …`) rather than start a pair it would drop; under a vendor budget,
+   likewise, only when what's left of it covers twice what its runs have spent on the product on average. Run at once, each of a
    pair's runs is capped at half of what the pair was given (at most its `Limits.USD`), and so is its share of a
    vendor budget, and the spend of both counts; run one at a time, the second gets what's left after the first, as
    any run does.

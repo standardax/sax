@@ -48,6 +48,10 @@ type job struct {
 	// expectWhat names what expect covers in a stop's reason ("" for "a run"): fix's baseline
 	// expects its pair.
 	expectWhat string
+	// vexpect, when over 0, is what the job's runs are expected to spend on the product (fix's
+	// pair: twice its runs' average so far): it starts only when what's left of each vendor budget
+	// it counts toward covers that.
+	vexpect float64
 	run        func(capUSD float64, capSet bool) (cost float64, unpriced string)
 	// after, if set, runs once run has returned, holding the scheduler's lock, before the source
 	// hears the job finished: where a run's result updates what next reads.
@@ -221,6 +225,18 @@ func (g *spendGate) admit(j *job, free, inflight int) (v gateVerdict, capUSD flo
 				return gateWait, 0, false, "", ""
 			}
 			return gateStop, 0, false, sc, fmt.Sprintf("the %s is spent ($%.2f of $%.2f)", scopeName(sc), g.vspent[sc], c)
+		}
+		if j.vexpect > 0 && left < j.vexpect {
+			// Started, its runs would most likely be stopped by the budget and their pair dropped.
+			if inflight > 0 {
+				return gateWait, 0, false, "", ""
+			}
+			what := "a run"
+			if j.expectWhat != "" {
+				what = j.expectWhat
+			}
+			return gateStop, 0, false, sc, fmt.Sprintf("the %s has $%.2f left, less than %s is expected to spend on the product ($%.2f; $%.2f spent of $%.2f)",
+				scopeName(sc), left, what, j.vexpect, g.vspent[sc], c)
 		}
 		if free < 1 {
 			free = 1

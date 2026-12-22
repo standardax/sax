@@ -157,7 +157,8 @@ func TestV2SuiteDir(t *testing.T) {
 }
 
 // TestConfigParallel: a config suite's limits.parallel is run's -parallel when the command gives
-// none; an explicit -parallel (hosted's) stands; other commands get none.
+// none; an explicit -parallel (hosted's) stands; at 1, fix gets -serial-pairs; other commands get
+// none.
 func TestConfigParallel(t *testing.T) {
 	c := &saxconfig.Config{Vendor: &checkconfig.Config{Limits: &checkconfig.LimitsConf{Parallel: 3}}}
 	if got := configParallel(c, parseCommand("run", []string{"-all"})); strings.Join(got, " ") != "-parallel 3" {
@@ -171,6 +172,17 @@ func TestConfigParallel(t *testing.T) {
 	}
 	if got := configParallel(&saxconfig.Config{Vendor: &checkconfig.Config{}}, parseCommand("run", nil)); got != nil {
 		t.Errorf("no limits: %v", got)
+	}
+	// fix: limits.parallel 1 runs each pair's two runs one at a time; more leaves them at once.
+	one := &saxconfig.Config{Vendor: &checkconfig.Config{Limits: &checkconfig.LimitsConf{Parallel: 1}}}
+	if got := configParallel(one, parseCommand("fix", []string{"-case", "x"})); strings.Join(got, " ") != "-serial-pairs" {
+		t.Errorf("fix, limits.parallel 1: %v", got)
+	}
+	if got := configParallel(one, parseCommand("fix", []string{"-serial-pairs"})); got != nil {
+		t.Errorf("fix, -serial-pairs given: %v", got)
+	}
+	if got := configParallel(c, parseCommand("fix", nil)); got != nil {
+		t.Errorf("fix, limits.parallel 3: %v", got)
 	}
 }
 

@@ -34,6 +34,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/standardax/sax/internal/pattern"
@@ -157,6 +158,11 @@ type fixer struct {
 
 	beforeLink func()                           // tests: another proxy's store between the read and the link
 	lock       func(dir string) (func(), error) // tests: nil for lockDir
+	link       func(old, new string) error      // tests: nil for os.Link
+
+	// noLink is set once the cassette's file system refused a hard link: entries are then renamed
+	// into place, and the proxy says so once (noLinkSaid).
+	noLink, noLinkSaid atomic.Bool
 }
 
 type overlay struct {
@@ -626,7 +632,11 @@ func (f *fixer) store(key string, ent *cassetteEntry) (*cassetteEntry, error) {
 	if f.beforeLink != nil {
 		f.beforeLink()
 	}
-	err = os.Link(tmp, dst)
+	link := f.link
+	if link == nil {
+		link = os.Link
+	}
+	err = link(tmp, dst)
 	switch {
 	case err == nil:
 		_ = os.Remove(tmp)
@@ -638,6 +648,9 @@ func (f *fixer) store(key string, ent *cassetteEntry) (*cassetteEntry, error) {
 			return got, nil
 		}
 		// What's there can't be read as this key's entry: replaced whole, as before.
+	}
+	if !errors.Is(err, fs.ErrExist) {
+		f.noLink.Store(true)
 	}
 	// Replaced whole: a file there that isn't this key's entry, or a file system without hard links.
 	if err := os.Rename(tmp, dst); err != nil {
@@ -815,6 +828,9 @@ func (p *Proxy) recordMiss(resp *http.Response, e *entry, r *http.Request) {
 	ent := &cassetteEntry{Status: st, Header: h, Body: vals.Bytes(dec), Length: length,
 		Vary: strings.Join(h.Values("Vary"), ", "), Recorded: time.Now().UTC()}
 	got, err := p.fix.store(e.missKey, ent)
+	if p.fix.noLink.Load() && p.fix.noLinkSaid.CompareAndSwap(false, true) {
+		p.logf("the cassette's file system has no hard links: entries are renamed into place, so two runs storing one page at once (a fix pair's) may each be served their own")
+	}
 	if err != nil {
 		// Not stored: the agent gets the live response as it came, and a later run misses again.
 		p.logf("writing the cassette: %v", err)

@@ -132,6 +132,9 @@ func (l *fixLoop) note(a *fixArm) {
 	out.VendorUSD += a.vendor.USD
 	out.CostUSD += rr.CostUSD
 	src.costs.add(rr)
+	if rr.Error == "" {
+		src.costs.addVendor(a.vendor)
+	}
 	out.AgentUSD += rr.AgentUSD
 	out.JudgeUSD += rr.JudgeUSD
 	if rr.Unpriced {

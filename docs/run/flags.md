@@ -92,6 +92,8 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
     	the case's fix folder (created): record/0, baseline/<i>, candidate/<i>, the cassette and fix.json
   -sandbox string
     	the sandbox backend: docker (default: sax.lock's, else the suite's, else docker)
+  -serial-pairs
+    	run each pair's live and candidate runs one after the other, in a random order, not at once (a product whose test account or key can't take two runs at once)
   -shim value
     	a candidate's shim file (a JSON array of rules over an API's answers), in the candidate arm (repeatable)
   -skill value

@@ -39,6 +39,9 @@ type FixArgs struct {
 	Strict   bool
 	Cassette string
 	Base     string
+	// SerialPairs runs each pair's two runs one after the other, in a random order, not at once
+	// (-serial-pairs: a product whose test account or key can't take two runs at once).
+	SerialPairs bool
 	// Plan is -plan and -plan-usd, and JudgeID the judge flags as given (JudgeIdentity), which a
 	// plan compares.
 	Plan    PlanFlags
@@ -192,6 +195,9 @@ func RunFix(ctx context.Context, w io.Writer, s *suite.Suite, a FixArgs, run run
 		if m.ID == c.ID {
 			cfg.Case = m
 		}
+	}
+	if a.SerialPairs && cfg.Case.Serial == "" {
+		cfg.Case.Serial = "-serial-pairs asked for it"
 	}
 	// Both arms' deliverable judges read their evidence without the candidate's words.
 	if a.O.JudgeStrip, err = fixStrip(pages, skills, cands.files, shims); err != nil {
