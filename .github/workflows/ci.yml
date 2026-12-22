@@ -7,10 +7,11 @@
 #   skips under -short only for waiting out real time, with its reason; no test docs/guarantees.md names skips
 #   (TestGuaranteeTestsDontSkipShort). The `fast` job is the one to require: it fails unless every fast job passed.
 # - full (not required, run on every pull request and push too): `full-test` (every test under the race
-#   detector, govulncheck for both modules, the Modal module's tests), `full-docker` (every image built, the
-#   Docker-tagged tests one package at a time; a test that skips because an image or Docker is missing fails
-#   the job, since the isolation promises are held by those tests) and `full-docker-runsc` (the sandbox's and the
-#   runner's Docker-tagged tests again under gVisor: runsc from a pinned release checked by its sha512, registered
+#   detector, govulncheck for both modules, the Modal module's tests), `full-docker` (on each of two runners every
+#   image built, in parallel, then half of the packages with Docker tests, one package at a time; a test that skips
+#   because an image or Docker is missing fails the job, since the isolation promises are held by those tests) and
+#   `full-docker-runsc` (the sandbox's and the runner's Docker-tagged tests again under gVisor, one package on each of
+#   two runners: runsc from a pinned release checked by its sha512, registered
 #   beside runc, which stays the daemon's default, so a container the run keeps that sax made without --runtime
 #   would run under runc and fail its read-back; its pod-init config traces processes, so the process trace's
 #   conformance checks and the runner's Docker tests run traced, while `full-docker` runs them untraced). A failure here is a bug to fix all the same.
@@ -214,16 +215,14 @@ jobs:
 
   full-docker:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # Two runners, each building every image: internal/runner and the images' own checks in one, every other
+        # package with Docker tests in the other.
+        shard: [runner, rest]
     steps:
-      # The images and the tests' files fill a runner's disk otherwise: remove preinstalled
-      # toolchains this job never uses, and the runner's cached images, before anything else.
-      - name: Free disk
-        run: |
-          df -h /
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/lib/jvm /opt/hostedtoolcache/CodeQL
-          docker image prune -af >/dev/null
-          df -h /
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -236,8 +235,8 @@ jobs:
           path: |
             ~/.cache/go-build
             ~/go/pkg/mod
-          key: go-full-docker-${{ runner.os }}-${{ github.sha }}
-          restore-keys: go-full-docker-${{ runner.os }}-
+          key: go-full-docker-${{ matrix.shard }}-${{ runner.os }}-${{ github.sha }}
+          restore-keys: go-full-docker-${{ matrix.shard }}-${{ runner.os }}-
       # Docker Hub through Google's mirror (mirror.gcr.io), falling back to Docker Hub on a miss: anonymous pulls from
       # GitHub's shared runner IPs hit Docker Hub's rate limit (429). Images are still checked by digest.
       - name: Pull Docker Hub images through mirror.gcr.io
@@ -248,38 +247,60 @@ jobs:
           sudo mv "$cfg.new" "$cfg"
           sudo systemctl restart docker
           docker info --format '{{json .RegistryConfig.Mirrors}}' | grep -q 'mirror\.gcr\.io'
-      - name: Build the images
-        run: make -C images
+      - name: Build the images (in parallel, each image's output together)
+        run: |
+          make -C images -j "$(nproc)" --output-sync=target
+          docker system df
+          df -h /
       - name: Drop the build cache (the images stay)
         run: |
           docker builder prune -af >/dev/null
           docker system df
           df -h /
-      - name: Docker tests
+      - name: Docker tests (this shard's packages)
+        env:
+          SHARD: ${{ matrix.shard }}
         run: |
           set -o pipefail
-          go test -tags docker -p 1 -count=1 -timeout 60m -v ./... 2>&1 | tee "$RUNNER_TEMP/docker-tests.log"
+          # The packages with Docker tests: those whose files differ with the docker build tag. Every other package's
+          # tests run in full-test. backends/modal is its own module (full-test runs its tests).
+          files='{{.ImportPath}} {{.GoFiles}} {{.TestGoFiles}} {{.XTestGoFiles}}'
+          go list -f "$files" ./... | sort > "$RUNNER_TEMP/untagged"
+          go list -tags docker -f "$files" ./... | sort > "$RUNNER_TEMP/tagged"
+          all="$(comm -13 "$RUNNER_TEMP/untagged" "$RUNNER_TEMP/tagged" | cut -d' ' -f1 | sed 's|^github.com/standardax/sax|.|')"
+          runner="./internal/runner ./images ./internal/brief"
+          for p in $runner; do
+            printf '%s\n' "$all" | grep -qxF "$p" || { echo "::error::$p has no Docker tests: update the shards"; exit 1; }
+          done
+          case "$SHARD" in
+            runner) pkgs="$runner" ;;
+            rest) pkgs="$(printf '%s\n' "$all" | grep -vxF -e ./internal/runner -e ./images -e ./internal/brief || true)" ;;
+          esac
+          [ -n "$pkgs" ] || { echo "::error::no packages for the $SHARD shard"; exit 1; }
+          # shellcheck disable=SC2086 # a list of packages
+          echo "packages:" $pkgs
+          # shellcheck disable=SC2086 # a list of packages
+          go test -tags docker -p 1 -count=1 -timeout 45m -v $pkgs 2>&1 | tee "$RUNNER_TEMP/docker-tests.log"
       - name: No Docker test skipped for a missing image or daemon
         run: |
-          if grep -E "isn't built|isn't present|docker unavailable|no harness image is built" "$RUNNER_TEMP/docker-tests.log"; then
+          if grep -E "isn't built|isn't present|image [^ ]+ not built|docker unavailable|no harness image is built" "$RUNNER_TEMP/docker-tests.log"; then
             echo "a Docker test was skipped: every image must be built (make -C images) on a host with Docker" >&2
             exit 1
           fi
 
   full-docker-runsc:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # Two runners, each building every image: the sandbox's tests and the runner's.
+        shard: [sandbox, runner]
     env:
       # gVisor's release, its tarball's sha512 for x86_64 (storage.googleapis.com/gvisor/releases/release/<release>/x86_64/gvisor.tar.bz2.sha512).
       GVISOR_RELEASE: "20261130.0"
       GVISOR_SHA512: 8f8f9763dc3dc7df0962ad1cd694d06542154f9b56bfc5d385d94efb698a55e5bef9835841840f173725c3a8f029c33d786f6902225dbd05edeb5984fa2c2a55
     steps:
-      - name: Free disk
-        run: |
-          df -h /
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/lib/jvm /opt/hostedtoolcache/CodeQL
-          docker image prune -af >/dev/null
-          df -h /
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -292,8 +313,8 @@ jobs:
           path: |
             ~/.cache/go-build
             ~/go/pkg/mod
-          key: go-full-docker-runsc-${{ runner.os }}-${{ github.sha }}
-          restore-keys: go-full-docker-runsc-${{ runner.os }}-
+          key: go-full-docker-runsc-${{ matrix.shard }}-${{ runner.os }}-${{ github.sha }}
+          restore-keys: go-full-docker-runsc-${{ matrix.shard }}-${{ runner.os }}-
       - name: Install gVisor (runsc), checked by its sha512, as a runtime beside runc, tracing processes
         run: |
           set -euo pipefail
@@ -338,8 +359,11 @@ jobs:
           [ "$(docker info --format '{{.DefaultRuntime}}')" = runc ]
           [ "$(docker info --format '{{(index .Runtimes "runsc").Path}}')" = /opt/gvisor/runsc ]
           docker info --format '{{json .RegistryConfig.Mirrors}}' | grep -q 'mirror\.gcr\.io'
-      - name: Build the images
-        run: make -C images
+      - name: Build the images (in parallel, each image's output together)
+        run: |
+          make -C images -j "$(nproc)" --output-sync=target
+          docker system df
+          df -h /
       - name: Drop the build cache (the images stay)
         run: |
           docker builder prune -af >/dev/null
@@ -351,12 +375,13 @@ jobs:
           SAX_DOCKER_DNS: 1.1.1.1,8.8.8.8
           # The conformance suite fails if the host doesn't claim the process trace.
           SAX_TEST_PROCESS_TRACE: "1"
+          SHARD: ${{ matrix.shard }}
         run: |
           set -o pipefail
-          go test -tags docker -p 1 -count=1 -timeout 60m -v ./internal/sandbox/... ./internal/runner/... 2>&1 | tee "$RUNNER_TEMP/docker-tests.log"
+          go test -tags docker -p 1 -count=1 -timeout 45m -v "./internal/$SHARD/..." 2>&1 | tee "$RUNNER_TEMP/docker-tests.log"
       - name: No Docker test skipped for a missing image or daemon
         run: |
-          if grep -E "isn't built|isn't present|docker unavailable|no harness image is built" "$RUNNER_TEMP/docker-tests.log"; then
+          if grep -E "isn't built|isn't present|image [^ ]+ not built|docker unavailable|no harness image is built" "$RUNNER_TEMP/docker-tests.log"; then
             echo "a Docker test was skipped: every image must be built (make -C images) on a host with Docker" >&2
             exit 1
           fi
