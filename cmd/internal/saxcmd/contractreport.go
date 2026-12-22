@@ -176,7 +176,7 @@ func buildReportRun(r contractInput) (clicontract.Output, error) {
 		o.Data.NotTested = append([]clicontract.NotTested{{What: "find, pick", Why: "this run ran use only"}}, o.Data.NotTested...)
 	}
 	if u.quick && r.line.reportCase == "" {
-		o.Next = append(o.Next, clicontract.Next{Command: "sax test use --full --harness <harnesses> " + clicontract.CapFlag,
+		o.Next = append(o.Next, clicontract.Next{Command: "sax test use --full --harness <harnesses>" + configFlag(r.line.shown) + " " + clicontract.CapFlag,
 			What: "every case on the harnesses you name (--dry-run estimates it)", Cost: clicontract.Unknown()})
 	}
 	return o, nil
@@ -244,7 +244,7 @@ func buildCheckFolder(r contractInput, dir string, o *op, quick bool) (clicontra
 		d := dir
 		h.Saved = &d
 	}
-	out := clicontract.Output{Schema: clicontract.SchemaTest, Command: shownLine(r.line.shown), Version: saxVersion(), Exit: r.exit,
+	out := clicontract.Output{Schema: clicontract.SchemaTest, Command: shownLine(r.line.args()), Version: saxVersion(), Exit: r.exit,
 		Data: &clicontract.Data{Header: h}}
 	d := out.Data
 	var by *runfiles.SummaryByStage

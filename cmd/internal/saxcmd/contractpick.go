@@ -390,7 +390,7 @@ func (v pickView) output(caseID string) (clicontract.Output, error) {
 		nt = append(nt, clicontract.NotTested{What: "pick: planned answers not made, " + strings.Join(notMade, ", "), Why: w})
 	}
 	nt = append(nt, clicontract.NotTested{What: "use", Why: v.onlyPick() + "; sax test use runs it"})
-	o := clicontract.Output{Schema: clicontract.SchemaTest, Command: shownLine(v.line.shown), Version: saxVersion(),
+	o := clicontract.Output{Schema: clicontract.SchemaTest, Command: shownLine(v.line.args()), Version: saxVersion(),
 		Data: &clicontract.Data{Header: v.header(harnesses, caseID), Stages: stages, Cases: cases, Attempts: attempts, NotTested: nt},
 		Next: v.next(harnesses)}
 	for _, n := range v.out.Notes {

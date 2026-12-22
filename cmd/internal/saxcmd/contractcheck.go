@@ -90,14 +90,15 @@ func buildDoctor(r contractInput) (clicontract.Output, error) {
 		if c.Status == "fail" && failed == nil {
 			failed = &res.Checks[i]
 		}
-		if c.Status != "pass" && strings.HasPrefix(c.Fix, "sax ") && !slices.ContainsFunc(next, func(n clicontract.Next) bool { return n.Command == c.Fix }) {
-			next = append(next, clicontract.Next{Command: c.Fix, What: "fixes " + c.Name, Cost: clicontract.Free()})
+		cmd := withConfig(c.Fix, r.line.shown)
+		if c.Status != "pass" && strings.HasPrefix(c.Fix, "sax ") && !slices.ContainsFunc(next, func(n clicontract.Next) bool { return n.Command == cmd }) {
+			next = append(next, clicontract.Next{Command: cmd, What: "fixes " + c.Name, Cost: clicontract.Free()})
 		}
 	}
 	if res.Config != "" {
-		next = append(next, clicontract.Next{Command: "sax validate", What: "check " + res.Config + ", offline", Cost: clicontract.Free()})
+		next = append(next, clicontract.Next{Command: withConfig("sax validate", r.line.shown), What: "check " + res.Config + ", offline", Cost: clicontract.Free()})
 	}
-	o := clicontract.Output{Schema: clicontract.SchemaDoctor, Command: shownLine(r.line.shown), Version: saxVersion(), Exit: r.exit,
+	o := clicontract.Output{Schema: clicontract.SchemaDoctor, Command: shownLine(r.line.args()), Version: saxVersion(), Exit: r.exit,
 		Data: &clicontract.Data{Header: h, Checks: rows,
 			NotTested: []clicontract.NotTested{{What: "the agents themselves", Why: "doctor runs no agent and spends nothing"}}}, Next: next}
 	if len(rows) == 0 {
@@ -211,9 +212,9 @@ func buildValidate(r contractInput) (clicontract.Output, error) {
 	case errs:
 		next = append(next, clicontract.Next{Command: "sax help config", What: "the config's fields and what each finding's fix means", Cost: clicontract.Free()})
 	case !live:
-		next = append(next, clicontract.Next{Command: "sax validate --live", What: "each case's reference run against the product (asks before it spends)", Cost: clicontract.Unknown()})
+		next = append(next, clicontract.Next{Command: withConfig("sax validate --live", shown), What: "each case's reference run against the product (asks before it spends)", Cost: clicontract.Unknown()})
 	case r.exit == 0:
-		next = append(next, clicontract.Next{Command: "sax config record", What: "record the references as samples (asks for an approval code)", Cost: clicontract.Unknown()})
+		next = append(next, clicontract.Next{Command: withConfig("sax config record", shown), What: "record the references as samples (asks for an approval code)", Cost: clicontract.Unknown()})
 	}
 	o := clicontract.Output{Schema: clicontract.SchemaValidate, Command: shownLine(shown), Version: saxVersion(), Exit: r.exit,
 		Data: &clicontract.Data{Header: h, Findings: findings, References: refs, NotTested: nt}, Next: next}

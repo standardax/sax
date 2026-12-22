@@ -91,7 +91,7 @@ func approvalOutput(line contractLine, rec *refusal.Record, base *clicontract.Ou
 		o.Data = &d
 		o.Next = append(slices.Clone(o.Next), approvalNext(line, rec)...)
 	} else {
-		o = clicontract.Output{Schema: clicontract.SchemaApproval, Command: shownLine(line.shown), Version: saxVersion(),
+		o = clicontract.Output{Schema: clicontract.SchemaApproval, Command: shownLine(line.args()), Version: saxVersion(),
 			Data: &clicontract.Data{Header: refusalHeader(line, rec), Approval: a,
 				NotTested: []clicontract.NotTested{{What: "what the answer gates", Why: "waiting for a person's answer: none of it ran"}}},
 			Next: approvalNext(line, rec)}
@@ -125,7 +125,7 @@ func declinedOutput(line contractLine, rec *refusal.Record, base *clicontract.Ou
 	}
 	e := clicontract.NewError("R-CAP", msg, "")
 	var next []clicontract.Next
-	if dry := dryRunLine(line.shown); dry != "" {
+	if dry := dryRunLine(line); dry != "" {
 		if slices.Contains(rec.RequiredFlags, clicontract.CapFlag) {
 			c := clicontract.Unknown()
 			if rec.Est != nil {
@@ -231,11 +231,11 @@ func approvalMessage(rec *refusal.Record) string {
 func approvalNext(line contractLine, rec *refusal.Record) []clicontract.Next {
 	if rec.Kind == refusal.KindApprovalCode {
 		return []clicontract.Next{
-			{Command: "sax config manifest", What: "what recording would run, and the approval code a person passes", Cost: clicontract.Free()},
-			{Command: "sax config plan", What: "each case's steps, for the person to review", Cost: clicontract.Free()},
+			{Command: withConfig("sax config manifest", line.shown), What: "what recording would run, and the approval code a person passes", Cost: clicontract.Free()},
+			{Command: withConfig("sax config plan", line.shown), What: "each case's steps, for the person to review", Cost: clicontract.Free()},
 		}
 	}
-	if dry := dryRunLine(line.shown); dry != "" && rec.Kind != refusal.KindPrices {
+	if dry := dryRunLine(line); dry != "" && rec.Kind != refusal.KindPrices {
 		return []clicontract.Next{{Command: dry, What: "the plan and its estimate, with any notice it needs", Cost: clicontract.Free()}}
 	}
 	return nil
@@ -243,7 +243,8 @@ func approvalNext(line contractLine, rec *refusal.Record) []clicontract.Next {
 
 // dryRunLine is the line as typed with --dry-run, for a command that has one (sax test, sax fix),
 // without the flags that answer a refusal or set the cap (the person adds those), "" otherwise.
-func dryRunLine(shown []string) string {
+func dryRunLine(line contractLine) string {
+	shown := line.args()
 	if len(shown) == 0 || shown[0] != "test" && shown[0] != "fix" {
 		return ""
 	}
@@ -411,6 +412,7 @@ func buildPlan(r contractInput) (clicontract.Output, error) {
 	shown := r.line.shown
 	bare := len(shown) > 0 && shown[0] == "test" && len(lineStages(shown)) == 0
 	full := lineOn(shown, "full")
+	quick := bare && !full || r.line.quick // sax test's own quick, or --quick as typed
 	plan := &clicontract.Plan{}
 	var harnesses, stageNames []string
 	if bare {
@@ -480,7 +482,7 @@ func buildPlan(r contractInput) (clicontract.Output, error) {
 	if shown[0] == "fix" && !lineHas(shown, "max-usd") || capsDiffer {
 		capUSD = nil // fix's cap is always the person's: --max-usd <cap>; stages with caps of their own have no one cap
 	}
-	plan.Total = clicontract.PlanTotal{Est: total, CapUSD: capUSD, CapFrom: capFrom(shown, bare && !full, capUSD)}
+	plan.Total = clicontract.PlanTotal{Est: total, CapUSD: capUSD, CapFrom: capFrom(shown, quick, capUSD)}
 	if capsDiffer {
 		plan.Total.CapFrom = "each stage stops at its own cap"
 	}
@@ -488,7 +490,7 @@ func buildPlan(r contractInput) (clicontract.Output, error) {
 		plan.Key = &clicontract.PlanKey{Ref: key.Ref, Class: key.Class, LiveNotice: key.LiveNotice}
 	}
 	subject := lineSubject(r.line)
-	if bare && !full {
+	if quick {
 		subject += " (quick)"
 	}
 	h := clicontract.Header{Subject: subject, Stages: stageNames, Harnesses: harnesses, Est: total, CapUSD: capUSD, ElapsedS: r.elapsed}
@@ -499,7 +501,7 @@ func buildPlan(r contractInput) (clicontract.Output, error) {
 	if bare && !slices.Contains(stageNames, "pick") {
 		nt = append(nt, clicontract.NotTested{What: "pick", Why: "it runs on its own: sax test pick"})
 	}
-	run := strings.TrimSuffix(dryRunLine(shown), " --dry-run") + " " + clicontract.CapFlag
+	run := strings.TrimSuffix(dryRunLine(r.line), " --dry-run") + " " + clicontract.CapFlag
 	what := "runs this plan; the runs stop at the cap you name"
 	if fixPerRun != nil {
 		what = fmt.Sprintf("runs this fix; name a cap for %d to %d pairs", min(fixMinPairs, fixPairs), fixPairs)
@@ -508,7 +510,7 @@ func buildPlan(r contractInput) (clicontract.Output, error) {
 	if total.Kind == clicontract.CostFree {
 		next[0].Cost = clicontract.Free()
 	}
-	o := clicontract.Output{Schema: clicontract.SchemaPlan, Command: shownLine(shown), Version: saxVersion(),
+	o := clicontract.Output{Schema: clicontract.SchemaPlan, Command: shownLine(r.line.args()), Version: saxVersion(),
 		Data: &clicontract.Data{Header: h, Plan: plan, NotTested: nt}, Next: next}
 	if fixPerRun != nil {
 		o.Text.Result = []string{fmt.Sprintf("per pair: %s (a run of live and one of your change, %s each)", money(2**fixPerRun), money(*fixPerRun)),

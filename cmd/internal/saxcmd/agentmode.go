@@ -50,6 +50,7 @@ type globalFlags struct {
 	failOp         op       // the operation --fail-on judges
 	failDir        string   // and its run folder
 	shown          []string // the line as typed, for the JSON's command (nil: the arguments run)
+	typedQuick     bool     // --quick as the person typed it (never the one bare sax test adds itself)
 	jsonFile       string   // --json-file's path (jsonfile.go), "" without it
 }
 

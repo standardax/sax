@@ -488,7 +488,7 @@ func (v fixView) notTested() []clicontract.NotTested {
 // next.
 func (v fixView) output() clicontract.Output {
 	r := v.result()
-	o := clicontract.Output{Schema: clicontract.SchemaFix, Command: shownLine(v.line.shown), Version: saxVersion(),
+	o := clicontract.Output{Schema: clicontract.SchemaFix, Command: shownLine(v.line.args()), Version: saxVersion(),
 		Data:     &clicontract.Data{Header: v.header(""), Pairs: v.pairRows(), Result: &clicontract.Result{FixResult: r}, NotTested: v.notTested()},
 		Warnings: v.warnings(), Text: clicontract.TextOnly{Result: v.resultLines(r)}, Next: v.next(r)}
 	return o
@@ -557,7 +557,7 @@ func (v fixView) againLine() string {
 	if len(f.Manifest.Skills)+len(f.Manifest.Packages)+len(f.Manifest.Files)+len(f.Manifest.Shims) > 0 {
 		parts = append(parts, "<your change's other flags>")
 	}
-	return strings.Join(parts, " ")
+	return strings.Join(parts, " ") + configFlag(v.line.shown)
 }
 
 // pairOutput is sax report <fix folder> --pair <n>: that pair's row, and its two runs as attempts
@@ -604,7 +604,7 @@ func (v fixView) pairOutput(n string) (clicontract.Output, error) {
 		}
 		attempts = append(attempts, at)
 	}
-	o := clicontract.Output{Schema: clicontract.SchemaReport, Command: shownLine(v.line.shown), Version: saxVersion(),
+	o := clicontract.Output{Schema: clicontract.SchemaReport, Command: shownLine(v.line.args()), Version: saxVersion(),
 		Data: &clicontract.Data{Header: v.header(n), Pairs: []clicontract.PairRow{row}, Attempts: attempts, NotTested: []clicontract.NotTested{{What: "the other pairs", Why: "--pair views one: sax report " + shellWord(v.dir) + " lists them"}}},
 		Text: clicontract.TextOnly{AlwaysVerbose: true},
 		Next: []clicontract.Next{{Command: "sax report " + shellWord(v.dir), What: "every pair and the fix's result", Cost: clicontract.Free()}}}

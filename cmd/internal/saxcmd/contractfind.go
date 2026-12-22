@@ -173,7 +173,7 @@ func findOutput(r contractInput, rep *probe.Report, subject string, stage clicon
 		d := r.dir
 		h.Saved = &d
 	}
-	o := clicontract.Output{Schema: clicontract.SchemaTest, Command: shownLine(r.line.shown), Version: saxVersion(), Exit: r.exit,
+	o := clicontract.Output{Schema: clicontract.SchemaTest, Command: shownLine(r.line.args()), Version: saxVersion(), Exit: r.exit,
 		Data: &clicontract.Data{Header: h, Stages: []clicontract.StageRow{stage}, Cases: cases, NotTested: nt}, Next: next}
 	if r.exit != 0 {
 		o.Error = contractErrorOf(r.exit, r.stderr)

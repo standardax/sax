@@ -109,7 +109,7 @@ func needsCapOutput(line contractLine, e outrec.Estimate) clicontract.Output {
 	}
 	next := []clicontract.Next{
 		{Command: again + " " + clicontract.CapFlag, What: fmt.Sprintf("runs this fix; the runs stop at the cap you name (%d to %d pairs)", lo, pairs), Cost: cost},
-		{Command: dryRunLine(line.shown), What: "the plan and its estimate", Cost: clicontract.Free()},
+		{Command: dryRunLine(line), What: "the plan and its estimate", Cost: clicontract.Free()},
 	}
 	return contractPreflight(line.shown, x, h, nil, next)
 }

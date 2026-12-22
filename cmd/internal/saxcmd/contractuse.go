@@ -638,6 +638,15 @@ func (u *useRun) fixNext(c, h, cfg string) clicontract.Next {
 // round2 is x to the cent.
 func round2(x float64) float64 { v, _ := strconv.ParseFloat(fmt.Sprintf("%.2f", x), 64); return v }
 
+// withConfig is cmd, a sax command that reads the config (sax validate, sax config …), with the line's
+// --config when it named one: a fixed next command runs on the config the line ran on (#439).
+func withConfig(cmd string, shown []string) string {
+	if !strings.HasPrefix(cmd, "sax validate") && !strings.HasPrefix(cmd, "sax config ") {
+		return cmd
+	}
+	return cmd + configFlag(shown)
+}
+
 // configFlag is " --config <path>" when the line named its config, else "".
 func configFlag(shown []string) string {
 	if c := argValue(shown, "config"); c != "" {
@@ -748,7 +757,7 @@ func useOutput(r contractInput, u *useRun, keep func(string) bool) clicontract.O
 		d := r.dir
 		h.Saved = &d
 	}
-	o := clicontract.Output{Schema: clicontract.SchemaTest, Command: shownLine(r.line.shown), Version: saxVersion(), Exit: r.exit,
+	o := clicontract.Output{Schema: clicontract.SchemaTest, Command: shownLine(r.line.args()), Version: saxVersion(), Exit: r.exit,
 		Data: &clicontract.Data{Header: h, Stages: []clicontract.StageRow{u.stage(keep)}, Cases: u.caseRows(keep), NotTested: u.notTested(keep)}}
 	cfg := configFlag(r.line.shown)
 	for _, f := range u.failing(keep) {
