@@ -497,6 +497,30 @@ const maxSampleRead = 4 << 20
 // yamlQuote is s as a single-quoted YAML scalar.
 func yamlQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
+// casesHelp prints the help of a config suite's own command that internal/cli doesn't know (record, plan,
+// samples): its usage line and flags, on stdout. false for any other command (its help is printed elsewhere).
+func casesHelp(name string, stdout io.Writer) bool {
+	fs := flag.NewFlagSet("config "+name, flag.ContinueOnError)
+	fs.SetOutput(stdout)
+	switch name {
+	case "record":
+		new(recordFlags).register(fs)
+		fmt.Fprintln(stdout, "usage: sax config record -approve <code> [-case <id>]... [flags]")
+	case "plan":
+		fmt.Fprintln(stdout, "usage: sax config plan [-config F]: each case's setup, verify and cleanup steps, offline")
+	case "samples":
+		fs.String("credential", "", "recorded=config: a credential's name in the record, then in the config (again for more)")
+		fs.String("redact", "", "a regexp whose matches are redacted from the sample (again for more)")
+		fs.String("o", "", "the sample file to write, inside the config's folder (default: print the sample)")
+		fmt.Fprintln(stdout, "usage: sax config samples import <record.json> [-credential recorded=config]... [-redact regexp]... [-o samples/case.json]")
+	default:
+		return false
+	}
+	fs.String("config", "", "the config (default: the one config file in this folder: sax.yaml, sax.yml, sax.json or vendor.json)")
+	fs.PrintDefaults()
+	return true
+}
+
 // recordGate reads experience record's flags and refuses it unapproved (recordApproved), before anything is built:
 // nil flags for any other command.
 func recordGate(c *saxconfig.Config, l cmdLine, stdout, stderr io.Writer) (*recordFlags, int) {
@@ -504,11 +528,7 @@ func recordGate(c *saxconfig.Config, l cmdLine, stdout, stderr io.Writer) (*reco
 		return nil, 0
 	}
 	if l.help {
-		fs := flag.NewFlagSet("config record", flag.ContinueOnError)
-		fs.SetOutput(stdout)
-		new(recordFlags).register(fs)
-		fmt.Fprintln(stdout, "usage: sax config record -approve <code> [-case <id>]... [flags]")
-		fs.PrintDefaults()
+		casesHelp("record", stdout)
 		return nil, -1
 	}
 	rf, ok := readRecordFlags(l, stderr)

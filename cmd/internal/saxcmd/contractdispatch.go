@@ -475,8 +475,8 @@ func contractLineKey(typed []string) string {
 		if _, _, ok := compareLine(typed[1:]); ok {
 			return contractCompare
 		}
-		if _, ok := reportLine(typed[1:]); ok {
-			return contractReport
+		if _, ok := reportLine(typed[1:]); ok || folderlessReport(typed[1:]) {
+			return contractReport // a folderless report's refusal is sax.error.v1 too
 		}
 		return ""
 	case "fix":

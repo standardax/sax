@@ -34,6 +34,12 @@ import (
 // command is run, fix or pick without -max-usd, matching sax-check's default cap.
 const suiteDefaultBudgetUSD = 10
 
+// testHelp prints the config suite's test command's help: true.
+func testHelp(stdout io.Writer) bool {
+	fmt.Fprintln(stdout, "usage: sax-check test [-config F] [-sax-dir dir]: the config's own tests and guard tests, offline")
+	return true
+}
+
 // runSuiteCmd runs sax.Main in-process on the suite vendor.json describes:
 //
 //	sax-check suite -config vendor.json [-mode keyed] [-assert id] [-sax-dir dir] [-inventory file] -- <cmd> [args...]
@@ -58,12 +64,11 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		stdout.Write(saxconfig.Schema())
 		return 0
 	}
-	if configPath == "" && len(subArgs) > 0 && line.help {
-		// A command's help needs no config: its flags are the same for every suite.
-		if subArgs[0] == "test" {
-			fmt.Fprintln(stdout, "usage: sax-check test [-config F] [-sax-dir dir]: the config's own tests and guard tests, offline")
-			return 0
-		}
+	// A command's help needs no config: the config suite's own commands print theirs with a config or without.
+	if len(subArgs) > 0 && line.help && (casesHelp(line.name, stdout) || configPath == "" && subArgs[0] == "test" && testHelp(stdout)) {
+		return 0
+	}
+	if configPath == "" && len(subArgs) > 0 && line.help { // its flags are the same for every suite
 		return cli.Main([]string{subArgs[0], "-h"}, saxhook.Suite(&sax.Suite{}))
 	}
 	if configPath == "" || len(subArgs) == 0 {
