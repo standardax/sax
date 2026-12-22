@@ -1,6 +1,7 @@
 package repocheck
 
 import (
+	"encoding/json"
 	"os"
 	"regexp"
 	"strings"
@@ -283,6 +284,9 @@ func TestSkillReportCleanAndRanked(t *testing.T) {
 		{"skills/sax/findings.md", findings, "whose `ready_up_to_auth.failed_parts` has a part other than `docs.read` above `0`"},
 		{"skills/sax/findings.md", findings, "Keep every finding `title` **90 characters or fewer**"},
 		{"skills/sax/findings.md", findings, "Omit `suggestion.effort`"},
+		{"skills/sax/findings.md", findings, "Fallback (when no hosted test ran, or `post-findings` failed or isn't open):"},
+		{"skills/sax/findings.md", findings, "follow `summary.takeaway` even when it names an observation"},
+		{"skills/sax/findings.md", findings, "hosted's `summary.brief` (printed exactly as returned) and the whole `ready-up-to-auth` sentence"},
 		{"skills/sax/findings.md", findings, "open with hosted's `summary.brief` verbatim"},
 		{"skills/sax/findings.md", findings, "Your API workflow goal wasn't fully tested: agents had no working key."},
 		{"skills/sax/findings.md", findings, "every other `confirmed` run finding with fault `vendor` or `unsure`"},
@@ -298,8 +302,11 @@ func TestSkillReportCleanAndRanked(t *testing.T) {
 		{"skills/sax/SKILL.md", skill, `"needs_key": false`},
 		{"skills/sax/SKILL.md", skill, "ask plainly in chat rather than putting a dummy option"},
 		{"skills/sax/SKILL.md", skill, "again after every ~3 minutes without a change, naming what's still running"},
+		{"skills/sax/SKILL.md", skill, "call `post-findings` using `write_token` from the temp file and read its returned `summary`"},
+		{"skills/sax/SKILL.md", skill, "Then write `sax/report.md`"},
 		{"skills/sax/SKILL.md", skill, "open with hosted's `summary.brief` verbatim"},
-		{"skills/sax/SKILL.md", skill, "`summary.takeaway.kind` is `worth_checking`"},
+		{"skills/sax/SKILL.md", skill, "takeaway is `worth_checking`"},
+		{"skills/sax/SKILL.md", skill, "`pending` with no findings written"},
 		{"skills/sax/SKILL.md", skill, "`cases[].not_graded_reasons`"},
 	} {
 		if !strings.Contains(c.text, c.want) {
@@ -319,6 +326,41 @@ func TestSkillReportCleanAndRanked(t *testing.T) {
 	} {
 		if strings.Contains(c.text, c.forbid) {
 			t.Errorf("%s still contains removed rule %q", c.file, c.forbid)
+		}
+	}
+
+	// Verify the JSON example in findings.md follows its own plain-English headline and no-effort rules.
+	raw, err := os.ReadFile("skills/sax/findings.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile("(?s)```json\\n(.*?)\\n```").FindSubmatch(raw)
+	if m == nil {
+		t.Fatal("skills/sax/findings.md has no json example block")
+	}
+	var sample struct {
+		Findings []struct {
+			ID         string         `json:"id"`
+			Title      string         `json:"title"`
+			Suggestion map[string]any `json:"suggestion"`
+		} `json:"findings"`
+	}
+	if err := json.Unmarshal(m[1], &sample); err != nil {
+		t.Fatalf("skills/sax/findings.md json example invalid: %v", err)
+	}
+	if len(sample.Findings) == 0 {
+		t.Fatal("skills/sax/findings.md json example has no findings")
+	}
+	jargon := regexp.MustCompile(`https?://|\bHTTP\s+\d{3}\b|\b(find|pick|use)/[a-z0-9_-]+`)
+	for _, f := range sample.Findings {
+		if len(f.Title) > 90 {
+			t.Errorf("findings.md sample %s title is %d chars (>90): %q", f.ID, len(f.Title), f.Title)
+		}
+		if bad := jargon.FindString(f.Title); bad != "" {
+			t.Errorf("findings.md sample %s title contains jargon %q: %q", f.ID, bad, f.Title)
+		}
+		if _, hasEffort := f.Suggestion["effort"]; hasEffort {
+			t.Errorf("findings.md sample %s includes suggestion.effort (should be omitted)", f.ID)
 		}
 	}
 }
