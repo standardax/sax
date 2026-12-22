@@ -45,7 +45,15 @@ the API golden, actionlint and `go test -short ./...` in parallel shards. A test
 waiting out real time, saying so in its skip; a test `docs/guarantees.md` names never does
 (`TestGuaranteeTestsDontSkipShort`). The **full** jobs run every test under the race detector, govulncheck for
 both modules and the Modal backend's module's tests, and build every image to run the Docker tests (failing if
-one skips for a missing image). They aren't required to merge, but a failure there is a bug to fix.
+one skips for a missing image).
+
+A merge waits for `fast` on the pull request's exact head. A pull request that changes a security-sensitive path
+also waits for every full job (`full-test`, `full-docker` and `full-docker-runsc`) to pass on that head. The
+security-sensitive paths are the root `go.mod` and `go.sum`, and these directories with everything under them:
+`images/`, `backends/`, `.github/workflows/`, `internal/proxy/`, `internal/proxyenv/`, `internal/sandbox/`,
+`internal/secrets/`, `internal/redact/`, `internal/netguard/`, `internal/hostnet/`, `internal/mcpauth/`,
+`internal/gcp/`, `internal/proctrace/` and `internal/nocall/`. Any other pull request merges on `fast`, and a full
+job's failure after the merge is a bug to fix all the same.
 
 The Docker tests carry the `docker` build tag. Run them one package at a time and one test at a time, since each
 starts containers:
