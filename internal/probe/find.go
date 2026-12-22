@@ -147,6 +147,9 @@ func (r *run) noJSText() {
 	case checked == 0 && walled > 0:
 		res.Status, res.Summary = NotChecked, r.docsWalled()
 		bloat.Status, bloat.Summary = NotChecked, res.Summary
+	case checked == 0 && len(r.docs) == 0 && r.t.FindInputs:
+		res.Status, res.Summary = NotChecked, noDocsFound
+		bloat.Status, bloat.Summary = NotChecked, res.Summary
 	case checked == 0:
 		res.Status, res.Summary = NotChecked, "no docs root answered 200 with HTML"
 		bloat.Status, bloat.Summary = NotChecked, res.Summary
@@ -285,6 +288,7 @@ func (r *run) guessedURLs() {
 		resp := r.cached(raw)
 		if resp == nil {
 			resp = r.get(checkcatalog.GuessedURLs, raw)
+			r.guessed[raw] = resp
 		}
 		res.Evidence = appendN(res.Evidence, resp.N)
 		switch {
@@ -318,6 +322,10 @@ func (r *run) cached(raw string) *Response {
 	}
 	return nil
 }
+
+// SpecPaths are the paths agents try for a spec: the probe's usual-path candidates and the brief's
+// guesses (one list).
+var SpecPaths = []string{"/openapi.json", "/openapi.yaml", "/api-reference/openapi.json", "/swagger.json"}
 
 var specLinkRE = regexp.MustCompile(`(?i)(openapi|swagger)[^/]*\.(json|ya?ml)(\?|$)`)
 
@@ -354,6 +362,9 @@ func (r *run) openAPI() {
 			}
 		}
 	}
+	if r.t.FoundOpenAPI != "" {
+		add(ViaUsualPath, r.t.FoundOpenAPI) // found where agents look, before the probe
+	}
 	var bases []string
 	for _, d := range r.openDocs() {
 		if u, err := url.Parse(cmp.Or(d.FinalURL, d.URL)); err == nil {
@@ -363,8 +374,13 @@ func (r *run) openAPI() {
 	if u, err := url.Parse(r.t.API); err == nil && u.Host != "" {
 		bases = append(bases, u.Scheme+"://"+u.Host)
 	}
+	if r.main != nil && !r.t.FindChooseOnly {
+		// The main site last: a config whose docs and API hosts fill the candidate cap tries what
+		// it tried before; a peer's probe spends nothing on it.
+		bases = append(bases, r.main.Scheme+"://"+r.main.Host)
+	}
 	for _, b := range uniq(bases...) {
-		for _, p := range []string{"/openapi.json", "/openapi.yaml", "/api-reference/openapi.json", "/swagger.json"} {
+		for _, p := range SpecPaths {
 			add(ViaUsualPath, b+p)
 		}
 	}
@@ -377,7 +393,10 @@ func (r *run) openAPI() {
 			break
 		}
 		tried++
-		resp := r.c.Do(r.ctx, Request{URL: cand, Check: checkcatalog.OpenAPIFindable, MaxBody: 16 << 20})
+		resp := r.guessed[cand] // guessed-urls read it already: read again only if it was cut
+		if resp == nil || resp.Truncated {
+			resp = r.c.Do(r.ctx, Request{URL: cand, Check: checkcatalog.OpenAPIFindable, MaxBody: 16 << 20})
+		}
 		res.Evidence = appendN(res.Evidence, resp.N)
 		if unanswered(resp) {
 			missed++

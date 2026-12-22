@@ -41,6 +41,13 @@ func (b *Brief) Markdown() string {
 		p("- CLI commands: %d (`%s`, read in the sandbox)\n", b.Found.CLI, oneLine(b.CLI.Spec))
 	}
 	p("- requests: %d, inside the static probe's envelope\n", b.Found.Requests)
+	if len(b.Inputs) > 0 {
+		// sax's own words; each address in a code span, cleaned like a note (a spec's servers are the product's).
+		p("\n### Inputs, given and found\n\n")
+		for _, in := range b.Inputs {
+			p("- %s: `%s` (%s)\n", in.Kind, spanText(in.URL), in.How)
+		}
+	}
 	if len(b.Notes) > 0 {
 		// In code spans, as before: a note may quote a URL the site gave (a spec's), never as Markdown.
 		p("\n### What couldn't be read\n\n")
@@ -95,6 +102,17 @@ func oneLine(s string) string {
 		return r
 	}, s)
 	return clip(s, 200)
+}
+
+// spanText is an address for a code span: backticks, control and format characters removed, at most 200 characters
+// (Markdown's other characters are literal there, so an address keeps its underscores).
+func spanText(s string) string {
+	return clip(strings.Map(func(r rune) rune {
+		if r == '`' || unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029' {
+			return -1
+		}
+		return r
+	}, s), 200)
 }
 
 func code(ss []string) []string {

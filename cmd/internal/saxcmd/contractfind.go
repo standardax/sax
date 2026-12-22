@@ -427,6 +427,18 @@ func absentWhy(id string, rep *probe.Report) string {
 	return "the probe had nothing to read for it"
 }
 
+// foundInputs says what sax found for the checks that the person didn't give (brief.json's inputs),
+// "" for nothing: "docs <url> (/docs on the site) · API <url> (the spec's servers)".
+func foundInputs(b *brief.Brief) string {
+	var out []string
+	for _, in := range b.Inputs {
+		if how, ok := strings.CutPrefix(in.How, "found: "); ok {
+			out = append(out, fmt.Sprintf("%s %s (%s)", in.Kind, in.URL, how))
+		}
+	}
+	return strings.Join(out, " · ")
+}
+
 // briefPost is the brief as the text prints it after the results: compact, its first lines and
 // its length; -v, the whole of brief.md.
 func briefPost(b *brief.Brief, md string, r contractInput, verbose bool) []string {
@@ -457,10 +469,15 @@ func briefPost(b *brief.Brief, md string, r contractInput, verbose bool) []strin
 		read = append(read, fmt.Sprintf("%d CLI commands", b.Found.CLI))
 	}
 	out := []string{title, "  read: " + strings.Join(read, " · ")}
+	if in := foundInputs(b); in != "" {
+		out = append(out, "  found: "+in)
+	}
 	var heads []string
+	titled := false
 	for _, l := range lines {
 		switch {
-		case strings.HasPrefix(l, "# ") && len(out) == 2:
+		case strings.HasPrefix(l, "# ") && !titled:
+			titled = true
 			out = append(out, "  "+l)
 		case strings.HasPrefix(l, "## "):
 			heads = append(heads, l)

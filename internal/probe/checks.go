@@ -40,7 +40,21 @@ type Target struct {
 	// Standards are the outside standards whose published-standards checks run (checkcatalog's
 	// names, "agentready", "ietf"): none when empty, and never with FindChooseOnly.
 	Standards []string
+	// FindInputs marks a caller that looked for the docs roots and the spec itself before the probe
+	// (sax test <domain>): without an API given, the probe takes it from the spec it parsed (the
+	// first of its servers on the vendor's own hosts, APIFromSpec), and a check with no input says
+	// none was given or found. Every other caller (a config's probe, a peer's) leaves it false.
+	FindInputs bool
+	// FoundOpenAPI is a spec the caller found at a path agents try before the probe: read after the
+	// links llms.txt and the docs roots give and before the usual paths, never as the configured
+	// spec (Report.SpecConfigured stays false).
+	FoundOpenAPI string
+	// APIFrom says where API came from when the caller didn't give it: APIFromSpec, or "" (given).
+	APIFrom string
 }
+
+// APIFromSpec is Target.APIFrom for an API taken from the spec's servers.
+const APIFromSpec = "openapi_servers"
 
 // Phrase is a deprecated name or path, and why.
 type Phrase struct{ Text, Why string }
@@ -171,6 +185,9 @@ type run struct {
 	// their pages, hosts or robots.txt (openDocs).
 	walled  map[*Response]string
 	pricing *Response
+	// guessed are guessed-urls' answers, by URL: openapi-findable reads <main>/openapi.json from
+	// here, not again, when it wasn't cut.
+	guessed map[string]*Response
 	llms    []*Response
 	// llmsLinks are the links read from an llms.txt, by the URL asked for (Report.LLMSTxt).
 	llmsLinks map[string]bool
@@ -192,7 +209,7 @@ type run struct {
 func Run(ctx context.Context, c *Client, t Target) *Report {
 	first := len(c.Exchanges()) // a client shared with earlier runs (the peers') keeps one cap
 	r := &run{ctx: ctx, c: c, t: t, rep: &Report{SandboxProxy: c.o.Proxy != nil, SaxRev: saxrev.Rev(), Target: targeted(t)},
-		walled: map[*Response]string{}, llmsLinks: map[string]bool{}}
+		walled: map[*Response]string{}, llmsLinks: map[string]bool{}, guessed: map[string]*Response{}}
 	if c.o.Proxy == nil {
 		r.rep.ProxyEnv = c.o.ProxyEnv
 	}
@@ -206,6 +223,12 @@ func Run(ctx context.Context, c *Client, t Target) *Report {
 	r.docsRedirects()
 	r.guessedURLs()
 	r.openAPI()
+	if t.FindInputs && r.t.API == "" && r.rep.Spec != nil {
+		if api := r.specAPI(r.rep.Spec); api != "" {
+			r.t.API, r.t.APIFrom = api, APIFromSpec
+			r.rep.Target.API, r.rep.Target.APIFrom = api, APIFromSpec
+		}
+	}
 	r.pricingText()
 	if !t.FindChooseOnly {
 		r.honest404()

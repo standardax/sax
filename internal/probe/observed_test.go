@@ -90,10 +90,10 @@ func TestObservedOpenAPIVia(t *testing.T) {
 		o.OpenAPI.Via != ViaLLMSTxt || o.OpenAPI.Operations != 3 {
 		t.Errorf("via llms.txt: %+v", o)
 	}
-	// No docs root and no API: nothing to try.
+	// No docs root and no API: the main site's usual paths only, where nothing parses.
 	rs, _ = probeTarget(t, &site{}, Target{Main: "http://vendor.test/"})
 	if o := want(t, rs, "openapi-findable", Fact).ObservedState; o == nil || o.OpenAPI == nil ||
-		*o.OpenAPI != (OpenAPIState{}) {
+		*o.OpenAPI != (OpenAPIState{Tried: len(SpecPaths)}) {
 		t.Errorf("none: %+v", o.OpenAPI)
 	}
 }

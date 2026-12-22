@@ -111,8 +111,9 @@ func TestDiscoverBrief(t *testing.T) {
 	}
 	for _, r := range prep.Results {
 		if r.ID == checkcatalog.OpenAPIFindable {
-			// The probe tries no spec here (no docs root, no API: the brief reads its own).
-			if s := r.ObservedState; s == nil || s.OpenAPI == nil || s.OpenAPI.Found || s.OpenAPI.Tried != 0 {
+			// The probe finds the spec where agents look on the site, the one the brief lists (internal#440).
+			if s := r.ObservedState; s == nil || s.OpenAPI == nil || !s.OpenAPI.Found || s.OpenAPI.Via != probe.ViaUsualPath ||
+				s.OpenAPI.URL != srv.URL+"/openapi.json" {
 				t.Errorf("openapi-findable's observed state: %+v", s)
 			}
 		}
