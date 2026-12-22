@@ -42,7 +42,7 @@ To test authenticated `use` calls, upload a test key from your own terminal with
 
 | Stage | Question | How |
 |---|---|---|
-| **Find** | Can agents reach and read your docs, API, and MCP server? | Static probe (`$0`, no agents): pages, `robots.txt`, `llms.txt`, OpenAPI, and MCP |
+| **Find** | Can agents reach and read your docs, API, and MCP server? | Static probe (`$0`, no agents): pages, `robots.txt`, `llms.txt`, OpenAPI, and MCP (with `--mcp <url>`) |
 | **Pick** | Which product do agents recommend? | Pick study: unbranded buyer prompts and head-to-heads |
 | **Use** | Can agents complete the work? | Sandboxed agent runs graded on sign up, connect, and task outcomes |
 
@@ -58,7 +58,7 @@ One set of verbs works across every stage ([command reference](docs/check/comman
 | `sax report <folder>` | Print findings and failure reasons; `--compare <older> <newer>` diffs two runs | `$0` |
 | `sax doctor` / `sax key upload` | Check local prerequisites / seal a test key into a hosted run from your terminal | `$0` |
 
-Add `--dry-run` to any paid command to print its plan and cost estimate without spending. In CI, gate builds with `--fail-on` such as `--fail-on use.fail_rate:max=20%` ([CI setup](examples/ci/README.md)).
+Add `--dry-run` to any paid command to print its plan and cost estimate without spending. In CI, gate builds with `--fail-on` such as `--fail-on use.fail_rate:max=20%` ([thresholds for CI](docs/check/commands.md#thresholds-for-ci)).
 
 ## Run it yourself
 
@@ -77,7 +77,7 @@ Needs only the `sax` binary (no Docker or keys):
 ./.bin/sax test <domain> --out sax/runs/find
 ```
 
-The probe checks home, docs, pricing, `robots.txt`, `llms.txt`, an unknown path, OpenAPI specs, and MCP handshakes. It is read-only, obeys `robots.txt`, and stays under 1 req/s per host.
+The probe checks home, docs, pricing, `robots.txt`, `llms.txt`, an unknown path, OpenAPI specs, and, given `--mcp <url>`, MCP handshakes. It is read-only, obeys `robots.txt`, and stays under 1 req/s per host.
 
 ### 2. Run agents and prove fixes
 
@@ -117,7 +117,7 @@ Docker setup, Linux VM notes, test vs. live keys, and exit codes live in [docs/c
 
 ## Write a Go suite
 
-Stay on [`sax.yaml`](docs/check/config-v2.md) until you need Modal sandboxes, PR-scoped CI across imported page sources, custom extensions, or Go code inside a check ([when to graduate](docs/README.md#when-to-graduate-from-config-to-a-go-suite), [docs/author](docs/author/README.md)). Try an offline Go suite now:
+Stay on [`sax.yaml`](docs/check/config-v2.md) until you need Modal sandboxes, PR-scoped CI across imported page sources, or Go code inside a check ([when to graduate](docs/README.md#when-to-graduate-from-config-to-a-go-suite), [docs/author](docs/author/README.md)). Try an offline Go suite now:
 
 ```bash
 cd examples/notes && go run ./cmd/notes validate   # offline, free

@@ -46,8 +46,8 @@ For an older `vendor.json` of tasks ([config](config.md), [`examples/check/vendo
 `sax test --full --config sax/vendor.json` runs the probe, keyless (or `-keyed`) tasks, and `pick` together:
 
 1. **The static probe (`internal/probe`):** reads home, docs, pricing, `robots.txt`, `llms.txt`, an unknown path, the
-   API's unauthenticated answer, OpenAPI spec and MCP handshake. Read-only, obeys `robots.txt`, stays under 1 req/s per
-   host, and saves every request in `probe.json` ([guarantees](../guarantees.md#the-static-probe)). Free and keyless.
+   API's unauthenticated answer, OpenAPI spec and, when `mcp` is set, the MCP handshake. Read-only, obeys
+   `robots.txt`, stays under 1 req/s per host, and saves every request in `probe.json` ([guarantees](../guarantees.md#the-static-probe)). Free and keyless.
 2. **Readiness gate (`sax doctor` / `env-precheck`):** verifies model keys ([choosing harnesses](harnesses.md)), priced
    models, sandbox tools (`python3`, `node`, `npm`, `curl`), proxy build, guards and key placeholder prefixes. Failures
    block spending and exit `1`.
@@ -64,8 +64,9 @@ For an older `vendor.json` of tasks ([config](config.md), [`examples/check/vendo
 
 - **Keyed or accountless runs** pass when no real key is left in the workspace, the API answered at least one call, and
   every endpoint or configured outcome check held ([`api-calls-succeed`](checks.md#use-the-work),
-  [outcome checks](config.md#outcome-checks)). For vendor state read-back, MCP, OAuth or fixtures, write cases in
-  [`sax.yaml`](config-v2.md). Modal or custom code hooks need Go
+  [outcome checks](config.md#outcome-checks)). For vendor state read-back, OAuth client credentials or fixtures, write
+  cases in [`sax.yaml`](config-v2.md); an MCP server attached to the agent or simulated sign-in needs a v1
+  [vendor.json with cases](config-suites.md). Modal or custom code hooks need Go
   ([when to graduate](../README.md#when-to-graduate-from-config-to-a-go-suite)).
 - **Keyless runs** measure what agents choose before your API answers (host, endpoint, auth header, env var, request
   shape, docs read). Multi-step flows past the first authenticated call stay "Not tested" without a key
@@ -79,6 +80,8 @@ little graded): [docs/check/flags.md](flags.md) and [spend](spend.md#exit-codes)
 
 ## Use it in CI
 
-Gate CI runs on any metric with `--fail-on <metric>` ([thresholds for CI](commands.md#thresholds-for-ci)). See
-[`examples/ci/sax-check.yml`](../../examples/ci/sax-check.yml) for a scheduled probe-and-run workflow
-([walkthrough](../../examples/ci/README.md#a-vendorjson-sax-check)).
+Gate CI runs on any metric with `--fail-on <metric>` ([thresholds for CI](commands.md#thresholds-for-ci)). The
+workflows in `examples/ci` don't use it yet: [`sax-check.yml`](../../examples/ci/sax-check.yml) runs a v1
+`vendor.json` on a schedule and fails on the probe's blockers with `jq`
+([walkthrough](../../examples/ci/README.md#a-vendorjson-sax-check)), and [`sax.yml`](../../examples/ci/sax.yml) runs a
+Go suite and reports without failing on what agents did.

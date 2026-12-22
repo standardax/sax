@@ -27,7 +27,7 @@ Reports group findings under **Find**, **Pick**, and **Use** (sign up, connect, 
 
 | Goal | Command | Needs | Cost & speed | Read |
 |---|---|---|---|---|
-| Find: probe public docs, `robots.txt`, `llms.txt`, OpenAPI, MCP and write the authoring brief | `sax test <domain> --out sax/runs/find` | `sax` binary | $0, seconds | [docs/check](check/README.md) |
+| Find: probe public docs, `robots.txt`, `llms.txt`, OpenAPI, MCP (with `--mcp <url>`) and write the authoring brief | `sax test <domain> --out sax/runs/find` | `sax` binary | $0, seconds | [docs/check](check/README.md) |
 | Check Docker, images, model keys and config before spending | `sax doctor --for use --config sax/sax.yaml` | `sax` binary | $0, seconds | [commands](check/commands.md#for-agents-and-ci) |
 | Preview the plan and estimated spend without running agents | `sax test --config sax/sax.yaml --dry-run` | `sax` binary | $0, seconds | [spend](check/spend.md) |
 | Quick pass (find + one agent) or full pass across harnesses | `sax test --config sax/sax.yaml` or `sax test use --full --harness claude-code,codex,agy --config sax/sax.yaml --max-usd <cap>` | Docker, model keys, test key | Paid (capped), minutes | [docs/check](check/README.md), [docs/run](run/README.md) |
@@ -99,17 +99,20 @@ Start without Docker, then scale off laptops when runs grow:
 
 ## When to graduate from config to a Go suite
 
-A [`sax.yaml`](check/config-v2.md) config (or a v1 [vendor.json with cases](check/config-suites.md)) covers grading
-commands that read vendor state back, app exercises, attached MCP servers, OAuth client credentials, inboxes, starter
-repos, services, browsers and simulated sign-in. Stay on config until you need one of these:
+A [`sax.yaml`](check/config-v2.md) config covers vendor state read back, grading commands, app exercises, OAuth
+client credentials and starter repos. An MCP server attached to the agent, inboxes, services, browsers and simulated
+sign-in aren't in `sax.yaml` yet: they need a v1 [vendor.json with cases](check/config-suites.md). Stay on config until
+you need one of these:
 
 1. **Modal sandboxes:** running on [Modal](run/modal.md); the release binary's sandbox is Docker.
 2. **PR-scoped CI past pages and sources:** `test -changed` selects config cases by their `pages` and `sources`; mapping
    a changed imported snippet or component to affected pages needs `PageSources` in Go
    ([`sax.yml`](../examples/ci/README.md#a-go-suite-saxyml)).
-3. **Custom extensions:** custom harnesses, judges, inboxes or secret backends ([docs/extend](extend/README.md)).
-4. **Code in a check:** a custom hook ([what needs one](check/config-suites.md#hooks-when-you-need-go)) such as a
+3. **Code in a check:** a custom hook ([what needs one](check/config-suites.md#hooks-when-you-need-go)) such as a
    multi-turn loop or custom table parser.
+
+A Go suite can't add a harness, judge, inbox provider or secret backend: those registries are internal, so a new one
+is a pull request to sax ([docs/extend](extend/README.md)).
 
 When you hit one of those triggers, follow [docs/author](author/README.md) or
 [skills/sax-author/SKILL.md](../skills/sax-author/SKILL.md).

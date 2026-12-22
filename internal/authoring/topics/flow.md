@@ -2,7 +2,7 @@
 
 ## Rules
 
-- Start from `sax test <domain> --out <dir>`: what the product's site, spec, MCP server and CLI say, read for you,
+- Start from `sax test <domain> --out <dir>`: what the product's site and spec say (its MCP server with `--mcp <url>`, its CLI with `--cli`), read for you,
   free (`sax help brief`). Then read the docs pages it names yourself.
 - Start with at most 3 cases: the jobs a developer would hand an agent first. Add more only once these record.
 - Before each case, read the worked example of its shape: `sax help examples`, or the folders `read/`, `write/` and
