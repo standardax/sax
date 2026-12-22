@@ -42,6 +42,11 @@ type FixArgs struct {
 	// plan compares.
 	Plan    PlanFlags
 	JudgeID string
+	// LivePackages is -live-package: the live side's version of a -package, in place of the
+	// registry's latest release; NoLivePackage is -no-live-package: the live side starts without
+	// the -package packages.
+	LivePackages  StringList
+	NoLivePackage bool
 }
 
 // StringList is a repeatable string flag.
@@ -131,10 +136,15 @@ func RunFix(ctx context.Context, w io.Writer, s *suite.Suite, a FixArgs, run run
 	if !backend.Capabilities().ProxyMounts {
 		return measure.FixOutput{}, fmt.Errorf("the %s sandbox backend has no proxy mounts, which fix's cassette needs", backend.Name())
 	}
+	// After the local refusals above: the registry is asked only for a fix that can run.
+	live, err := fixLiveSide(ctx, a, pkgs)
+	if err != nil {
+		return measure.FixOutput{}, &measure.Refused{Err: err}
+	}
 	hosts := cassetteHosts(s, pages, cands.urls)
 	arms := map[string]*runner.Replay{
-		"record":    {Cassette: cas, Hosts: hosts},
-		"baseline":  {Cassette: cas, Strict: a.Strict, Hosts: hosts},
+		"record":    {Cassette: cas, Hosts: hosts, Packages: live},
+		"baseline":  {Cassette: cas, Strict: a.Strict, Hosts: hosts, Packages: live},
 		"candidate": {Cassette: cas, Strict: a.Strict, Hosts: hosts, Pages: pages, PageURLs: cands.urls, Shims: shims, Packages: pkgs, Skills: skills, Files: cands.files},
 	}
 	var mp []measure.FixPage
@@ -142,8 +152,12 @@ func RunFix(ctx context.Context, w io.Writer, s *suite.Suite, a FixArgs, run run
 		mp = append(mp, measure.FixPage{Prefix: p.Prefix, Dir: p.Dir})
 	}
 	var mpk []measure.FixPackage
+	released := map[string]string{}
+	for _, l := range live {
+		released[pkgKey(l)] = l.Version
+	}
 	for _, p := range pkgs {
-		mpk = append(mpk, measure.FixPackage{Manager: p.Manager, Name: p.Name, Version: p.Version, File: p.File})
+		mpk = append(mpk, measure.FixPackage{Manager: p.Manager, Name: p.Name, Version: p.Version, File: p.File, Released: released[pkgKey(p)]})
 	}
 	var msk []measure.FixSkill
 	for _, sk := range skills {
@@ -172,7 +186,7 @@ func RunFix(ctx context.Context, w io.Writer, s *suite.Suite, a FixArgs, run run
 	}
 	cfg := measure.FixConfig{Prices: prices, Dir: dir, N: a.N, Harness: a.O.Harness, Model: a.O.Model, Image: a.O.Image, KeyEnv: a.O.HarnessKeyEnv,
 		Wording: a.O.Wording, History: a.History, Budget: s.Budget, VendorBudget: s.VendorBudget, Strict: a.Strict, Cassette: cas, SuiteDir: suiteDir,
-		Pages: mp, PageURLs: mpu, Shims: raw, Packages: mpk, Skills: msk, Files: mf, GitBase: a.Base, Cost: cc, Notes: s.FixNotes}
+		Pages: mp, PageURLs: mpu, Shims: raw, Packages: mpk, Skills: msk, Files: mf, GitBase: a.Base, Cost: cc, Notes: s.FixNotes, NoLivePackage: a.NoLivePackage}
 	for _, m := range Measured(s).Cases {
 		if m.ID == c.ID {
 			cfg.Case = m
@@ -247,6 +261,37 @@ func resolveSingleHarnessFlags(o *RunOptions) error {
 	return nil
 }
 
+// fixLiveSide is the live runs' packages: for each -package, its released version (-live-package's,
+// else the registry's latest release), so the pair differs only in the version; none with
+// -no-live-package. Refused before anything runs: -no-live-package or -live-package without
+// -package, both together, a package named twice, a lookup that fails, the same version on both
+// sides.
+func fixLiveSide(ctx context.Context, a FixArgs, pkgs []runner.Package) ([]runner.Package, error) {
+	switch {
+	case a.NoLivePackage && len(pkgs) == 0:
+		return nil, errors.New("-no-live-package goes with -package")
+	case len(a.LivePackages) > 0 && len(pkgs) == 0:
+		return nil, errors.New("-live-package goes with -package")
+	case a.NoLivePackage && len(a.LivePackages) > 0:
+		return nil, errors.New("-live-package names the live side's version, which -no-live-package leaves out: give one")
+	}
+	seen := map[string]bool{}
+	for _, p := range pkgs {
+		if seen[pkgKey(p)] {
+			return nil, fmt.Errorf("-package names %s twice: give one version of each package", pkgKey(p))
+		}
+		seen[pkgKey(p)] = true
+	}
+	if a.NoLivePackage || len(pkgs) == 0 {
+		return nil, nil
+	}
+	pinned, err := fixLivePackages(a.LivePackages, pkgs)
+	if err != nil {
+		return nil, err
+	}
+	return livePackages(ctx, pkgs, pinned)
+}
+
 // fixPlan starts fix's plan (startPlan): nil without -plan.
 func fixPlan(ctx context.Context, w io.Writer, s *suite.Suite, a *FixArgs) (*planRun, error) {
 	if a.Plan.Path == "" && a.Plan.USD == 0 {
@@ -270,6 +315,12 @@ func FixRuns(s *suite.Suite, o RunOptions, arms map[string]*runner.Replay, cands
 		}
 		if q.Arm == "candidate" {
 			co.Candidates = cands
+		} else {
+			// The live runs' released packages were installed by sax, not found by the agent:
+			// their records say so, so accept refuses them and report marks them.
+			for _, p := range co.Replay.Packages {
+				co.Candidates = append(co.Candidates, rec.Candidate{Flag: "-live-package", Value: p.Manager + ":" + p.Name + "@" + p.Version})
+			}
 		}
 		return CaseRuns(s, co, run)(ctx, q)
 	}

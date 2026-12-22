@@ -1289,6 +1289,7 @@ FixManifest is what the candidate changes: every overlay with its files' hashes,
 | `packages`, omitempty | array of object (`results.FixManifestPackage`) | -package packages |
 | `skills`, omitempty | array of object (`results.FixManifestSkill`) | -skill skills |
 | `files`, omitempty | array of object (`results.FixManifestFiles`) | -files files |
+| `no_live_package`, omitempty | boolean | NoLivePackage: -no-live-package, the live runs started without the -package packages (a case testing whether agents find the package); fix's notes warn that a better result may only mean the package was installed for the candidate. |
 
 ### `results.FixEstimate`
 
@@ -1419,6 +1420,7 @@ FixManifestPackage is one -package with its file's hash.
 | `name` | string | the package's name |
 | `version`, omitempty | string | the version the registry has |
 | `file`, omitempty | string | or the file (an absolute path) |
+| `released`, omitempty | string | Released is the version the live runs installed (the registry's latest release, or -live-package's), so the pair differs only in the version; empty with -no-live-package, and in a fix.json from before the live side had it. |
 | `sha256`, omitempty | string | the file's |
 
 ### `results.FixManifestSkill`

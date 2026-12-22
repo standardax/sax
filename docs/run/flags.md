@@ -64,6 +64,8 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
     	the judge's model (default: sax.lock's, else the provider's)
   -judge-provider string
     	the judge's model provider: anthropic, gemini, gemini-decisions, openai, openai-decisions; jev with integrations/jev (default: sax.lock's, else the suite's, else anthropic)
+  -live-package value
+    	the live runs' version of a -package, npm:<name>@<version> or pip:<name>@<version>, in place of the registry's latest release (a backport line, a private registry; repeatable)
   -locks string
     	where Case.Exclusive's locks are held: local (this machine's file locks, the default) or exec:///path/to/hook (a command that holds the locks: docs/extend/storage.md); gs:// with integrations/gcp
   -max-usd value
@@ -72,6 +74,8 @@ The flags of each command of `sax.Main`, as `<suite> <command> -h` prints them: 
     	the harness's model, bare or harness=model (default: sax.lock's, else the harness's)
   -n int
     	the most runs per arm (default 20)
+  -no-live-package
+    	start the live runs without the -package packages, for a case that tests whether agents find the package at all; the result warns that a better result may only mean the package was installed for your change (default: each is installed in the live runs at its released version)
   -package value
     	a candidate's package version, npm:<name>@<version or tarball> or pip:<name>@<version or wheel/sdist>, installed after Prepare in the candidate arm (repeatable)
   -pages value

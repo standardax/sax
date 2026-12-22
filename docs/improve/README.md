@@ -24,7 +24,8 @@ folder are served in place of the live pages under that prefix. Deployed to a pu
 localhost or a private network is refused: runs can't reach it). **An SDK release:** `-package npm:@acme/sdk@2.1.0-rc.1`
 (or a tarball or wheel). **A skill:** `-skill skills/acme` (Claude Code, OpenCode, Pi and Cursor). **A CLI change, as a wrapper on the
 agent's PATH:** `-files wrappers=/usr/local/overrides/bin` ([walkthrough](cli-wrapper.md)); `-files` also places
-files in `/work` or `/home/agent`. Several may be combined; each applies to your change's arm only.
+files in `/work` or `/home/agent`. Several may be combined; each applies to your change's arm only (the live runs get
+a `-package`'s released version, so only the version differs: `-no-live-package` leaves it out).
 
 **To try your change once before paying for a fix:** `run -case <id> -run-dir trial` with the same change flags;
 read it with `report -failures trial`. The run is recorded as one with a change, so `accept` refuses it.

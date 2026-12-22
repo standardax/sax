@@ -20,6 +20,10 @@ type FixPackage struct {
 	Name    string `json:"name"`              // the package's name
 	Version string `json:"version,omitempty"` // the version the registry has
 	File    string `json:"file,omitempty"`    // or the file (an absolute path)
+	// Released is the version the live runs installed (the registry's latest release, or
+	// -live-package's), so the pair differs only in the version; empty with -no-live-package, and
+	// in a fix.json from before the live side had it.
+	Released string `json:"released,omitempty"`
 }
 
 // FixSkill is one -skill: a folder holding SKILL.md, named by the folder.
@@ -152,6 +156,10 @@ type FixManifest struct {
 	Packages []FixManifestPackage `json:"packages,omitempty"`  // -package packages
 	Skills   []FixManifestSkill   `json:"skills,omitempty"`    // -skill skills
 	Files    []FixManifestFiles   `json:"files,omitempty"`     // -files files
+	// NoLivePackage: -no-live-package, the live runs started without the -package packages (a case
+	// testing whether agents find the package); fix's notes warn that a better result may only
+	// mean the package was installed for the candidate.
+	NoLivePackage bool `json:"no_live_package,omitempty"`
 }
 
 // FixManifestFiles is one -files with its files' hashes.

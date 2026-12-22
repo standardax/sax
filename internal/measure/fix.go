@@ -80,6 +80,9 @@ type FixConfig struct {
 	// (a package's file and a skill's files hashed) and the frozen-cases rule.
 	Packages []FixPackage
 	Skills   []FixSkill
+	// NoLivePackage is -no-live-package: the live runs start without Packages (a FixPackage's
+	// Released is the version they install otherwise). fix.json's manifest and notes say so.
+	NoLivePackage bool
 	// Files are the candidate's -files, for the manifest (their files hashed) and the frozen-cases rule.
 	Files []FixFile
 	// GitBase is the revision "branch changes" are counted from ("" for main, else master).
@@ -166,7 +169,7 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 	}
 	out := FixOutput{Case: cfg.Case.ID, Harness: cfg.Harness, Model: cfg.Model, Wording: cfg.Wording, MaxRuns: cfg.N,
 		Strict: cfg.Strict, Pairs: []fixPair{}, StatusOnly: cfg.StatusOnly}
-	for _, n := range append(append([]string{}, cfg.Notes...), frozen) {
+	for _, n := range append(append([]string{}, cfg.Notes...), frozen, noLivePackageNote(cfg)) {
 		if n != "" {
 			out.Notes = append(out.Notes, n)
 			fmt.Fprintln(w, "note:", n)
@@ -752,7 +755,7 @@ func armReport(runs []reportRun, early bool) fixArmReport {
 // manifest lists the candidate: each overlay's and skill's files with their hashes, the shims,
 // and each package with its file's hash.
 func manifest(cfg FixConfig) (fixManifest, error) {
-	m := fixManifest{Cassette: cfg.Cassette, Shims: cfg.Shims, PageURLs: cfg.PageURLs}
+	m := fixManifest{Cassette: cfg.Cassette, Shims: cfg.Shims, PageURLs: cfg.PageURLs, NoLivePackage: cfg.NoLivePackage && len(cfg.Packages) > 0}
 	for _, pg := range cfg.Pages {
 		files, err := hashTree(pg.Dir)
 		if err != nil {
@@ -790,6 +793,19 @@ func manifest(cfg FixConfig) (fixManifest, error) {
 		m.Packages = append(m.Packages, mp)
 	}
 	return m, nil
+}
+
+// noLivePackageNote is fix's note for -no-live-package: the live side started without the
+// packages, so a better result may only mean they were installed for the candidate ("" otherwise).
+func noLivePackageNote(cfg FixConfig) string {
+	if !cfg.NoLivePackage || len(cfg.Packages) == 0 {
+		return ""
+	}
+	var names []string
+	for _, p := range cfg.Packages {
+		names = append(names, p.Manager+":"+p.Name)
+	}
+	return "the live runs started without " + strings.Join(names, ", ") + " (-no-live-package), which your change's runs had installed: a better result may only mean the package was there"
 }
 
 // hashTree is every regular file under dir, by its slash-separated path, with its SHA-256.
@@ -834,7 +850,14 @@ func printFixPlan(w io.Writer, cfg FixConfig, out FixOutput) {
 		if p.File != "" {
 			what = p.File + " (sha256 " + p.SHA256 + ")"
 		}
-		fmt.Fprintf(w, "candidate package: %s %s at %s, installed after Prepare\n", p.Manager, p.Name, what)
+		live := ""
+		switch {
+		case cfg.NoLivePackage:
+			live = "; the live runs start without it (-no-live-package)"
+		case p.Released != "":
+			live = "; the live runs: " + p.Released
+		}
+		fmt.Fprintf(w, "candidate package: %s %s at %s, installed after Prepare%s\n", p.Manager, p.Name, what, live)
 	}
 	for _, sk := range out.Manifest.Skills {
 		fmt.Fprintf(w, "candidate skill: %s from %s (%d files)\n", sk.Name, sk.Dir, len(sk.Files))
