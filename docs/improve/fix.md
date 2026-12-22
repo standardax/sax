@@ -5,7 +5,8 @@ The recipes and the stopping rule are in [improve](README.md). This is every det
 `fix` runs one case against the **live** surface and against **your change**: pages served in place of
 live ones (`-pages <url-prefix>=<dir>`, repeatable), shims over an API's answers (`-shim <file>`, repeatable), package
 versions (`-package`, repeatable), agent skills (`-skill <dir>`, repeatable) and files placed in the agent's environment
-(`-files <host-path>=<dest>`, repeatable: a CLI wrapper, an `AGENTS.md`), in your change's arm only. The agent's reads of the vendor's pages are recorded once and replayed identically to both arms. It's
+(`-files <host-path>=<dest>`, repeatable: a CLI wrapper, an `AGENTS.md`), in your change's arm only (a `-package`'s released
+version goes in the live runs, [below](#packages)). The agent's reads of the vendor's pages are recorded once and replayed identically to both arms. It's
 `internal/measure`'s `Fix` with thin wiring in `internal/cli/fix.go`; the cassette and overlays are `internal/proxy`'s
 (`replay.go`), the shims its `shim.go`, reached through `runner.Spec.Replay` and the sandbox's proxy mounts.
 
@@ -64,6 +65,19 @@ adds (`TestPipArchiveReplacesSameVersionDocker`). Its requests are Prepare's. An
 run (its output's last 2 KB, redacted, in the error), which stops fix; the run's notes list each package installed.
 This is for a fix that lives in the vendor's SDK itself (an error's wording, a default), which no shim reaches. An
 agent that installs the package again by name gets the registry's version, not your change's.
+
+**Both sides get the package.** The live runs (the recording run and every baseline) install each package's released
+version the same way, at the same point, so the pair differs only in the version: otherwise `better` could mean "it was
+already installed". Before anything runs, sax asks the public registry from this machine for the latest release (npm's
+`dist-tags` `latest`, PyPI's `info.version`, which skips prereleases) and pins it for every run, whether your change is a
+version or a file; the plan prints both, and `fix.json`'s `packages[].released` keeps the live one. `-live-package
+npm:<name>@<version>` (or `pip:`) names it instead, with no lookup: a backport line (`5.3.1` against `5.3.0`, not the
+latest major), or a package the public registry doesn't have (a private registry). Refused before anything runs: a lookup
+that fails (exit 2, naming both flags), your change's version (or an npm tag that points at it) equal to the live one,
+a `-live-package` no `-package` names or that names a file. **`-no-live-package`** starts the live runs without the
+packages, as a case that tests whether agents find the package at all wants: no lookup, `manifest.no_live_package` in
+`fix.json`, and a note (shown as a warning in the result) that a better result may only mean the package was there for
+your change.
 
 ## Skills
 
@@ -163,7 +177,8 @@ record; the response gets the new status, body and headers, without `Content-Enc
 1. **Refusals:** no change (none of `-pages`, `-pages-url`, `-shim`, `-package`, `-skill`, `-files`); a `-files`
    the section above refuses; a `-pages-url` preview
    on this machine or a private network (above); `-n` under 1; a `-package` or
-   `-skill` that can't be installed (above); a `-run-dir` already holding `record`, `baseline`, `candidate` or
+   `-skill` that can't be installed (above); a `-package` whose released version can't be read, or matches your change's
+   (above); `-no-live-package` or `-live-package` without `-package`, or both; a `-run-dir` already holding `record`, `baseline`, `candidate` or
    `fix.json`; a shim `CheckShims` refuses; a prefix that isn't an http(s) URL; a missing folder; a sandbox backend
    without `ProxyMounts`; and the frozen-cases rule: git shows uncommitted (untracked included) or branch changes (since the
    merge base with `-base`, default `main`, else `master`) in both the suite's folder and your change's folder (a
@@ -222,7 +237,8 @@ record; the response gets the new status, body and headers, without `Content-Enc
    the pairs it ran were dropped, a line says so: not settled then says nothing about the change), the difference in passes
    (`Difference: Passed 2/10 → 9/10`), the e-value, the misses, and the `Cost:` and `Sample:` footer. The manifest holds
    the cassette's folder, each overlay and skill with every file's SHA-256 (`pages`, `skills`), every shim whole, and
-   each package (`packages`: `manager`, `name`, `version` or `file`, and a file's `sha256`), and each preview
+   each package (`packages`: `manager`, `name`, `version` or `file`, a file's `sha256`, and `released`, the live runs'
+   version; `no_live_package` with `-no-live-package`), and each preview
    (`page_urls`). Your change's arm's records list its inputs (`candidates`), so `accept` refuses them.
    `direction` says fix's verdict in a word: `better` or `worse` once the e-value reached 20 (by the wins against
    the losses), `not_testable` when `candidate_pages.not_testable` is set (whatever the e-value), else `not_settled`.

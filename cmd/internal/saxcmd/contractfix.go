@@ -395,7 +395,14 @@ func changeLines(f *runfiles.FixOutput) []string {
 		if p.File != "" {
 			what = p.File
 		}
-		out = append(out, fmt.Sprintf("change: --package %s %s at %s", p.Manager, p.Name, what))
+		l := fmt.Sprintf("change: --package %s %s at %s", p.Manager, p.Name, what)
+		switch {
+		case p.Released != "":
+			l += " (live: " + p.Released + ")"
+		case m.NoLivePackage:
+			l += " (live: none, --no-live-package)"
+		}
+		out = append(out, l)
 	}
 	for _, x := range m.Files {
 		out = append(out, fmt.Sprintf("change: --files %s at %s", x.Host, x.Dest))

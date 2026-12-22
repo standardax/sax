@@ -57,6 +57,18 @@ func TestCandidatePackageInstalledDocker(t *testing.T) {
 	spec.Image, spec.Reference, spec.ReferenceDir = image, true, "testdata/pkgref"
 	spec.Replay = &Replay{Packages: []Package{{Manager: "npm", Name: "probe-pkg", File: tgz}}, Skills: []Skill{{Name: "probe-skill", Dir: skill}}}
 	hooks := Hooks{Drive: startOnly, Judge: func(ctx context.Context, r *rec.Record, j JudgeHandle) verdict.Run { return passIfReplies(ctx, r, j) }}
+	// fix's live runs install the released version the same way, said as the live side's.
+	live := testSpec(t, "x/pkg-live")
+	live.Image, live.Reference, live.ReferenceDir = image, true, "testdata/pkgref"
+	live.Replay = &Replay{Packages: []Package{{Manager: "npm", Name: "probe-pkg", File: tgz, Live: true}}, Skills: []Skill{{Name: "probe-skill", Dir: skill}}}
+	lres, err := Run(context.Background(), live, hooks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if notes := strings.Join(lres.Verdict.Notes, "\n"); lres.Record.Incomplete != "" || len(lres.Record.Turns) != 1 || lres.Record.Turns[0].Reply != "9.9.9 probe-skill" ||
+		!strings.Contains(notes, "live package (the released version): npm:probe-pkg@probe-pkg-9.9.9.tgz installed before the first turn") || strings.Contains(notes, "candidate package") {
+		t.Errorf("the live side's install: %q %+v\n%s", lres.Record.Incomplete, lres.Record.Turns, notes)
+	}
 	res, err := Run(context.Background(), spec, hooks)
 	if err != nil {
 		t.Fatal(err)

@@ -417,3 +417,44 @@ func settledAlone(text string) bool {
 	}
 	return strings.Contains(text, "settled")
 }
+
+// A -package fix's change line names both versions (the live runs' released one), or says the
+// live runs had none under --no-live-package, whose note is a warning; a fix.json from before
+// either keeps the old line.
+func TestFixPackageChangeLines(t *testing.T) {
+	pkg := func(released string) runfiles.FixManifestPackage {
+		return runfiles.FixManifestPackage{FixPackage: runfiles.FixPackage{Manager: "npm", Name: "@acme/sdk", Version: "6.2.0", Released: released}}
+	}
+	for _, c := range []struct {
+		m    runfiles.FixManifest
+		want string
+	}{
+		{runfiles.FixManifest{Packages: []runfiles.FixManifestPackage{pkg("6.1.0")}}, "change: --package npm @acme/sdk at 6.2.0 (live: 6.1.0)"},
+		{runfiles.FixManifest{Packages: []runfiles.FixManifestPackage{pkg("")}, NoLivePackage: true}, "change: --package npm @acme/sdk at 6.2.0 (live: none, --no-live-package)"},
+		{runfiles.FixManifest{Packages: []runfiles.FixManifestPackage{pkg("")}}, "change: --package npm @acme/sdk at 6.2.0"},
+	} {
+		got := changeLines(&runfiles.FixOutput{Manifest: c.m})
+		if !slices.Contains(got, c.want) {
+			t.Errorf("%+v: %q, want %q", c.m, got, c.want)
+		}
+	}
+	note := "the live runs started without npm:@acme/sdk (-no-live-package), which your change's runs had installed: a better result may only mean the package was there"
+	v := fixView{out: &runfiles.FixOutput{Notes: []string{note}}}
+	if !slices.Contains(v.warnings(), note) {
+		t.Errorf("warnings %q", v.warnings())
+	}
+}
+
+// sax fix reads --no-live-package as a switch and --live-package as taking a value, before or
+// after the case, so neither swallows the case's name.
+func TestFixLivePackageFlags(t *testing.T) {
+	for _, args := range [][]string{
+		{"--no-live-package", "build/status-script", "--package", "npm:@acme/sdk@6.2.0"},
+		{"build/status-script", "--live-package", "npm:@acme/sdk@6.1.0", "--package", "npm:@acme/sdk@6.2.0", "--no-live-package=false"},
+	} {
+		v, err := splitVerb(args, []string{"out"}, []string{"dry-run"}, "fix")
+		if err != nil || len(v.pos) != 1 || v.pos[0] != "build/status-script" {
+			t.Errorf("%q: %+v %v", args, v, err)
+		}
+	}
+}

@@ -216,6 +216,8 @@ func (f *fixFlags) register(fs *flag.FlagSet) {
 	fs.IntVar(&a.N, "n", 20, "the most runs per arm")
 	fs.Var(&a.History, "history", "a folder of saved runs, for the cost estimate (repeatable)")
 	fs.BoolVar(&a.Strict, "strict-replay", false, "after the recording run, answer reads the cassette doesn't have with 504 rather than fetch them live")
+	fs.Var(&a.LivePackages, "live-package", "the live runs' version of a -package, npm:<name>@<version> or pip:<name>@<version>, in place of the registry's latest release (a backport line, a private registry; repeatable)")
+	fs.BoolVar(&a.NoLivePackage, "no-live-package", false, "start the live runs without the -package packages, for a case that tests whether agents find the package at all; the result warns that a better result may only mean the package was installed for your change (default: each is installed in the live runs at its released version)")
 	fs.StringVar(&a.Cassette, "cassette", "", "the cassette's folder (default <run-dir>/cassette; another fix's to share its recording)")
 	fs.StringVar(&a.Base, "base", "", "the revision branch changes are counted from, for the refusal when both the suite and -pages changed (default main, else master)")
 	fs.StringVar(&a.O.Wording, "wording", "", "the wording every run uses (default: rotated by the pair's index)")

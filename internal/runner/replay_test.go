@@ -37,6 +37,20 @@ func TestPackageInstallCommands(t *testing.T) {
 	}
 }
 
+// A package's notes and errors say whose it is: the candidate's, or fix's live side's released
+// version; both install the same way.
+func TestPackageSide(t *testing.T) {
+	c, l := Package{Manager: "npm", Name: "sdk", Version: "2.0.0"}, Package{Manager: "npm", Name: "sdk", Version: "1.9.0", Live: true}
+	if c.side() != "candidate's" || l.side() != "live side's" {
+		t.Errorf("%q %q", c.side(), l.side())
+	}
+	ca, _ := c.installArgvs("")
+	la, _ := l.installArgvs("")
+	if strings.Join(ca[0][:len(ca[0])-1], " ") != strings.Join(la[0][:len(la[0])-1], " ") || la[0][len(la[0])-1] != "sdk@1.9.0" {
+		t.Errorf("%q %q", ca, la)
+	}
+}
+
 // A package name, version or file docker would pass on as a flag is refused.
 func TestReplayPackageNotAFlag(t *testing.T) {
 	for _, p := range []Package{{Manager: "npm", Name: "--registry=http://evil", Version: "1"}, {Manager: "pip", Name: "x", Version: "-e."}} {
