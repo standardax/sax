@@ -36,7 +36,7 @@
         "sub": [
           {
             "stage": "named",
-            "tested": "named in 4 of 12 → 5 of 12 unbranded answers",
+            "tested": "named in 4 of 12 → 5 of 12 unbranded answers · no clear change",
             "pass": null,
             "fail": null,
             "void": null,
@@ -117,7 +117,7 @@
           },
           {
             "stage": "share",
-            "tested": "2 of 12 → 3 of 12 classified open answers",
+            "tested": "2 of 12 → 3 of 12 classified open answers · no clear change",
             "pass": null,
             "fail": null,
             "void": null,

@@ -2,15 +2,17 @@ runs/20261218-1510-pick/ → runs/20261222-1000-pick/ · pick · claude-code, co
 warning: sax revision differs: 0.3.0 → 0.3.1 (the classifier's prompt is unchanged; re-run both sides on one revision to rule it out)
 
 stages
-stage               │ tested                                       │ pass  │ fail   │ void  │ not graded │ not tested
-────────────────────┼──────────────────────────────────────────────┼───────┼────────┼───────┼────────────┼───────────
-find                │ not tested: these runs are pick only         │ —     │ —      │ —     │ —          │ —
-  └ named           │ named in 4 of 12 → 5 of 12 unbranded answers │ —     │ —      │ —     │ —          │ —
-pick                │ 2 prompts: 1 open, 1 head-to-head            │ —     │ —      │ —     │ —          │ —
-  └ open prompts    │ 12 answers a side                            │ 2 → 3 │ 10 → 9 │ 0 → 0 │ 0 → 0      │ 0 → 0
-  └ share           │ 2 of 12 → 3 of 12 classified open answers    │ —     │ —      │ —     │ —          │ —
-  └ head-to-heads   │ 12 answers a side                            │ 5 → 6 │ 7 → 6  │ 0 → 0 │ 0 → 0      │ 0 → 0
-  └ memory baseline │ named 0 of 4 → 0 of 4, reported apart        │ —     │ —      │ —     │ —          │ —
+stage               │ tested                                         │ pass  │ fail   │ void  │ not graded │ not tested
+────────────────────┼────────────────────────────────────────────────┼───────┼────────┼───────┼────────────┼───────────
+find                │ not tested: these runs are pick only           │ —     │ —      │ —     │ —          │ —
+  └ named           │ named in 4 of 12 → 5 of 12 unbranded answers · │ —     │ —      │ —     │ —          │ —
+                    │   no clear change                              │       │        │       │            │
+pick                │ 2 prompts: 1 open, 1 head-to-head              │ —     │ —      │ —     │ —          │ —
+  └ open prompts    │ 12 answers a side                              │ 2 → 3 │ 10 → 9 │ 0 → 0 │ 0 → 0      │ 0 → 0
+  └ share           │ 2 of 12 → 3 of 12 classified open answers · no │ —     │ —      │ —     │ —          │ —
+                    │   clear change                                 │       │        │       │            │
+  └ head-to-heads   │ 12 answers a side                              │ 5 → 6 │ 7 → 6  │ 0 → 0 │ 0 → 0      │ 0 → 0
+  └ memory baseline │ named 0 of 4 → 0 of 4, reported apart          │ —     │ —      │ —     │ —          │ —
 
 cases
 case               │ pass  │ fail   │ void  │ not graded │ not tested │ change

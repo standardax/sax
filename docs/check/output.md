@@ -134,8 +134,8 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
   - use: each case and harness, the same over its graded attempts; the stage rows' counts side by side, `rates`
     with `older` and `newer`.
   - The rows read together: `result.rows_compared` counts every row with an interval and runs on both sides, across
-    the stages compared (`named`, `share`, each pick and use case, and each harness row other than a case's only
-    one, which takes its case's reading), and each one's `interval.p_adjusted` is its Holm-adjusted p-value. With
+    the stages compared (`named` and `share` always, each pick and use case, and each harness row other than a
+    case's only one with the same counts, which takes its case's reading), and each one's `interval.p_adjusted` is its Holm-adjusted p-value. With
     many rows, one whose own interval leaves out 0 can be chance, so it reads `no_clear_change`. `result.pick` and
     `result.use` count the case rows by reading; the result lines name how many rows were compared.
   - `result.comparable[]` is `{what, same, older, newer}`, over what was compared, for `config_digest` (the
@@ -283,8 +283,8 @@ flag out.
 - A compare's rows add `change` (`resolved`, `unchanged`, `now_fails` or `not_compared` for a find check; `up`,
   `down` or `no_clear_change` otherwise) and `interval`: `{older: {k, n}, newer: {k, n}, difference, ci95, method:
   "Newcombe-Wilson", reading, p_adjusted}`, the difference newer minus older with its own 95% interval, read `up`
-  or `down` only when its Holm-adjusted Fisher's exact p-value (`p_adjusted`, over `result.rows_compared` rows) is at
-  most 0.05. Pick results are never `resolved`. `fact_changes[]` compares find's facts.
+  or `down` only when its Holm-adjusted Fisher's exact p-value (`p_adjusted`, over `result.rows_compared` rows; the
+  decision uses the unrounded value) is at most 0.05. Pick results are never `resolved`. `fact_changes[]` compares find's facts.
 - `fix`'s `pairs[]` are `{pair, live, your_change, outcome, e, basis, facts, evidence}`; its `result` holds
   `direction` (`better`, `worse`, `not_settled`, `not_testable`), `settled`, `not_testable`, `partial`, the e-value
   and its stopping rule, each arm's passes, the discordant pairs, the change and `pages_exposure`.
