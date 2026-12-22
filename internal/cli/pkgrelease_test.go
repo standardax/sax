@@ -135,15 +135,17 @@ func TestFixLiveSide(t *testing.T) {
 		}
 		return ps
 	}
-	// A registry version and a local file, npm and pip: the live side gets the released one, once per
-	// package. A file isn't refused for matching it (the archive is the change).
-	live, err := fixLiveSide(ctx, FixArgs{}, pkgs("npm:@acme/sdk@6.2.0-beta.1", "pip:acme-sdk@"+whl, "npm:@acme/sdk@"+tgz))
+	// A registry version and a local file, npm and pip: the live side gets the released one. A file isn't refused for matching it (the archive is the change).
+	live, err := fixLiveSide(ctx, FixArgs{}, pkgs("npm:@acme/sdk@6.2.0-beta.1", "pip:acme-sdk@"+whl))
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []runner.Package{{Manager: "npm", Name: "@acme/sdk", Version: "6.1.0", Live: true}, {Manager: "pip", Name: "acme-sdk", Version: "3.4.0", Live: true}}
 	if fmt.Sprint(live) != fmt.Sprint(want) {
 		t.Errorf("live %+v", live)
+	}
+	if live, err = fixLiveSide(ctx, FixArgs{}, pkgs("npm:@acme/sdk@"+tgz)); err != nil || len(live) != 1 || live[0].Version != "6.1.0" {
+		t.Errorf("an npm file: %+v %v", live, err)
 	}
 	// Your change's npm tag is pinned to the version it points at now.
 	tagged := pkgs("npm:@acme/sdk@next")
@@ -181,6 +183,8 @@ func TestFixLiveSide(t *testing.T) {
 		{FixArgs{LivePackages: StringList{"npm:@acme/sdk@6.2.0"}}, []string{"npm:@acme/sdk@next"}, "the live runs install 6.2.0 too"},
 		{FixArgs{}, []string{"npm:@acme/missing@1.0.0"}, "-live-package npm:@acme/missing@<version> names it; -no-live-package"},
 		{FixArgs{NoLivePackage: true}, nil, "-no-live-package goes with -package"},
+		{FixArgs{}, []string{"npm:@acme/sdk@6.2.0", "npm:@acme/sdk@" + tgz}, "names npm:@acme/sdk twice"},
+		{FixArgs{NoLivePackage: true}, []string{"pip:Acme_SDK@1.0.0", "pip:acme-sdk@1.0.1"}, "names pip:acme-sdk twice"},
 		{FixArgs{LivePackages: StringList{"npm:@acme/sdk@1.0.0"}}, nil, "-live-package goes with -package"},
 		{FixArgs{NoLivePackage: true, LivePackages: StringList{"npm:@acme/sdk@1.0.0"}}, []string{"npm:@acme/sdk@6.2.0"}, "give one"},
 		{FixArgs{LivePackages: StringList{"npm:@acme/other@1.0.0"}}, []string{"npm:@acme/sdk@6.2.0"}, "no -package names npm:@acme/other"},

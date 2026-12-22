@@ -75,7 +75,7 @@ npm:<name>@<version>` (or `pip:`) names it instead, with no lookup: a backport l
 latest major), or a package the public registry doesn't have (a private registry); a tag is refused there. An npm tag
 your change names (`next`) is pinned to the version it points at then, so neither side moves mid-fix. The live runs'
 records list the package as `-live-package` in `candidates`, so `accept` refuses them (sax installed it, not the agent).
-Refused before anything runs: a lookup that fails (exit 2, naming both flags), a tag the registry doesn't have, your
+Refused before anything runs: a package named twice, a lookup that fails (exit 2, naming both flags), a tag the registry doesn't have, your
 change's version equal to the live one (npm's without a leading `v`; pip's as PEP 440 compares `3.4` and `3.4.0`), a
 `-live-package` no `-package` names (pip names compared as PyPI normalizes them) or that names a file. **`-no-live-package`** starts the live runs without the
 packages, as a case that tests whether agents find the package at all wants: no lookup, `manifest.no_live_package` in

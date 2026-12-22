@@ -264,7 +264,8 @@ func resolveSingleHarnessFlags(o *RunOptions) error {
 // fixLiveSide is the live runs' packages: for each -package, its released version (-live-package's,
 // else the registry's latest release), so the pair differs only in the version; none with
 // -no-live-package. Refused before anything runs: -no-live-package or -live-package without
-// -package, both together, a lookup that fails, the same version on both sides.
+// -package, both together, a package named twice, a lookup that fails, the same version on both
+// sides.
 func fixLiveSide(ctx context.Context, a FixArgs, pkgs []runner.Package) ([]runner.Package, error) {
 	switch {
 	case a.NoLivePackage && len(pkgs) == 0:
@@ -273,7 +274,15 @@ func fixLiveSide(ctx context.Context, a FixArgs, pkgs []runner.Package) ([]runne
 		return nil, errors.New("-live-package goes with -package")
 	case a.NoLivePackage && len(a.LivePackages) > 0:
 		return nil, errors.New("-live-package names the live side's version, which -no-live-package leaves out: give one")
-	case a.NoLivePackage || len(pkgs) == 0:
+	}
+	seen := map[string]bool{}
+	for _, p := range pkgs {
+		if seen[pkgKey(p)] {
+			return nil, fmt.Errorf("-package names %s twice: give one version of each package", pkgKey(p))
+		}
+		seen[pkgKey(p)] = true
+	}
+	if a.NoLivePackage || len(pkgs) == 0 {
 		return nil, nil
 	}
 	pinned, err := fixLivePackages(a.LivePackages, pkgs)
