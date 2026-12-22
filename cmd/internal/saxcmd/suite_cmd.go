@@ -58,6 +58,9 @@ func runSuiteCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		stdout.Write(saxconfig.Schema())
 		return 0
 	}
+	if len(subArgs) > 0 && line.help && casesHelp(line.name, stdout) {
+		return 0 // the config suite's own commands: their help, with a config or without
+	}
 	if configPath == "" && len(subArgs) > 0 && line.help {
 		// A command's help needs no config: its flags are the same for every suite.
 		if subArgs[0] == "test" {

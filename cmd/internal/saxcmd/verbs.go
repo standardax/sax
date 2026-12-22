@@ -968,8 +968,58 @@ func (l lowering) translateReport(rest []string) (translation, error) {
 		}
 		return t, nil
 	}
+	if folderlessReport(rest) {
+		return translation{}, codedError{code: "U-ARGS", msg: noReportFolder(".")}
+	}
 	return translation{args: append(append([]string{"report"}, v.rest...), v.pos...)}, nil
 }
+
+// folderlessReport reports whether rest is sax report with no folder: no positional, none of report's own
+// flags, no help, and only the global flags and the config's (a flag of report's earlier form, -run-dir or
+// -failures, keeps its own handling).
+func folderlessReport(rest []string) bool {
+	v, err := splitVerb(rest, reportViewOwn, append(slices.Clone(reportBools), contractVerbose...), "report")
+	if err != nil || len(v.pos) > 0 || len(v.own) > 0 || slices.ContainsFunc(reportBools, v.on) || helpToken(rest) {
+		return false
+	}
+	for _, a := range v.rest {
+		if n, _, _, ok := flagName(a); ok && !slices.Contains(reportViewFlags, n) && !slices.Contains(contractVerbose, n) {
+			return false
+		}
+	}
+	return true
+}
+
+// noReportFolder is sax report's refusal with no folder: what it needs, and the run folders in dir sax named
+// itself (sax-<stage>-<time>, sax-quick-<time>, sax-check-…-<time>), newest first, at most three.
+func noReportFolder(dir string) string {
+	msg := "sax report needs a run folder: sax report <folder>"
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return msg
+	}
+	type found struct{ name, stamp string }
+	var runs []found
+	for _, e := range entries {
+		m := runFolderRE.FindStringSubmatch(e.Name())
+		if m == nil || !e.Type().IsDir() || reportKind(filepath.Join(dir, e.Name())) == "" {
+			continue
+		}
+		runs = append(runs, found{e.Name(), m[1]})
+	}
+	if len(runs) == 0 {
+		return msg
+	}
+	slices.SortStableFunc(runs, func(a, b found) int { return strings.Compare(b.stamp, a.stamp) })
+	var names []string
+	for _, r := range runs[:min(3, len(runs))] {
+		names = append(names, shellWord(r.name))
+	}
+	return msg + "; recent run folders here: " + strings.Join(names, ", ")
+}
+
+// runFolderRE is a run folder sax names itself, its time the submatch.
+var runFolderRE = regexp.MustCompile(`^sax-[a-z][a-z0-9-]*-([0-9]{8}-[0-9]{6})$`)
 
 // reportViewFlags are the flags sax report <folder>'s contract view takes beside --case and -v:
 // the global ones, and the config's (it reads none: the folder is read as it is).

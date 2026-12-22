@@ -234,6 +234,8 @@ func doctorChecks(ctx context.Context, c *Config, path, cfgDir, saxDir string, h
 		switch p {
 		case "pick":
 			switch {
+			case path == "":
+				// No config: the config row says its checks were skipped; the machine's are checked below.
 			case c.Pick == nil && picksOfFile(path):
 				// The config suite's own pick studies: found, and their runs need the same
 				// sandbox, keys and classifier as any pick study's, checked below.

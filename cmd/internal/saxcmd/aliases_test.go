@@ -321,7 +321,7 @@ func TestPillarRefusals(t *testing.T) {
 		"report --compare a -config tasks.json":                        "two run folders",
 		"validate --examples --autofix -config suite.json":             "give one of",
 		"validate --dry-run -config suite.json":                        "--dry-run goes with --autofix",
-		"report -config nowhere.json":                                  "no such config",
+		"report out -config nowhere.json":                                  "no such config",
 		"help nothing":                                                 "no such command or topic",
 		"auth":                                                         "sax auth mcp",
 		"test -config suite.json --out o -run-dir r":                   "give one",
