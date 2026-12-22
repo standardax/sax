@@ -349,8 +349,8 @@ type RunOutcome struct {
 	Judge *OutcomeJudge `json:"judge,omitempty"`
 	// Label is the person's label for the run (labels.json: "pass" or "fail"), "" for none.
 	Label string `json:"label,omitempty"`
-	// Calibrated: its judge agreed with every person's label of its task's runs, at least one
-	// pass and one fail (JudgeCalibration).
+	// Calibrated: its judge agreed with every person's label of its task's runs, at least
+	// MinCalibrationLabels pass and as many fail (JudgeCalibration).
 	Calibrated bool `json:"calibrated,omitempty"`
 	// Class is whose a failed outcome is when it's the test's, not the product's or the agent's
 	// (docs/run/failures.md): "infrastructure" for a run whose clients rejected sax's proxy

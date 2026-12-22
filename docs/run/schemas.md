@@ -1255,7 +1255,7 @@ FixOutput is fix.json.
 | `candidate` | object (`results.FixArmReport`) | the candidate arm's runs |
 | `difference` | object (`results.FixDiff`) | Difference is the candidate's pass rate minus the baseline's, with its Newcombe-Wilson 95% interval (over each arm's complete runs). |
 | `changes`, omitempty | array of object (`results.AssertionDelta`) | Changes are what changed, Passed then each assertion: the baseline's and the candidate's rates, the difference and its direction (the report's "What changed"). |
-| `changes_compared`, omitempty | number | ChangesCompared is how many of Changes had runs in both arms: the rows Holm's adjustment of their settled ran over. Absent from a fix.json written before the adjustment, whose settled read each row's interval alone. |
+| `changes_compared`, omitempty | number | ChangesCompared is how many of Changes had runs in both arms: the rows Holm's adjustment of their settled ran over. Absent from a fix.json written before the adjustment, whose settled read each row's interval alone, and when no row was compared (nothing settles then either). |
 | `void_pairs`, omitempty | number | VoidPairs are the pairs dropped because a run was void (FixRun.Void): the test's own faults, which decide nothing. |
 | `void_reasons`, omitempty | object: string keys to number | VoidReasons are the void pairs by what made a run void (the live run's when both were). |
 | `wins` | number | pairs only the candidate passed |

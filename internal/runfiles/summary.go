@@ -404,7 +404,10 @@ func rate(k, n int) *float64 {
 // JudgeLabels is a judge that proved passes against the person's labels (JudgeCalibration
 // without its criteria and the runs it disagreed on).
 type JudgeLabels struct {
-	Task       string `json:"task"`
+	Task string `json:"task"`
+	// Criteria are what the judge was asked; "" for passes no single judge proved (two judges, a
+	// judged arm), which no one judge's labels check.
+	Criteria   string `json:"criteria,omitempty"`
 	Model      string `json:"model,omitempty"`
 	Labeled    int    `json:"labeled"`
 	Agreed     int    `json:"agreed"`

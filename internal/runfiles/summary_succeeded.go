@@ -70,7 +70,7 @@ func SummarizeSucceeded(attempts []SummaryAttempt, plan []PlannedAttempts, title
 			for _, j := range a.UncalibratedJudges {
 				if k := (judgeKey{j.Task, j.Criteria, j.Model}); !judgeSeen[k] {
 					judgeSeen[k] = true
-					s.UncalibratedJudges = append(s.UncalibratedJudges, JudgeLabels{Task: j.Task, Model: j.Model, Labeled: j.Labeled,
+					s.UncalibratedJudges = append(s.UncalibratedJudges, JudgeLabels{Task: j.Task, Criteria: j.Criteria, Model: j.Model, Labeled: j.Labeled,
 						Agreed: j.Agreed, PassLabels: j.PassLabels, FailLabels: j.FailLabels})
 				}
 			}
@@ -102,7 +102,7 @@ func SummarizeSucceeded(attempts []SummaryAttempt, plan []PlannedAttempts, title
 		}
 	}
 	slices.SortStableFunc(s.UncalibratedJudges, func(a, b JudgeLabels) int {
-		return strings.Compare(a.Task+"\x00"+a.Model, b.Task+"\x00"+b.Model)
+		return strings.Compare(a.Task+"\x00"+a.Model+"\x00"+a.Criteria, b.Task+"\x00"+b.Model+"\x00"+b.Criteria)
 	})
 	keys := slices.SortedFunc(maps.Keys(cells), func(a, b key) int {
 		return strings.Compare(a.harness+"\x00"+a.mode+"\x00"+a.task, b.harness+"\x00"+b.mode+"\x00"+b.task)

@@ -210,6 +210,10 @@ type comparedGroup struct {
 
 // compareNote is the JSON's note: what settled and the intervals mean, for n rows compared.
 func compareNote(n int) string {
+	if n == 0 {
+		return "No row had runs in both folders, so none was compared or settled. " +
+			"For a candidate's effect measured on paired runs with a stopping rule, use fix."
+	}
 	return "Settled: the rates differ at 5% by Fisher's exact test of independent runs, after Holm's adjustment for " +
 		rowsWord(n) + " compared (p_adjusted). The intervals are each row's own Newcombe-Wilson 95% interval, " +
 		"before the adjustment. For a candidate's effect measured on paired runs with a stopping rule, use fix."

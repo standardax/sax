@@ -62,7 +62,7 @@ type FixOutput struct {
 	Changes []AssertionDelta `json:"changes,omitempty"`
 	// ChangesCompared is how many of Changes had runs in both arms: the rows Holm's adjustment of
 	// their settled ran over. Absent from a fix.json written before the adjustment, whose settled
-	// read each row's interval alone.
+	// read each row's interval alone, and when no row was compared (nothing settles then either).
 	ChangesCompared int `json:"changes_compared,omitempty"`
 	// VoidPairs are the pairs dropped because a run was void (FixRun.Void): the test's own faults,
 	// which decide nothing.

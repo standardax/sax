@@ -647,7 +647,7 @@ func uncalibratedLimit(su runfiles.SummarySucceeded) string {
 	}
 	var parts []string
 	for _, j := range su.UncalibratedJudges {
-		parts = append(parts, judgeLabelWords(j))
+		parts = append(parts, judgeLabelWords(j, su.UncalibratedJudges))
 	}
 	return "Some passes were decided by a model judge not yet calibrated against a person's labels: " + strings.Join(parts, "; ") + "."
 }

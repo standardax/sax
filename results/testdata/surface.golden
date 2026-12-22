@@ -566,6 +566,7 @@ type JudgeCalibration (not comparable) struct
 	Calibrated bool `json:"calibrated"`
 type JudgeLabels (comparable) struct
 	Task string `json:"task"`
+	Criteria string `json:"criteria,omitempty"`
 	Model string `json:"model,omitempty"`
 	Labeled int `json:"labeled"`
 	Agreed int `json:"agreed"`
