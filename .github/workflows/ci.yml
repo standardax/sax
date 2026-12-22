@@ -265,15 +265,18 @@ jobs:
           # The packages with Docker tests: those whose files differ with the docker build tag. Every other package's
           # tests run in full-test. backends/modal is its own module (full-test runs its tests).
           files='{{.ImportPath}} {{.GoFiles}} {{.TestGoFiles}} {{.XTestGoFiles}}'
-          all="$(comm -13 <(go list -f "$files" ./... | sort) <(go list -tags docker -f "$files" ./... | sort) | cut -d' ' -f1 | sed 's|^github.com/standardax/sax|.|')"
+          go list -f "$files" ./... | sort > "$RUNNER_TEMP/untagged"
+          go list -tags docker -f "$files" ./... | sort > "$RUNNER_TEMP/tagged"
+          all="$(comm -13 "$RUNNER_TEMP/untagged" "$RUNNER_TEMP/tagged" | cut -d' ' -f1 | sed 's|^github.com/standardax/sax|.|')"
           runner="./internal/runner ./images ./internal/brief"
           for p in $runner; do
             printf '%s\n' "$all" | grep -qxF "$p" || { echo "::error::$p has no Docker tests: update the shards"; exit 1; }
           done
           case "$SHARD" in
             runner) pkgs="$runner" ;;
-            rest) pkgs="$(printf '%s\n' "$all" | grep -vxF -e ./internal/runner -e ./images -e ./internal/brief)" ;;
+            rest) pkgs="$(printf '%s\n' "$all" | grep -vxF -e ./internal/runner -e ./images -e ./internal/brief || true)" ;;
           esac
+          [ -n "$pkgs" ] || { echo "::error::no packages for the $SHARD shard"; exit 1; }
           # shellcheck disable=SC2086 # a list of packages
           echo "packages:" $pkgs
           # shellcheck disable=SC2086 # a list of packages
