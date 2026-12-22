@@ -46,8 +46,8 @@ For an older `vendor.json` of tasks ([config](config.md), [`examples/check/vendo
 `sax test --full --config sax/vendor.json` runs the probe, keyless (or `-keyed`) tasks, and `pick` together:
 
 1. **The static probe (`internal/probe`):** reads home, docs, pricing, `robots.txt`, `llms.txt`, an unknown path, the
-   API's unauthenticated answer, OpenAPI spec and, when `mcp` is set, the MCP handshake. Read-only, obeys `robots.txt`, stays under 1 req/s per
-   host, and saves every request in `probe.json` ([guarantees](../guarantees.md#the-static-probe)). Free and keyless.
+   API's unauthenticated answer, OpenAPI spec and, when `mcp` is set, the MCP handshake. Read-only, obeys
+   `robots.txt`, stays under 1 req/s per host, and saves every request in `probe.json` ([guarantees](../guarantees.md#the-static-probe)). Free and keyless.
 2. **Readiness gate (`sax doctor` / `env-precheck`):** verifies model keys ([choosing harnesses](harnesses.md)), priced
    models, sandbox tools (`python3`, `node`, `npm`, `curl`), proxy build, guards and key placeholder prefixes. Failures
    block spending and exit `1`.
