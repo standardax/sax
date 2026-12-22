@@ -272,7 +272,10 @@ blended, computed from the report's own results and each attempt's settled state
   did (`uncalibrated_judge`); a verdict written before sax recorded it counts `unknown`, since a judge may have chosen
   the arm. `judge_only_same_model` counts judge-only passes the evidence judge proved on the
   agent's own model; `judge_calibrated` the judged passes every one of whose deciding judges a person's labels
-  calibrated.
+  calibrated (at least 5 pass and 5 fail labels, all agreeing); `uncalibrated_judges` each judge that proved
+  `uncalibrated_judge` passes, by `task` and `model`, with its `labeled`, `agreed`, `pass_labels` and `fail_labels`
+  (all 0 when it has none, or when no single judge proved the pass): the brief says "agreed with N of M person
+  labels" for one with labels, until it's calibrated.
 - **`pillars`** (version 2) are the same results under the v2 keys `discovery` (`probe`: the hard checks' counts, and
   `undecided_blockers`, the blocker checks that neither passed nor failed; `keyless`: runs planned, made, graded
   (complete and read by sax), `incomplete`, `void` and `reached_first_call`, from the API's answer, with

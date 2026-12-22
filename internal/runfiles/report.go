@@ -371,7 +371,8 @@ type OutcomeJudge struct {
 // JudgeCalibration is a task's judged outcome check (its criteria and model) against the person's
 // labels of its runs: Labeled runs the judge graded, Agreed those where it answered as the label,
 // PassLabels and FailLabels how many of each, Disagreements the runs (their dirs) it got wrong.
-// Calibrated when it agreed on every one, with at least one pass and one fail label.
+// Calibrated when it agreed on every one, with at least MinCalibrationLabels pass and as many fail
+// labels.
 type JudgeCalibration struct {
 	Task          string   `json:"task"`
 	Criteria      string   `json:"criteria"`

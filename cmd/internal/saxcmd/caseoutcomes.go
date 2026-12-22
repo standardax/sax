@@ -1,7 +1,6 @@
 package saxcmd
 
 import (
-	"cmp"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -143,15 +142,7 @@ func printCaseOutcomes(w io.Writer, out caseOutcomes) {
 		fmt.Fprintf(w, "%d runs neither passed nor failed (void or not graded), left out\n", out.Ungraded)
 	}
 	for _, c := range out.Calibration {
-		how := "uncalibrated"
-		if c.Calibrated {
-			how = "calibrated"
-		}
-		text := fmt.Sprintf("%s: the judge (%s) is %s: it agreed with %d of %d person labels (%d pass, %d fail)", c.Task, cmp.Or(c.Model, "its model unknown"), how, c.Agreed, c.Labeled, c.PassLabels, c.FailLabels)
-		if c.Labeled == 0 {
-			text = fmt.Sprintf("%s: the judge (%s) is uncalibrated: no run it graded has a person's label in %s", c.Task, cmp.Or(c.Model, "its model unknown"), labelsFile)
-		}
-		fmt.Fprintln(w, text)
+		fmt.Fprintln(w, calibrationText(c))
 		for _, d := range c.Disagreements {
 			fmt.Fprintf(w, "  disagreed with the label of %s\n", d)
 		}

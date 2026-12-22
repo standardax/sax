@@ -253,14 +253,20 @@ func ReadLabels(runDir string) (map[string]string, string) {
 	return out, ""
 }
 
+// MinCalibrationLabels is how many pass labels, and how many fail labels, a judge must agree with,
+// every label agreeing, before it counts as calibrated (Calibrate).
+const MinCalibrationLabels = 5
+
 // LabelKey is a run's folder as labels name it: slashes, cleaned.
 func LabelKey(dir string) string { return path.Clean(strings.ReplaceAll(dir, `\`, "/")) }
 
 // Calibrate compares each outcome check's judge (its task or case, criteria and model) with the
 // person's labels (by LabelKey of RunOutcome.Dir) of the runs it graded, sets each outcome's
 // Label, and marks the runs a calibrated judge decided Calibrated and OutcomeChecked. A judge is
-// calibrated when it agreed with every label of the runs it graded, with at least one pass and
-// one fail label. Incomplete runs (Verdict not passed or failed) neither calibrate nor are checked.
+// calibrated when it agreed with every label of the runs it graded, with at least
+// MinCalibrationLabels pass and as many fail labels: a judge that guesses agrees with 5 of each
+// about once in a thousand tries, with one of each a quarter of the time. Incomplete runs (Verdict
+// not passed or failed) neither calibrate nor are checked.
 func Calibrate(outcomes []RunOutcome, labels map[string]string) []JudgeCalibration {
 	type key struct{ task, criteria, model string }
 	cal := map[key]*JudgeCalibration{}
@@ -296,7 +302,7 @@ func Calibrate(outcomes []RunOutcome, labels map[string]string) []JudgeCalibrati
 	var out []JudgeCalibration
 	for _, k := range order {
 		c := cal[k]
-		c.Calibrated = c.Labeled > 0 && c.Agreed == c.Labeled && c.PassLabels > 0 && c.FailLabels > 0
+		c.Calibrated = c.Labeled > 0 && c.Agreed == c.Labeled && c.PassLabels >= MinCalibrationLabels && c.FailLabels >= MinCalibrationLabels
 		out = append(out, *c)
 	}
 	for i := range outcomes {

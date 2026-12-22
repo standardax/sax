@@ -42,12 +42,33 @@ func runOutcomeOf(r taskRun, rr results.Run) RunOutcome {
 // outcomeJudge is the applied, deciding judge of a verdict's task outcome, nil for none.
 func outcomeJudge(v verdict.Run) *OutcomeJudge { return runfiles.OutcomeJudgeOf(v) }
 
+// calibrationText is a judge against the person's labels, after its task: calibrated or not, how
+// many labels it agreed with, and what calibration still needs.
+func calibrationText(c Calibration) string {
+	model := cmp.Or(c.Model, "its model unknown")
+	switch {
+	case c.Labeled == 0:
+		return fmt.Sprintf("%s: the judge (%s) is uncalibrated: no run it graded has a person's label in %s", c.Task, model, labelsFile)
+	case c.Calibrated:
+		return fmt.Sprintf("%s: the judge (%s) is calibrated: it agreed with %d of %d person labels (%d pass, %d fail)", c.Task, model, c.Agreed, c.Labeled, c.PassLabels, c.FailLabels)
+	}
+	text := fmt.Sprintf("%s: the judge (%s) is uncalibrated: it agreed with %d of %d person labels (%d pass, %d fail); calibration needs", c.Task, model, c.Agreed, c.Labeled, c.PassLabels, c.FailLabels)
+	n := runfiles.MinCalibrationLabels
+	switch {
+	case c.PassLabels < n || c.FailLabels < n:
+		text += fmt.Sprintf(" at least %d pass and %d fail labels, all agreeing", n, n)
+	default:
+		text += " every label to agree"
+	}
+	return text
+}
+
 // labelsFile is the run folder's file of a person's labels for task runs (runfiles.LabelsFile).
 const labelsFile = runfiles.LabelsFile
 
 // calibrate compares each task's judged outcome check (its criteria and model) with the person's
 // labels of the runs it graded, and marks the runs it decided calibrated when it agreed on every
-// one, with at least one pass and one fail label (runfiles.Calibrate).
+// one, with at least runfiles.MinCalibrationLabels pass and as many fail labels (runfiles.Calibrate).
 func (b *builder) calibrate() {
 	labels, warn := runfiles.ReadLabels(b.rep.RunDir)
 	if warn != "" {
@@ -119,14 +140,7 @@ func (b *builder) addTaskOutcomes() {
 	b.promote(&blocked, true, "")
 	b.promote(&tunneled, true, tunnelWhy)
 	for _, c := range b.rep.Calibration {
-		how := "uncalibrated"
-		if c.Calibrated {
-			how = "calibrated"
-		}
-		text := fmt.Sprintf("use/%s: the judge (%s) is %s: it agreed with %d of %d person labels (%d pass, %d fail)", c.Task, cmp.Or(c.Model, "its model unknown"), how, c.Agreed, c.Labeled, c.PassLabels, c.FailLabels)
-		if c.Labeled == 0 {
-			text = fmt.Sprintf("use/%s: the judge (%s) is uncalibrated: no run it graded has a person's label in %s", c.Task, cmp.Or(c.Model, "its model unknown"), labelsFile)
-		}
+		text := "use/" + calibrationText(c)
 		for _, r := range b.runs {
 			if r.task == c.Task && r.outcome.Judge != nil && r.outcome.Judge.Criteria == c.Criteria {
 				checked.see("cal|"+c.Task+"|"+c.Criteria+"|"+c.Model, "Run", checkcatalog.TaskOutcome, text, r)

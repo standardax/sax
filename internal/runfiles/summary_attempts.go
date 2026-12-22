@@ -37,6 +37,10 @@ type SummaryAttempt struct {
 	// JudgeCalibrated: the person's labels calibrated every one of DecidingJudges
 	// (CalibrateAttempts).
 	JudgeCalibrated bool
+	// UncalibratedJudges are, for a pass a judge proved (Proof BasisUncalibratedJudge after
+	// CalibrateAttempts), each proving judge against the person's labels: its calibration, or one
+	// with no labels (Labeled 0) when it has none or sax can't name a single judge.
+	UncalibratedJudges []JudgeCalibration
 	// Measured: sax-check read the run's evidence (a complete keyless run with its pack): only a
 	// measured keyless attempt says whether it Reached the API.
 	Measured bool
@@ -349,5 +353,24 @@ func CalibrateAttempts(as []SummaryAttempt, cal []JudgeCalibration) {
 		}) {
 			a.Proof = BasisVerified
 		}
+	}
+	for i := range as {
+		a := &as[i]
+		a.UncalibratedJudges = nil
+		if a.Proof != BasisUncalibratedJudge {
+			continue
+		}
+		if a.Judge == nil { // two judges proved it, or a judged arm: no one calibration covers it
+			a.UncalibratedJudges = []JudgeCalibration{{Task: a.Task}}
+			continue
+		}
+		c := JudgeCalibration{Task: a.Task, Criteria: a.Judge.Criteria, Model: a.Judge.Model}
+		if k := slices.IndexFunc(cal, func(c JudgeCalibration) bool {
+			return c.Task == a.Task && c.Criteria == a.Judge.Criteria && c.Model == a.Judge.Model
+		}); k >= 0 {
+			c = cal[k]
+			c.Disagreements = nil
+		}
+		a.UncalibratedJudges = []JudgeCalibration{c}
 	}
 }

@@ -2093,7 +2093,8 @@ real values, as a Go suite's `World.Reset` does, and keep these limits:
   deliverable it fails without a model call. A command that only reads, lists, lints or writes the file isn't a run
   of it (`TestJudgedOutcome`, `TestDeliverableRuns`). It's refused negated, as a condition, or beside another
   deciding judge (`TestJudgedOutcomeRules`). It's calibrated only by a person's labels of runs it graded, agreeing on
-  every one with at least one pass and one fail (`TestJudgedOutcomeCalibration`, `TestCalibrate`), and a labels
+  every one with at least 5 pass and 5 fail; with fewer, the summary says how many it agreed with, never a checked
+  judge (`TestJudgedOutcomeCalibration`, `TestCalibrate`, `TestBriefJudgeTooFewLabels`), and a labels
   file that isn't a regular file, doesn't read, names a run twice or none counts no label (`TestReadLabels`). A judge
   is a require of its own, never part of `both` or `either`, and an outcome a judge took part in is decided by it: its
   runs read the outcome checked only once the judge is calibrated, whatever read the program's output beside it

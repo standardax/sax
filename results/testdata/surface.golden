@@ -21,6 +21,7 @@ const CoveragePlanUnknown untyped string = "plan_unknown"
 const CoverageUnreached untyped string = "unreached"
 const FixFile untyped string = "fix.json"
 const JudgmentsFile untyped string = "judgments.json"
+const MinCalibrationLabels untyped int = 5
 const OutcomeFail untyped string = "fail"
 const OutcomeNotApplied untyped string = "not_applied"
 const OutcomePass untyped string = "pass"
@@ -141,6 +142,7 @@ type AssertionDelta (not comparable) struct
 	Delta FixDiff `json:"delta"`
 	Direction string `json:"direction"`
 	Settled bool `json:"settled,omitempty"`
+	PAdjusted *float64 `json:"p_adjusted,omitempty"`
 type AssertionReport (not comparable) struct
 	ID string `json:"id"`
 	Kind string `json:"kind"`
@@ -385,6 +387,7 @@ type Fix (not comparable) struct
 	Cand FixArmReport `json:"candidate"`
 	Difference FixDiff `json:"difference"`
 	Changes []AssertionDelta `json:"changes,omitempty"`
+	ChangesCompared int `json:"changes_compared,omitempty"`
 	VoidPairs int `json:"void_pairs,omitempty"`
 	VoidReasons map[string]int `json:"void_reasons,omitempty"`
 	Wins int `json:"wins"`
@@ -561,6 +564,13 @@ type JudgeCalibration (not comparable) struct
 	FailLabels int `json:"fail_labels"`
 	Disagreements []string `json:"disagreements,omitempty"`
 	Calibrated bool `json:"calibrated"`
+type JudgeLabels (comparable) struct
+	Task string `json:"task"`
+	Model string `json:"model,omitempty"`
+	Labeled int `json:"labeled"`
+	Agreed int `json:"agreed"`
+	PassLabels int `json:"pass_labels"`
+	FailLabels int `json:"fail_labels"`
 type JudgeRun (not comparable) struct
 	Model string `json:"model"`
 	Samples []Sample `json:"samples"`
@@ -1467,6 +1477,7 @@ type SummarySucceeded (not comparable) struct
 	PassBasis map[string]int `json:"pass_basis,omitempty"`
 	JudgeOnlySameModel int `json:"judge_only_same_model,omitempty"`
 	JudgeCalibrated int `json:"judge_calibrated,omitempty"`
+	UncalibratedJudges []JudgeLabels `json:"uncalibrated_judges,omitempty"`
 	ProcessBasis map[string]int `json:"process_basis,omitempty"`
 	ByHarness []SucceededCell `json:"by_harness,omitempty"`
 	ByTask []SucceededCell `json:"by_task,omitempty"`

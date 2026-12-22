@@ -401,6 +401,17 @@ func rate(k, n int) *float64 {
 	return &x
 }
 
+// JudgeLabels is a judge that proved passes against the person's labels (JudgeCalibration
+// without its criteria and the runs it disagreed on).
+type JudgeLabels struct {
+	Task       string `json:"task"`
+	Model      string `json:"model,omitempty"`
+	Labeled    int    `json:"labeled"`
+	Agreed     int    `json:"agreed"`
+	PassLabels int    `json:"pass_labels"`
+	FailLabels int    `json:"fail_labels"`
+}
+
 // SummarySucceeded is how many planned attempts did the task: Passed of Of planned (keyless
 // attempts left out when other modes ran), each planned attempt in exactly one of passed,
 // failed, not graded, void and not run.
@@ -429,6 +440,11 @@ type SummarySucceeded struct {
 	// JudgeCalibrated counts the judge-only and judge-dependent passes whose deciding judge the
 	// person's labels calibrated.
 	JudgeCalibrated int `json:"judge_calibrated,omitempty"`
+	// UncalibratedJudges are the judges that proved passes without being calibrated, each with
+	// its labels: how many it agreed with of how many, pass and fail (none, Labeled 0, when no run
+	// it graded has a person's label, or no single judge proved the pass). The summary's words
+	// say "agreed with N of M person labels" until a judge has MinCalibrationLabels of each.
+	UncalibratedJudges []JudgeLabels `json:"uncalibrated_judges,omitempty"`
 	// ProcessBasis counts the passes whose deciding checks read the agent's processes (the
 	// deliverable's runs, a processes selector) by where they read them: "observed" (a complete
 	// process trace) or "inferred" (the harness's shell text). Passes that read none aren't counted.

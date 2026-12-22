@@ -457,9 +457,12 @@ When the right answer isn't a fixed word, number or field, a judge decides with 
   "keyed/use_summary/claude-code/<id>", "outcome": "pass"}]}`, `run` as report.json's `outcomes` name it, `outcome`
   `pass` or `fail` from reading what the program printed. The report compares each task's judge (its criteria and
   model) with the labels of the runs it graded (report.json's `calibration`): it's calibrated when it agreed on
-  every one, with at least one pass and one fail label. Only then do the runs it decided read `outcome_checked`
-  (`calibrated: true`); the `task-outcome` Facts say how many labels it agreed with. Labels are a person's: never
-  an agent's guess.
+  every one, with at least 5 pass and 5 fail labels (a judge that guesses gets there about once in a thousand
+  tries; with one of each, a quarter of the time). Only then do the runs it decided read `outcome_checked`
+  (`calibrated: true`); the `task-outcome` Facts say how many labels it agreed with and what it still needs, and
+  until then the summary says "agreed with N of M person labels" for its passes, never that a checked judge proved
+  them. A report built before this rule said calibrated with one of each; rebuilding it (`sax report`) applies
+  the rule. Labels are a person's: never an agent's guess.
 
 ### Tasks that may not need the key
 

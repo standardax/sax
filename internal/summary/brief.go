@@ -56,6 +56,33 @@ func pct(x *float64) string {
 	return fmt.Sprintf("%d%%", int(math.Round(*x*100)))
 }
 
+// judgeLabelWords is a judge that proved passes uncalibrated, against the person's labels: "the
+// judge of task report agreed with 3 of 3 person labels (2 pass, 1 fail; calibration needs 5 of
+// each, all agreeing)", or that it has none.
+func judgeLabelWords(j runfiles.JudgeLabels) string {
+	who := "the judge of task " + j.Task
+	if j.Task == "" {
+		who = "a judge"
+	}
+	if j.Labeled == 0 {
+		return who + " has no person's labels"
+	}
+	return fmt.Sprintf("%s agreed with %d of %d person labels (%d pass, %d fail; calibration needs %d of each, all agreeing)",
+		who, j.Agreed, j.Labeled, j.PassLabels, j.FailLabels, runfiles.MinCalibrationLabels)
+}
+
+// labeledJudgeWords are the uncalibrated judges that proved passes and have labels, in words,
+// joined; "" with none.
+func labeledJudgeWords(su runfiles.SummarySucceeded) string {
+	var parts []string
+	for _, j := range su.UncalibratedJudges {
+		if j.Labeled > 0 {
+			parts = append(parts, judgeLabelWords(j))
+		}
+	}
+	return strings.Join(parts, "; ")
+}
+
 // basisWords says what the passes were proved on.
 func basisWords(su runfiles.SummarySucceeded) string {
 	switch su.Basis {
@@ -320,6 +347,9 @@ func basesWords(su runfiles.SummarySucceeded) string {
 		out = ": " + strings.Join(parts, ", ")
 		if su.JudgeCalibrated > 0 {
 			out += fmt.Sprintf(" (%d judged, calibrated)", su.JudgeCalibrated)
+		}
+		if l := labeledJudgeWords(su); l != "" {
+			out += "; not calibrated yet: " + l
 		}
 		out += fmt.Sprintf("; %d void, %d not graded", su.Void, su.NotGraded)
 		return out

@@ -1,6 +1,7 @@
 package runfiles
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -139,6 +140,20 @@ func TestProof(t *testing.T) {
 	CalibrateAttempts(as, []JudgeCalibration{{Task: "t", Criteria: "it worked", Model: "m", Calibrated: true}})
 	if as[0].Proof != BasisVerified {
 		t.Errorf("a calibrated judge: %s", as[0].Proof)
+	}
+	// A judge with too few labels stays a judge's proof, and the summary keeps its labels; one no
+	// calibration names has none.
+	a.Proof, a.Judge = proofOf(v(held("judge", true)))
+	b := a
+	b.Task = "u"
+	as = []SummaryAttempt{a, a, b}
+	CalibrateAttempts(as, []JudgeCalibration{{Task: "t", Criteria: "it worked", Model: "m", Labeled: 3, Agreed: 3, PassLabels: 2, FailLabels: 1}})
+	if as[0].Proof != BasisUncalibratedJudge || len(as[0].UncalibratedJudges) != 1 || as[0].UncalibratedJudges[0].Agreed != 3 {
+		t.Errorf("too few labels: %+v", as[0])
+	}
+	if su := SummarizeSucceeded(as, nil, nil); !reflect.DeepEqual(su.UncalibratedJudges, []JudgeLabels{
+		{Task: "t", Model: "m", Labeled: 3, Agreed: 3, PassLabels: 2, FailLabels: 1}, {Task: "u", Model: "m"}}) {
+		t.Errorf("the summary's judges: %+v", su.UncalibratedJudges)
 	}
 	pass := func(p string) SummaryAttempt { a := att("t", "h", "keyed", verdict.StatePass); a.Proof = p; return a }
 	s := SummarizeSucceeded([]SummaryAttempt{pass(BasisVerified), pass(BasisUncalibratedJudge)}, nil, nil)
