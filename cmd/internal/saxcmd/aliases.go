@@ -773,10 +773,7 @@ func shownLineWith(name string, args []string, short bool) string {
 			prev, _, prevHasV, prevOK = flagName(args[i-1])
 		}
 		if keyCmd {
-			if a = shownKeyArg(prevKeyFlag(args, i), a); strings.ContainsAny(a, " \t\"'") {
-				a = strconv.Quote(a)
-			}
-			out = append(out, a)
+			out = append(out, quotedWord(shownKeyArg(prevKeyFlag(args, i), a), short))
 			continue
 		}
 		if a == "key" && !(prevOK && !prevHasV) {
@@ -798,19 +795,29 @@ func shownLineWith(name string, args []string, short bool) string {
 		default: // a positional, or a flag with no value of its own (a pasted key may look like one)
 			a = shownWord(a)
 		}
-		if strings.ContainsAny(a, " \t\"'") {
-			a = strconv.Quote(a)
-		}
-		out = append(out, a)
+		out = append(out, quotedWord(a, short))
 	}
 	return strings.Join(out, " ")
+}
+
+// quotedWord is a shown word as a command line prints it: shell-quoted (shellWord) on a line to run, so the
+// shell reads it as one word and expands nothing in it; a note's shorthand (short) quotes only a word with a
+// space or a quote, as notes always have.
+func quotedWord(a string, short bool) string {
+	if !short {
+		return shellWord(a)
+	}
+	if strings.ContainsAny(a, " \t\"'") {
+		return strconv.Quote(a)
+	}
+	return a
 }
 
 // shownConfig is a config's path on a command line: its base name when short, else the path as typed through
 // shownWord (a pasted key or a URL's credentials never shown) and shell-quoted, so the line runs as printed.
 func shownConfig(path string, short bool) string {
 	if short {
-		path = filepath.Base(path)
+		path = shownWord(filepath.Base(path))
 		if strings.ContainsAny(path, " \t\"'") {
 			return strconv.Quote(path)
 		}

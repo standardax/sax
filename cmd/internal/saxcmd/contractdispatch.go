@@ -127,12 +127,17 @@ type contractLine struct {
 	capEstimate *op
 }
 
-// args is the line as typed for its envelope's command: shown, and --quick when it was given.
+// args is the line as typed for its envelope's command: shown, and --quick when it was given, before any
+// "--" (the global flags are taken anywhere before it, never after: takeGlobalFlags).
 func (l contractLine) args() []string {
-	if l.quick {
-		return append(slices.Clone(l.shown), "--quick")
+	if !l.quick {
+		return l.shown
 	}
-	return l.shown
+	i := slices.Index(l.shown, "--")
+	if i < 0 {
+		i = len(l.shown)
+	}
+	return slices.Insert(slices.Clone(l.shown), i, "--quick")
 }
 
 // failOnRun is a line's --fail-on: its thresholds, and the operation and folder it judges.

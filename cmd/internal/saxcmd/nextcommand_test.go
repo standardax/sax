@@ -210,3 +210,37 @@ func TestDeprecationNoteShortensConfig(t *testing.T) {
 		t.Errorf("note %q", note)
 	}
 }
+
+// TestLineArgsQuickBeforeSeparator: --quick goes before a "--", where the global flags are read.
+func TestLineArgsQuickBeforeSeparator(t *testing.T) {
+	l := contractLine{shown: []string{"test", "use", "--", "x"}, quick: true}
+	if got := strings.Join(l.args(), " "); got != "test use --quick -- x" {
+		t.Errorf("args %q", got)
+	}
+	l = contractLine{shown: []string{"test", "use"}, quick: true}
+	if got := strings.Join(l.args(), " "); got != "test use --quick" {
+		t.Errorf("args %q", got)
+	}
+}
+
+// TestPrintedLinesHideAPastedConfig: a key or a URL's credentials pasted as --config is never printed, in the
+// envelope's command, a next command (configFlag) or a deprecation note; and every word of a line to run is
+// shell-quoted, so the shell expands nothing in it.
+func TestPrintedLinesHideAPastedConfig(t *testing.T) {
+	for _, v := range []string{"sk_test_" + "PASTEDKEYVALUE1234567890", "https://admin:hunter2@acme.example/sax.yaml"} {
+		shown := []string{"test", "use", "--config", v}
+		for _, got := range []string{
+			shownLine(shown), configFlag(shown), withConfig("sax validate", shown),
+			shownLine([]string{"test", "use", "--config=" + v}),
+			deprecationNote([]string{"experience", "run", "-config", v}, shown),
+		} {
+			if strings.Contains(got, "PASTEDKEYVALUE") || strings.Contains(got, "hunter2") {
+				t.Errorf("%q printed as %q", v, got)
+			}
+		}
+	}
+	got := shownLineAs("sax", []string{"test", "use", "--out", "a$(id)", "--config", "it's/sax.yaml"})
+	if want := `sax test use --out 'a$(id)' --config 'it'\''s/sax.yaml'`; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}

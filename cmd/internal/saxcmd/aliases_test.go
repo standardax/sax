@@ -436,7 +436,7 @@ func TestKindOfFile(t *testing.T) {
 // printed; a deprecation note's form names it by its base name; an argument with a space is quoted.
 func TestShownLine(t *testing.T) {
 	line := []string{"suite", "-config", "/a/b/vendor.json", "--config=/c/my d/sax.yaml", "--", "run", "-label", "a b"}
-	if got, want := shownLine(line), `sax suite -config /a/b/vendor.json --config='/c/my d/sax.yaml' -- run -label "a b"`; got != want {
+	if got, want := shownLine(line), `sax suite -config /a/b/vendor.json --config='/c/my d/sax.yaml' -- run -label 'a b'`; got != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
 	if got, want := shownLineWith("sax", line, true), `sax suite -config vendor.json --config=sax.yaml -- run -label "a b"`; got != want {
