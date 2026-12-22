@@ -12,12 +12,14 @@
 package brief
 
 import (
+	"cmp"
 	"context"
 	"net/url"
 	"slices"
 	"strings"
 	"sync"
 
+	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/probe"
 )
 
@@ -75,6 +77,9 @@ type Brief struct {
 	Pages []Page       `json:"pages"`
 	CLI   *CLI         `json:"cli,omitempty"`
 	Probe []ProbeCheck `json:"probe"`
+	// Inputs are what the probe and the readers were pointed at, and whether the person gave each or
+	// sax found it.
+	Inputs []Input `json:"inputs"`
 	// Notes are what couldn't be read, and why.
 	Notes []string `json:"notes"`
 }
@@ -96,6 +101,33 @@ type ProbeCheck struct {
 	Status  string `json:"status"`
 	Summary string `json:"summary"`
 }
+
+// Input is one thing the brief was pointed at: a docs root, the spec, the API or the MCP server.
+type Input struct {
+	// Kind is InputDocs, InputOpenAPI, InputAPI or InputMCP.
+	Kind string `json:"kind"`
+	// URL is its address (a spec file's path), without a query or fragment.
+	URL string `json:"url"`
+	// How is HowGiven, or how sax found it (HowDocsPath, HowDocsHost, HowLLMSTxt, HowDocsLink,
+	// HowUsualPath, HowSpecServers).
+	How string `json:"how"`
+}
+
+// Input kinds and how each was had.
+const (
+	InputDocs    = "docs"
+	InputOpenAPI = "openapi"
+	InputAPI     = "api"
+	InputMCP     = "mcp"
+
+	HowGiven       = "given"
+	HowDocsPath    = "found: /docs on the site"
+	HowDocsHost    = "found: a docs host agents guess"
+	HowLLMSTxt     = "found: linked from llms.txt"
+	HowDocsLink    = "found: linked from a docs root"
+	HowUsualPath   = "found: a path agents try"
+	HowSpecServers = "found: the spec's servers"
+)
 
 // LLMSFile is one llms.txt read.
 type LLMSFile struct {
@@ -209,6 +241,10 @@ type Client struct {
 	*probe.Client
 	cap   *capture
 	local bool
+	// opts are the client's options (its capture and local envelope included): the finder that
+	// reads before the probe is a client of its own with them. port is the dev server's (local).
+	opts probe.Options
+	port string
 }
 
 // NewClient is a probe client in the static probe's envelope (o), whose answers the brief keeps.
@@ -221,40 +257,82 @@ func NewClient(o probe.Options, localPort string) *Client {
 	if local {
 		o.LoopbackOnly, o.LoopbackPort, o.Proxy, o.AllowLoopback = true, localPort, nil, false
 	}
-	return &Client{Client: probe.New(o), cap: c, local: local}
+	return &Client{Client: probe.New(o), cap: c, local: local, opts: o, port: localPort}
+}
+
+// finder is a client of its own for what the brief reads before the probe, with c's envelope and
+// capture: the probe's report then holds only its own requests (its robots.txt reads included).
+func (c *Client) finder() *Client {
+	return &Client{Client: probe.New(c.opts), cap: c.cap, local: c.local, opts: c.opts, port: c.port}
 }
 
 // Run reads t and returns its brief, and the static probe's report it read with (probe.json's
 // content, which the brief quotes only in part). ctx bounds the whole read.
 func Run(ctx context.Context, c *Client, t Target) (*Brief, *probe.Report) {
 	b := &Brief{SchemaVersion: SchemaVersion, Target: t.URL, LLMS: []LLMSFile{}, Pages: []Page{}, Probe: []ProbeCheck{},
-		Notes: []string{}, Drafts: []Draft{}, Decisions: []string{}, Hosts: []string{}, Sensitive: []string{}}
+		Notes: []string{}, Drafts: []Draft{}, Decisions: []string{}, Hosts: []string{}, Sensitive: []string{}, Inputs: []Input{}}
 	domains := t.Domains
 	if len(domains) == 0 {
 		if u, err := url.Parse(t.URL); err == nil && u.Hostname() != "" {
 			domains = []string{strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")}
 		}
 	}
-	rep := probe.Run(ctx, c.Client, probe.Target{Main: t.URL, Docs: t.Docs, Domains: domains, OpenAPI: t.OpenAPI, MCP: t.MCP})
+	// Before the probe, what the person didn't give, where agents look (discover.go): the docs hosts they guess,
+	// /docs on the site, and a spec on api.<domain>. Read by a finder of its own, so probe.json holds only the
+	// probe's requests; the probe keeps its pace per host.
+	f := c.finder()
+	d := newDiscovery(ctx, f, domains, t.URL, t.Docs...)
+	found := d.hosts(t)
+	var docsPath string // /docs on the site, where it landed, when it's a public page
+	probeDocs := t.Docs
+	if len(t.Docs) == 0 {
+		docsPath = d.docsPath(t.URL)
+		probeDocs = rootsOnce(append([]string{docsPath}, found...), 2)
+	}
+	var fileAPI *API
+	pt := probe.Target{Main: t.URL, Docs: probeDocs, Domains: domains, OpenAPI: t.OpenAPI, MCP: t.MCP, FindInputs: true}
+	switch {
+	case t.OpenAPIFile != "":
+		// The probe can't read a file: the brief reads it once, and gives the probe the API its servers name.
+		fileAPI = readAPI(ctx, c, t, nil, &b.Notes)
+		if fileAPI != nil {
+			own := func(h string) bool { return ownHost("https://"+h, domains) }
+			if pt.API = probe.APIFromServers(fileAPI.Servers, "", c.local, c.port, own); pt.API != "" {
+				pt.APIFrom = probe.APIFromSpec
+			}
+		}
+	case t.OpenAPI == "":
+		pt.FoundOpenAPI = d.guessSpec()
+	}
+	c.KeepPace(f.Client)
+	d.c = c // the rest reads what the probe read, through its client
+	rep := probe.Run(ctx, c.Client, pt)
 	for _, r := range rep.Results {
 		b.Probe = append(b.Probe, ProbeCheck{ID: r.ID, Stage: r.Stage, Status: r.Status, Summary: clip(r.Summary, 400)})
 	}
-	b.API = readAPI(ctx, c, t, rep, &b.Notes)
+	if fileAPI != nil {
+		b.API = fileAPI
+	} else if t.OpenAPIFile == "" {
+		// Only the given spec or the one openapi-findable found: the brief never lists a spec the probe says it didn't find.
+		b.API = readAPI(ctx, c, t, rep, &b.Notes)
+	}
 	b.MCP = readMCP(c, t)
-	// Where agents look when the site renders its docs with JavaScript (discover.go): the docs hosts they guess
-	// and robots.txt's llms.txt first, then Markdown twins of pages with no text, the sitemap's docs pages, and
-	// last the spec paths they try, when no spec was read.
-	d := newDiscovery(ctx, c, domains, t.URL, t.Docs...)
-	found := d.hosts(t)
+	b.Inputs = inputs(t, rep, docsPath, found)
+	// After the probe: walls of the docs given, robots.txt's llms.txt, then Markdown twins of pages with no text and
+	// the sitemap's docs pages (the found /docs root is read like a given one, from what the probe read).
 	d.walls(t.Docs)
-	_, hinted := d.robotsHints(origins(append(append([]string{t.URL}, t.Docs...), found...), c.local))
+	rt := t
+	if docsPath != "" {
+		rt.Docs = []string{docsPath}
+	}
+	_, hinted := d.robotsHints(origins(append(append([]string{t.URL}, rt.Docs...), found...), c.local))
 	var read []string
 	if rep.LLMSTxt != nil {
 		read = rep.LLMSTxt.URLs
 	}
-	b.LLMS, b.Pages = readDocs(ctx, c, t, domains, &b.Notes, d, found, hinted, read, landedHost(c, t.URL))
+	b.LLMS, b.Pages = readDocs(ctx, c, rt, domains, &b.Notes, d, found, hinted, read, landedHost(c, t.URL))
 	b.Pages = d.twins(b.Pages)
-	docsOrigins := origins(append(append(append([]string{t.URL}, t.Docs...), found...), pageURLs(b.Pages)...), c.local)
+	docsOrigins := origins(append(append(append([]string{t.URL}, rt.Docs...), found...), pageURLs(b.Pages)...), c.local)
 	if len(b.Pages) < MaxPages {
 		sitemaps, _ := d.robotsHints(docsOrigins)
 		if len(sitemaps) == 0 {
@@ -276,9 +354,6 @@ func Run(ctx context.Context, c *Client, t Target) (*Brief, *probe.Report) {
 		}
 		b.Pages = d.twins(b.Pages)
 	}
-	if b.API == nil && t.OpenAPIFile == "" && t.OpenAPI == "" {
-		b.API = d.guessSpec(docsOrigins)
-	}
 	d.thinNotes(b.Pages)
 	b.Notes = append(b.Notes, d.notes...)
 	b.Product = productName(t, domains)
@@ -291,8 +366,67 @@ func Run(ctx context.Context, c *Client, t Target) (*Brief, *probe.Report) {
 		b.Found.Tools = len(b.MCP.Tools)
 	}
 	derive(b)
-	b.Found.Requests = len(c.Exchanges())
+	b.Found.Requests = len(c.Exchanges()) + len(f.Exchanges())
 	return b, rep
+}
+
+// rootsOnce are us, each once and none empty, at most n.
+func rootsOnce(us []string, n int) []string {
+	var out []string
+	for _, u := range us {
+		if u != "" && !slices.Contains(out, u) && len(out) < n {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+// inputs are what the probe and the readers were pointed at: the person's, then what sax found.
+func inputs(t Target, rep *probe.Report, docsPath string, found []string) []Input {
+	out := []Input{}
+	add := func(kind, u, how string) {
+		if u = bare(u); u != "" && !slices.ContainsFunc(out, func(i Input) bool { return i.Kind == kind && i.URL == u }) {
+			out = append(out, Input{Kind: kind, URL: u, How: how})
+		}
+	}
+	for _, u := range t.Docs {
+		add(InputDocs, u, HowGiven)
+	}
+	if docsPath != "" {
+		add(InputDocs, docsPath, HowDocsPath)
+	}
+	for _, u := range found {
+		add(InputDocs, u, HowDocsHost)
+	}
+	switch {
+	case t.OpenAPIFile != "":
+		out = append(out, Input{Kind: InputOpenAPI, URL: t.OpenAPIFile, How: HowGiven})
+	case t.OpenAPI != "":
+		add(InputOpenAPI, t.OpenAPI, HowGiven)
+	case rep.Spec != nil:
+		how := HowUsualPath
+		for _, r := range rep.Results {
+			if r.ID == checkcatalog.OpenAPIFindable && r.ObservedState != nil && r.ObservedState.OpenAPI != nil {
+				how = cmp.Or(map[string]string{probe.ViaLLMSTxt: HowLLMSTxt, probe.ViaDocsLink: HowDocsLink}[r.ObservedState.OpenAPI.Via], how)
+			}
+		}
+		add(InputOpenAPI, rep.Spec.URL, how)
+	}
+	if rep.Target != nil && rep.Target.API != "" {
+		add(InputAPI, rep.Target.API, map[bool]string{true: HowSpecServers, false: HowGiven}[rep.Target.APIFrom == probe.APIFromSpec])
+	}
+	add(InputMCP, t.MCP, HowGiven)
+	return out
+}
+
+// bare is u without its query and fragment ("" when it isn't a URL with a host).
+func bare(u string) string {
+	p, err := url.Parse(strings.TrimSpace(u))
+	if err != nil || p.Host == "" {
+		return ""
+	}
+	p.RawQuery, p.ForceQuery, p.Fragment, p.RawFragment = "", false, "", ""
+	return p.String()
 }
 
 // llmsPath reports a URL whose path is an llms.txt (asked for, or where it landed).

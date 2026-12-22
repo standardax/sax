@@ -236,8 +236,14 @@ and writes no `probe.json`. It spends nothing: no model, no key, no judge.
   look, within the probe's envelope (robots.txt honored) and a cap of 24 exchanges of its own: the `docs.`, `developer.` and
   `developers.` hosts of the product's domains, an `llms.txt` there or one `robots.txt` names, a page's Markdown twin
   (`<page>.md`) when the page shows under 200 characters without JavaScript, the docs pages the sitemap lists on the
-  product's own hosts, and, when no spec was found, `/openapi.json`, `/openapi.yaml` and `/swagger.json` on
-  `api.<domain>`, then those hosts (9 URLs at most). **What couldn't be read** (pages that need JavaScript, a docs host behind sign-in, no spec
+  product's own hosts, and, when no spec was given, the spec paths agents try on `api.<domain>` (8 URLs at most).
+- **What the checks get.** What you didn't give, it looks for before the probe, so the checks read it too: `/docs` on
+  the site (when it's a public page) and the guessed docs hosts become docs roots (two at most), the probe tries the
+  spec paths (`/openapi.json`, `/openapi.yaml`, `/api-reference/openapi.json`, `/swagger.json`) on the docs roots, the
+  API host and the site, and without an API given it takes the API from the spec's servers, only on the product's own
+  hosts (never a server on another company's domain). The brief lists a spec only when `openapi-findable` found it, or
+  you gave it. `brief.json`'s `inputs`, brief.md's **What the checks were pointed at** and a `found:` line in the
+  printed text say which inputs you gave and which sax found. **What couldn't be read** (pages that need JavaScript, a docs host behind sign-in, no spec
   where agents look) is listed near the top, in sax's own words. `-config` takes the home page, docs and domains from a
   `sax.yaml` or `vendor.json` (and from a `vendor.json` its `openapi` and `mcp`).
 - **A vendor CLI** (`-cli`, with its command as `-cli-bin`): its `--help` tree, read in containers, never on this

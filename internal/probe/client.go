@@ -246,6 +246,27 @@ func (c *Client) Exchanges() []Exchange {
 	return append([]Exchange(nil), c.ex...)
 }
 
+// KeepPace carries from's per-host pacing into c: a client that reads hosts another just read
+// (the brief's discovery before the probe) still waits PerHost after from's last request to each.
+func (c *Client) KeepPace(from *Client) {
+	if from == nil || from == c {
+		return
+	}
+	from.mu.Lock()
+	last := make(map[string]time.Time, len(from.last))
+	for h, t := range from.last {
+		last[h] = t
+	}
+	from.mu.Unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for h, t := range last {
+		if t.After(c.last[h]) {
+			c.last[h] = t
+		}
+	}
+}
+
 // allowedAddr reports whether the envelope may dial ip: public unicast only, by the same filter as
 // the proxy's upstream dials (netguard.Public); loopback too under AllowLoopback.
 func (c *Client) allowedAddr(ip netip.Addr) bool {

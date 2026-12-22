@@ -1,6 +1,7 @@
 package brief
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net"
@@ -38,7 +39,6 @@ const (
 // docsPrefixes are the subdomains agents guess for a product's docs; specPaths the spec paths they try.
 var (
 	docsPrefixes = []string{"docs.", "developer.", "developers."}
-	specPaths    = []string{"/openapi.json", "/openapi.yaml", "/swagger.json"}
 	docsPathRE   = regexp.MustCompile(`(?i)/(docs?|api|apis|api-reference|reference|developers?|quickstart|sdks?)(/|$)`)
 	locRE        = regexp.MustCompile(`(?is)<loc>\s*([^<\s]{1,1000})\s*</loc>`)
 	sitemapTagRE = regexp.MustCompile(`(?i)<sitemapindex\b`)
@@ -162,7 +162,7 @@ func (d *discovery) hosts(t Target) []string {
 			d.notes = append(d.notes, h+" sends its reader to a sign-in page: its docs couldn't be read")
 			continue
 		}
-		if r.Status == 200 {
+		if r.Status == 200 && probe.LooksHTML(r.Body, r.Header["content-type"]) {
 			roots = append(roots, "https://"+h+"/")
 		}
 	}
@@ -319,27 +319,44 @@ func (d *discovery) sitemapPages(sitemaps []string, want int, seen map[string]bo
 	return out
 }
 
-// guessSpec tries the spec paths agents try on each origin, and api.<domain>'s, parsing the first spec that reads.
-func (d *discovery) guessSpec(origins []string) *API {
-	var cands []string
-	if !d.c.local { // api.<domain> first: where a spec most often is
-		for _, dom := range d.domains {
-			dom = strings.TrimPrefix(strings.TrimSuffix(strings.ToLower(strings.TrimSpace(dom)), "."), "www.")
-			if net.ParseIP(dom) == nil && strings.Contains(dom, ".") && !strings.ContainsAny(dom, "/:@ ") && !strings.HasPrefix(dom, "api.") {
-				for _, p := range specPaths {
-					cands = append(cands, "https://api."+dom+p)
-				}
-			}
-		}
+// docsPath reads /docs on the target's site, the docs root agents guess there, and returns where it landed when
+// that's a public page on the product's own hosts (200, HTML, not a sign-in page); "" otherwise.
+func (d *discovery) docsPath(target string) string {
+	u, err := url.Parse(target)
+	if err != nil || u.Host == "" {
+		return ""
 	}
-	for _, o := range origins {
-		for _, p := range specPaths {
-			cands = append(cands, o+p)
+	at := u.Scheme + "://" + u.Host + "/docs"
+	r := d.get(at, "brief-discover", probe.PageMaxBody)
+	if r == nil || !r.OK() || r.Status != 200 || !probe.LooksHTML(r.Body, r.Header["content-type"]) || probe.BehindSignIn(r) {
+		return ""
+	}
+	if r.FinalURL != "" {
+		return d.ownURL(r.FinalURL)
+	}
+	return at
+}
+
+// guessSpec tries the spec paths agents try (probe.SpecPaths) on api.<domain>, the one place the probe doesn't
+// look (it tries them on the site, the docs roots and the API host itself), and returns the first URL whose spec the
+// probe would keep (probe.ParseSpec, with operations): the probe reads it as found, so the two agree. Never on this
+// machine.
+func (d *discovery) guessSpec() string {
+	if d.c.local {
+		return ""
+	}
+	var cands []string
+	for _, dom := range d.domains {
+		dom = strings.TrimPrefix(strings.TrimSuffix(strings.ToLower(strings.TrimSpace(dom)), "."), "www.")
+		if net.ParseIP(dom) == nil && strings.Contains(dom, ".") && !strings.ContainsAny(dom, "/:@ ") && !strings.HasPrefix(dom, "api.") {
+			for _, p := range probe.SpecPaths {
+				cands = append(cands, "https://api."+dom+p)
+			}
 		}
 	}
 	tried := 0
 	for _, u := range uniqStrings(cands) {
-		if tried >= 9 {
+		if tried >= len(probe.SpecPaths)*2 {
 			break
 		}
 		r := d.get(u, "brief-openapi", SpecMaxBytes)
@@ -353,18 +370,11 @@ func (d *discovery) guessSpec(origins []string) *API {
 		if !r.OK() || r.Status != 200 || r.Truncated {
 			continue
 		}
-		doc, err := decode(r.Body)
-		if err != nil {
-			continue
-		}
-		if api := parseAPI(doc, u); api != nil {
-			return api
+		if s := probe.ParseSpec(cmp.Or(r.FinalURL, u), r.Body); s != nil && len(s.Ops) > 0 {
+			return u
 		}
 	}
-	if tried > 0 {
-		d.notes = append(d.notes, fmt.Sprintf("no OpenAPI spec at the %d URLs tried, the paths agents try (%s) on the product's hosts", tried, strings.Join(specPaths, ", ")))
-	}
-	return nil
+	return ""
 }
 
 // hostOf is u's host as a note may name it: a DNS name (and port), else "a product host".

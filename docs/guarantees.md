@@ -2536,6 +2536,19 @@ the operator's machine; only a reader that runs the product's own code (a CLI's 
   24 exchanges of its own (a read that redirects is one exchange, with the client's own hop limit; robots.txt reads
   it causes count). Notes render in code spans, as before, so a site's text stays out of the Markdown outside the
   evidence (`TestDiscoverJSSite`, `TestDiscoveryCap`).
+- What the person didn't give, the brief looks for before the probe, so the checks read it too: the docs hosts agents
+  guess, `/docs` on the site (kept as a docs root only when it answers 200 with a page, not a sign-in page, on the
+  product's own hosts), and a spec on `api.<domain>`'s usual paths (the probe tries the same paths, `probe.SpecPaths`,
+  on the site, the docs roots and the API host itself). These reads are a finder client's own, under the same
+  envelope, robots.txt and 24-exchange cap; the probe's client waits out the finder's per-host pace, and probe.json
+  holds only the probe's requests, so every request a result cites is in it (`TestBriefGivesTheChecksWhatItFinds`).
+  The brief lists a spec only when openapi-findable found that one, or the person gave it
+  (`TestBriefSpecAgreesWithTheProbe`). Without an API given, the probe takes it from the spec's servers: the first
+  https server (plain HTTP only with `-local`) on the vendor's own hosts, never one with `{variables}`, userinfo or a
+  port other than 443 (the dev server's with `-local`), so a spec naming another company's domain sends nothing there
+  (`TestAPIFromServers`, `TestFindInputsNeverReadsAnotherCompanysServer`, `TestBriefNeverReadsAnotherCompanysServer`).
+  brief.json's `inputs` and brief.md say which inputs the person gave and which sax found, each address in a code
+  span.
 - A spec is decoded within bounds: JSON up to 16 MiB, YAML up to 4 MiB and a node budget, YAML aliases never
   followed, only local `$ref`s resolved, to a bounded depth, and an operation's fields read within a step budget that
   skips a schema holding itself; a local spec file must be a regular file (`TestDecodeAndRefs`, `TestHostileSpec`).

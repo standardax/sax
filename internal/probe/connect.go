@@ -112,7 +112,7 @@ func (r *run) honest404() {
 	if ef.Status == "" {
 		ef.Status, ef.Summary = NotChecked, "no API host answered"
 		if apiBase == "" {
-			ef.Summary = "no API host configured"
+			ef.Summary = r.noInput(noAPIFound, "no API host configured")
 		}
 	}
 	r.add(res)
@@ -235,7 +235,7 @@ func (r *run) authError() *Response {
 	res := Result{ID: checkcatalog.AuthErrorClarity, Stage: "Connect", Status: Fact}
 	target := cmp.Or(r.t.APIProbe, r.t.API)
 	if target == "" {
-		res.Status, res.Summary = NotChecked, "no API configured"
+		res.Status, res.Summary = NotChecked, r.noInput(noAPIFound, "no API configured")
 		r.add(res)
 		return nil
 	}
@@ -339,6 +339,9 @@ func (r *run) defaultClientUA(base *Response) {
 	}
 	if base == nil || !base.OK() {
 		res.Status, res.Summary = NotChecked, "the API's unauthenticated answer wasn't read"
+		if target == "" && r.t.FindInputs {
+			res.Summary = noAPIFound // one reason with auth-error-clarity's and error_format's
+		}
 		r.add(res)
 		return
 	}

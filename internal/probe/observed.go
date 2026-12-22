@@ -84,12 +84,14 @@ type LLMSTxt struct {
 
 // Targeted is what a probe was pointed at (Report.Target): what two probes must share to compare.
 type Targeted struct {
-	Main      string   `json:"main,omitempty"`
-	Domains   []string `json:"domains,omitempty"`
-	Docs      []string `json:"docs,omitempty"`
-	Pages     []string `json:"pages,omitempty"`
-	Pricing   string   `json:"pricing,omitempty"`
-	API       string   `json:"api,omitempty"`
+	Main    string   `json:"main,omitempty"`
+	Domains []string `json:"domains,omitempty"`
+	Docs    []string `json:"docs,omitempty"`
+	Pages   []string `json:"pages,omitempty"`
+	Pricing string   `json:"pricing,omitempty"`
+	API     string   `json:"api,omitempty"`
+	// APIFrom is where API came from when it wasn't given (Target.APIFrom): APIFromSpec.
+	APIFrom   string   `json:"api_from,omitempty"`
 	APIProbe  string   `json:"api_probe,omitempty"`
 	OpenAPI   string   `json:"openapi,omitempty"`
 	MCP       string   `json:"mcp,omitempty"`
@@ -100,7 +102,7 @@ type Targeted struct {
 
 // targeted is t as Report.Target records it.
 func targeted(t Target) *Targeted {
-	return &Targeted{Main: t.Main, Domains: t.Domains, Docs: t.Docs, Pages: t.Pages, Pricing: t.Pricing, API: t.API,
+	return &Targeted{Main: t.Main, Domains: t.Domains, Docs: t.Docs, Pages: t.Pages, Pricing: t.Pricing, API: t.API, APIFrom: t.APIFrom,
 		APIProbe: t.APIProbe, OpenAPI: t.OpenAPI, MCP: t.MCP, Standards: t.Standards, FindChooseOnly: t.FindChooseOnly}
 }
 

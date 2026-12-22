@@ -148,7 +148,7 @@ func (r *run) docsSignIn() {
 	}
 	switch {
 	case len(r.docs) == 0:
-		res.Status, res.Summary = NotChecked, "no docs root configured"
+		res.Status, res.Summary = NotChecked, r.noInput(noDocsFound, "no docs root configured")
 	case len(walled) > 0:
 		res.Status = Fail
 		res.Summary = "docs require sign-in: agents can't read them: " + strings.Join(walled, "; ") +
