@@ -72,9 +72,12 @@ already installed". Before anything runs, sax asks the public registry from this
 `dist-tags` `latest`, PyPI's `info.version`, which skips prereleases) and pins it for every run, whether your change is a
 version or a file; the plan prints both, and `fix.json`'s `packages[].released` keeps the live one. `-live-package
 npm:<name>@<version>` (or `pip:`) names it instead, with no lookup: a backport line (`5.3.1` against `5.3.0`, not the
-latest major), or a package the public registry doesn't have (a private registry). Refused before anything runs: a lookup
-that fails (exit 2, naming both flags), your change's version (or an npm tag that points at it) equal to the live one,
-a `-live-package` no `-package` names or that names a file. **`-no-live-package`** starts the live runs without the
+latest major), or a package the public registry doesn't have (a private registry); a tag is refused there. An npm tag
+your change names (`next`) is pinned to the version it points at then, so neither side moves mid-fix. The live runs'
+records list the package as `-live-package` in `candidates`, so `accept` refuses them (sax installed it, not the agent).
+Refused before anything runs: a lookup that fails (exit 2, naming both flags), a tag the registry doesn't have, your
+change's version equal to the live one (npm's without a leading `v`; pip's as PEP 440 compares `3.4` and `3.4.0`), a
+`-live-package` no `-package` names (pip names compared as PyPI normalizes them) or that names a file. **`-no-live-package`** starts the live runs without the
 packages, as a case that tests whether agents find the package at all wants: no lookup, `manifest.no_live_package` in
 `fix.json`, and a note (shown as a warning in the result) that a better result may only mean the package was there for
 your change.

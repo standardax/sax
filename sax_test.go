@@ -1842,7 +1842,8 @@ func TestFixPackageBothSides(t *testing.T) {
 		}
 		live := []runner.Package{{Manager: mgr, Name: "acme-sdk", Version: "1.9.0", Live: true}}
 		for _, arm := range []string{"record", "baseline"} {
-			if r := seen[arm]; r == nil || !reflect.DeepEqual(r.Packages, live) || cands[arm] != 0 {
+			// Their records name the package sax installed (accept refuses them).
+			if r := seen[arm]; r == nil || !reflect.DeepEqual(r.Packages, live) || cands[arm] != 1 {
 				t.Errorf("%s: %s arm %+v (candidates %d)", mgr, arm, r, cands[arm])
 			}
 		}
@@ -1859,7 +1860,7 @@ func TestFixPackageBothSides(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, arm := range []string{"record", "baseline"} {
-			if r := seen[arm]; r == nil || len(r.Packages) != 0 {
+			if r := seen[arm]; r == nil || len(r.Packages) != 0 || cands[arm] != 0 {
 				t.Errorf("%s -no-live-package: %s arm %+v", mgr, arm, r)
 			}
 		}

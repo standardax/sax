@@ -419,7 +419,7 @@ func settledAlone(text string) bool {
 }
 
 // A -package fix's change line names both versions (the live runs' released one), or says the
-// live runs had none under --no-live-package, whose note is a warning; a fix.json from before
+// live runs had none under --no-live-package; a fix.json from before
 // either keeps the old line.
 func TestFixPackageChangeLines(t *testing.T) {
 	pkg := func(released string) runfiles.FixManifestPackage {
@@ -437,11 +437,6 @@ func TestFixPackageChangeLines(t *testing.T) {
 		if !slices.Contains(got, c.want) {
 			t.Errorf("%+v: %q, want %q", c.m, got, c.want)
 		}
-	}
-	note := "the live runs started without npm:@acme/sdk (-no-live-package), which your change's runs had installed: a better result may only mean the package was there"
-	v := fixView{out: &runfiles.FixOutput{Notes: []string{note}}}
-	if !slices.Contains(v.warnings(), note) {
-		t.Errorf("warnings %q", v.warnings())
 	}
 }
 

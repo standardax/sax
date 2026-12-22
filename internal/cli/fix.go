@@ -122,10 +122,6 @@ func RunFix(ctx context.Context, w io.Writer, s *suite.Suite, a FixArgs, run run
 		return measure.FixOutput{}, err
 	}
 	pages, shims, raw, pkgs, skills := cands.pages, cands.shims, cands.raw, cands.pkgs, cands.skills
-	live, err := fixLiveSide(ctx, a, pkgs)
-	if err != nil {
-		return measure.FixOutput{}, &measure.Refused{Err: err}
-	}
 	cas := a.Cassette
 	if cas == "" {
 		cas = filepath.Join(dir, "cassette")
@@ -140,6 +136,11 @@ func RunFix(ctx context.Context, w io.Writer, s *suite.Suite, a FixArgs, run run
 	if !backend.Capabilities().ProxyMounts {
 		return measure.FixOutput{}, fmt.Errorf("the %s sandbox backend has no proxy mounts, which fix's cassette needs", backend.Name())
 	}
+	// After the local refusals above: the registry is asked only for a fix that can run.
+	live, err := fixLiveSide(ctx, a, pkgs)
+	if err != nil {
+		return measure.FixOutput{}, &measure.Refused{Err: err}
+	}
 	hosts := cassetteHosts(s, pages, cands.urls)
 	arms := map[string]*runner.Replay{
 		"record":    {Cassette: cas, Hosts: hosts, Packages: live},
@@ -151,12 +152,12 @@ func RunFix(ctx context.Context, w io.Writer, s *suite.Suite, a FixArgs, run run
 		mp = append(mp, measure.FixPage{Prefix: p.Prefix, Dir: p.Dir})
 	}
 	var mpk []measure.FixPackage
-	for i, p := range pkgs {
-		fp := measure.FixPackage{Manager: p.Manager, Name: p.Name, Version: p.Version, File: p.File}
-		if i < len(live) {
-			fp.Released = live[i].Version
-		}
-		mpk = append(mpk, fp)
+	released := map[string]string{}
+	for _, l := range live {
+		released[pkgKey(l)] = l.Version
+	}
+	for _, p := range pkgs {
+		mpk = append(mpk, measure.FixPackage{Manager: p.Manager, Name: p.Name, Version: p.Version, File: p.File, Released: released[pkgKey(p)]})
 	}
 	var msk []measure.FixSkill
 	for _, sk := range skills {
@@ -305,6 +306,12 @@ func FixRuns(s *suite.Suite, o RunOptions, arms map[string]*runner.Replay, cands
 		}
 		if q.Arm == "candidate" {
 			co.Candidates = cands
+		} else {
+			// The live runs' released packages were installed by sax, not found by the agent:
+			// their records say so, so accept refuses them and report marks them.
+			for _, p := range co.Replay.Packages {
+				co.Candidates = append(co.Candidates, rec.Candidate{Flag: "-live-package", Value: p.Manager + ":" + p.Name + "@" + p.Version})
+			}
 		}
 		return CaseRuns(s, co, run)(ctx, q)
 	}

@@ -54,16 +54,24 @@ func fakeRegistries(t *testing.T, npm, pip map[string]string) *atomic.Int32 {
 	return &n
 }
 
-// pypiJSON is PyPI's package JSON with info.version v, then a releases map of about size bytes
-// (a big SDK's is tens of MiB).
-func pypiJSON(v string, size int) string {
+// pypiJSON is PyPI's package JSON with info.version v and a releases map of about size bytes (a
+// big SDK's is tens of MiB), info first as PyPI writes it, or last.
+func pypiJSON(v string, size int, infoLast ...bool) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, `{"info":{"name":"x","version":%q},"last_serial":1,"releases":{`, v)
+	info := fmt.Sprintf(`"info":{"name":"x","version":%q}`, v)
+	if len(infoLast) > 0 && infoLast[0] {
+		info = `"last_serial":1`
+	}
+	fmt.Fprintf(&b, `{%s,"releases":{`, info)
 	for i := 0; b.Len() < size; i++ {
 		if i > 0 {
 			b.WriteString(",")
 		}
 		fmt.Fprintf(&b, `"0.%d.0":[{"filename":"x-0.%d.0.tar.gz","url":"https://files.example/x-0.%d.0.tar.gz"}]`, i, i, i)
+	}
+	if len(infoLast) > 0 && infoLast[0] {
+		fmt.Fprintf(&b, `},"info":{"name":"x","version":%q}}`, v)
+		return b.String()
 	}
 	b.WriteString(`},"urls":[]}`)
 	return b.String()
@@ -81,6 +89,7 @@ func TestLookupReleased(t *testing.T) {
 		"garbage":   `<html>`,
 	}, map[string]string{
 		"acme-sdk": pypiJSON("3.4.0", 3<<20),
+		"late":     pypiJSON("5.0.1", 3<<20, true),
 		"noinfo":   `{"releases":{}}`,
 	})
 	ctx := context.Background()
@@ -92,6 +101,7 @@ func TestLookupReleased(t *testing.T) {
 		{runner.Package{Manager: "npm", Name: "plain"}, "1.0.0"},
 		{runner.Package{Manager: "pip", Name: "acme-sdk"}, "3.4.0"},
 		{runner.Package{Manager: "pip", Name: "Acme_SDK"}, "3.4.0"},
+		{runner.Package{Manager: "pip", Name: "late"}, "5.0.1"},
 	} {
 		r, err := lookupReleased(ctx, tc.p)
 		if err != nil || r.version != tc.want {
@@ -125,16 +135,24 @@ func TestFixLiveSide(t *testing.T) {
 		}
 		return ps
 	}
-	// A registry version and a local file, npm and pip: the live side gets the released one. A
-	// file isn't refused for matching it (the archive is the change).
+	// A registry version and a local file, npm and pip: the live side gets the released one, once per
+	// package. A file isn't refused for matching it (the archive is the change).
 	live, err := fixLiveSide(ctx, FixArgs{}, pkgs("npm:@acme/sdk@6.2.0-beta.1", "pip:acme-sdk@"+whl, "npm:@acme/sdk@"+tgz))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []runner.Package{{Manager: "npm", Name: "@acme/sdk", Version: "6.1.0", Live: true}, {Manager: "pip", Name: "acme-sdk", Version: "3.4.0", Live: true},
-		{Manager: "npm", Name: "@acme/sdk", Version: "6.1.0", Live: true}}
+	want := []runner.Package{{Manager: "npm", Name: "@acme/sdk", Version: "6.1.0", Live: true}, {Manager: "pip", Name: "acme-sdk", Version: "3.4.0", Live: true}}
 	if fmt.Sprint(live) != fmt.Sprint(want) {
 		t.Errorf("live %+v", live)
+	}
+	// Your change's npm tag is pinned to the version it points at now.
+	tagged := pkgs("npm:@acme/sdk@next")
+	if live, err = fixLiveSide(ctx, FixArgs{}, tagged); err != nil || tagged[0].Version != "6.2.0" || live[0].Version != "6.1.0" {
+		t.Errorf("a tag: %+v %+v %v", tagged, live, err)
+	}
+	// A pip -live-package matches its -package under PyPI's name normalization.
+	if live, err = fixLiveSide(ctx, FixArgs{LivePackages: StringList{"pip:acme-sdk@3.3.0"}}, pkgs("pip:Acme_SDK@3.4.0")); err != nil || live[0].Version != "3.3.0" {
+		t.Errorf("pip names: %+v %v", live, err)
 	}
 	// -live-package pins a version without asking.
 	before := n.Load()
@@ -155,6 +173,10 @@ func TestFixLiveSide(t *testing.T) {
 		{FixArgs{}, []string{"npm:@acme/sdk@6.1.0"}, "the live runs install 6.1.0 too"},
 		{FixArgs{}, []string{"npm:@acme/sdk@latest"}, "the live runs install 6.1.0 too"},
 		{FixArgs{}, []string{"pip:acme-sdk@3.4.0"}, "the live runs install 3.4.0 too"},
+		{FixArgs{}, []string{"pip:acme-sdk@3.4"}, "the live runs install 3.4.0 too"},
+		{FixArgs{}, []string{"npm:@acme/sdk@v6.1.0"}, "the live runs install 6.1.0 too"},
+		{FixArgs{}, []string{"npm:@acme/sdk@beta"}, "the registry has no tag beta"},
+		{FixArgs{LivePackages: StringList{"npm:@acme/sdk@next"}}, []string{"npm:@acme/sdk@6.2.0"}, "not a tag"},
 		{FixArgs{LivePackages: StringList{"npm:@acme/sdk@7.0.0"}}, []string{"npm:@acme/sdk@7.0.0"}, "the live runs install 7.0.0 too"},
 		{FixArgs{LivePackages: StringList{"npm:@acme/sdk@6.2.0"}}, []string{"npm:@acme/sdk@next"}, "the live runs install 6.2.0 too"},
 		{FixArgs{}, []string{"npm:@acme/missing@1.0.0"}, "-live-package npm:@acme/missing@<version> names it; -no-live-package"},
@@ -196,7 +218,7 @@ func TestRunFixLivePackage(t *testing.T) {
 	}
 	out, plan, err := fix(FixArgs{Cand: CandidateArgs{Packages: StringList{"npm:@acme/sdk@6.2.0"}}})
 	if ExitCode(err) != 0 || len(out.Manifest.Packages) != 1 || out.Manifest.Packages[0].Released != "6.1.0" || out.Manifest.NoLivePackage ||
-		!strings.Contains(plan, "candidate package: npm @acme/sdk at 6.2.0, installed after Prepare; the live runs: 6.1.0, its released version") {
+		!strings.Contains(plan, "candidate package: npm @acme/sdk at 6.2.0, installed after Prepare; the live runs: 6.1.0\n") {
 		t.Fatalf("plan %q, manifest %+v, %v", plan, out.Manifest, err)
 	}
 	out, plan, err = fix(FixArgs{Cand: CandidateArgs{Packages: StringList{"npm:@acme/sdk@6.2.0"}}, NoLivePackage: true})

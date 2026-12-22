@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -81,7 +82,11 @@ func lookupReleased(ctx context.Context, p runner.Package) (released, error) {
 	if resp.StatusCode != http.StatusOK {
 		return released{}, fmt.Errorf("the registry answered %d", resp.StatusCode)
 	}
-	body := io.LimitReader(resp.Body, releaseBodyMax)
+	limit := int64(releaseBodyMax)
+	if p.Manager == "npm" {
+		limit = 1 << 20 // a dist-tags answer is a few hundred bytes
+	}
+	body := io.LimitReader(resp.Body, limit)
 	var r released
 	if p.Manager == "npm" {
 		if err := json.NewDecoder(body).Decode(&r.tags); err != nil {
@@ -127,38 +132,88 @@ func pypiInfoVersion(body io.Reader) (string, error) {
 	return "", bad
 }
 
-// livePackages are the live side's packages for fix's -package list: each at the version
-// -live-package names, else at the registry's latest release. A candidate that would install the
-// same version on both sides is refused (nothing would differ), as is a lookup that fails. Every
+// livePackages are the live side's packages for fix's -package list, one per package: each at
+// the version -live-package names, else at the registry's latest release. An npm tag your change
+// names (latest, next) is pinned in pkgs to the version it points at now (refused when the
+// registry has no such tag), so neither side moves mid-fix. A change that would install the same
+// version on both sides is refused (nothing would differ), as is a lookup that fails. Every
 // refusal is before anything runs.
 func livePackages(ctx context.Context, pkgs []runner.Package, pinned []runner.Package) ([]runner.Package, error) {
 	byName := map[string]string{}
 	for _, l := range pinned {
-		byName[l.Manager+":"+l.Name] = l.Version
+		byName[pkgKey(l)] = l.Version
 	}
 	var out []runner.Package
-	for _, p := range pkgs {
-		v, pinnedOK := byName[p.Manager+":"+p.Name]
-		var tags map[string]string
-		// An npm tag your change names (latest, next) is read through the dist-tags even when the
-		// live version is pinned, so a tag pointing at it is caught.
-		if !pinnedOK || p.Manager == "npm" && p.File == "" && npmTag(p.Version) {
+	done := map[string]string{}
+	for i, p := range pkgs {
+		key := pkgKey(p)
+		v, pinnedOK := byName[key]
+		if dv, ok := done[key]; ok {
+			v, pinnedOK = dv, true
+		}
+		tag := p.Manager == "npm" && p.File == "" && npmTag(p.Version)
+		if !pinnedOK || tag {
 			r, err := lookupReleased(ctx, p)
-			if err != nil {
+			switch {
+			case err != nil && pinnedOK:
+				return nil, fmt.Errorf("-package %s: the tag couldn't be read from the registry: %v", p, err)
+			case err != nil:
 				return nil, fmt.Errorf("-package %s: its released version, for the live runs, couldn't be read: %v (-live-package %s:%s@<version> names it; -no-live-package runs the live side without it)",
 					p, err, p.Manager, p.Name)
 			}
-			tags = r.tags
 			if !pinnedOK {
 				v = r.version
 			}
+			if tag {
+				tv := r.tags[p.Version]
+				if !pkgVersion.MatchString(tv) {
+					return nil, fmt.Errorf("-package %s: the registry has no tag %s", p, p.Version)
+				}
+				pkgs[i].Version = tv
+				p.Version = tv
+			}
 		}
-		if p.File == "" && (p.Version == v || tags[p.Version] == v) {
+		if p.File == "" && sameVersion(p.Manager, p.Version, v) {
 			return nil, fmt.Errorf("-package %s: the live runs install %s too, so nothing would differ", p, v)
 		}
-		out = append(out, runner.Package{Manager: p.Manager, Name: p.Name, Version: v, Live: true})
+		if _, ok := done[key]; !ok {
+			done[key] = v
+			out = append(out, runner.Package{Manager: p.Manager, Name: p.Name, Version: v, Live: true})
+		}
 	}
 	return out, nil
+}
+
+// pkgKey is a package's manager and name, a pip name normalized as PyPI does (PEP 503: lower
+// case, runs of - _ . as one -).
+func pkgKey(p runner.Package) string {
+	if p.Manager == "pip" {
+		return "pip:" + pipNorm.ReplaceAllString(strings.ToLower(p.Name), "-")
+	}
+	return p.Manager + ":" + p.Name
+}
+
+var pipNorm = regexp.MustCompile(`[-_.]+`)
+
+// sameVersion reports whether a and b name one version: npm's without a leading v; pip's as PEP
+// 440 compares them in the common cases (case, trailing .0 release segments).
+func sameVersion(mgr, a, b string) bool {
+	norm := func(v string) string {
+		v = strings.ToLower(strings.TrimPrefix(strings.TrimPrefix(v, "v"), "V"))
+		if mgr != "pip" {
+			return v
+		}
+		i := strings.IndexFunc(v, func(r rune) bool { return (r < '0' || r > '9') && r != '.' })
+		rel, rest := v, ""
+		if i >= 0 {
+			rel, rest = v[:i], v[i:]
+		}
+		for strings.HasSuffix(rel, ".0") && strings.Count(rel, ".") > 0 {
+			rel = strings.TrimSuffix(rel, ".0")
+		}
+		return rel + rest
+	}
+	return norm(a) == norm(b)
 }
 
 // fixLivePackages reads -live-package: npm:<name>@<version> or pip:<name>@<version> (a version,
@@ -170,13 +225,15 @@ func fixLivePackages(specs []string, pkgs []runner.Package) ([]runner.Package, e
 	}
 	seen := map[string]bool{}
 	for i, l := range out {
-		key := l.Manager + ":" + l.Name
+		key := pkgKey(l)
 		switch {
 		case l.File != "":
 			return nil, fmt.Errorf("-live-package %s: the live side's version is one the registry has, not a file", specs[i])
+		case l.Manager == "npm" && npmTag(l.Version):
+			return nil, fmt.Errorf("-live-package %s: name a version, not a tag, so the live runs are pinned", specs[i])
 		case seen[key]:
 			return nil, fmt.Errorf("-live-package names %s twice", key)
-		case !hasPackage(pkgs, l.Manager, l.Name):
+		case !hasPackage(pkgs, key):
 			return nil, fmt.Errorf("-live-package %s: no -package names %s", specs[i], key)
 		}
 		seen[key] = true
@@ -191,9 +248,9 @@ func npmTag(v string) bool {
 	return v == "" || v[0] < '0' || v[0] > '9'
 }
 
-func hasPackage(pkgs []runner.Package, mgr, name string) bool {
+func hasPackage(pkgs []runner.Package, key string) bool {
 	for _, p := range pkgs {
-		if p.Manager == mgr && p.Name == name {
+		if pkgKey(p) == key {
 			return true
 		}
 	}

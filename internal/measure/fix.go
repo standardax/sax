@@ -850,9 +850,12 @@ func printFixPlan(w io.Writer, cfg FixConfig, out FixOutput) {
 		if p.File != "" {
 			what = p.File + " (sha256 " + p.SHA256 + ")"
 		}
-		live := "; the live runs: " + p.Released + ", its released version"
-		if p.Released == "" {
+		live := ""
+		switch {
+		case cfg.NoLivePackage:
 			live = "; the live runs start without it (-no-live-package)"
+		case p.Released != "":
+			live = "; the live runs: " + p.Released
 		}
 		fmt.Fprintf(w, "candidate package: %s %s at %s, installed after Prepare%s\n", p.Manager, p.Name, what, live)
 	}
