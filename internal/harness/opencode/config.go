@@ -23,13 +23,21 @@ func writeHome(f harness.Files) error {
 	return modelProvider(f)
 }
 
+// newAnthropic are the Anthropic models OpenCode 1.19.6's built-in catalog lacks. An empty entry
+// would run them, but with no context limit, no images and no reasoning levels until the current
+// catalog is downloaded, so two runs of one study could differ by when that finished. They're the
+// same in that catalog but for their names and prices, which sax doesn't read from OpenCode. Drop
+// one once the pinned version has it.
+var newAnthropic = map[string]bool{"claude-sonnet-5-6": true, "claude-opus-5-6": true}
+
 // modelProvider writes the run's model into OpenCode's configuration: the model ID under its
 // provider, in OpenCode's name for it (so a model the provider serves that OpenCode's catalog
 // doesn't list yet still runs), and for a compatible provider the provider itself, at the run's
 // base URL, reading its key from the provider's variable. An Anthropic model is written too: a
 // home new to each run has only the catalog built into the version until OpenCode has downloaded
 // the current one, and a turn that starts first fails on a model released since ("Model not
-// found"). OpenAI's models get nothing.
+// found"). What that catalog would say of such a model is written with it (newAnthropic). OpenAI's
+// models get nothing: one the catalog lacks still fails (docs/run/harnesses.md).
 func modelProvider(f harness.Files) error {
 	providers := common.ModelProviders()
 	p, ok := harness.ProviderOf(f.Model)
@@ -63,6 +71,11 @@ func modelProvider(f harness.Files) error {
 	id := harness.ModelID(f.Model)
 	if models[id] == nil {
 		models[id] = map[string]any{}
+		if p == "anthropic" && newAnthropic[id] {
+			models[id] = map[string]any{"attachment": true, "reasoning": true,
+				"limit":      map[string]any{"context": 1_000_000, "output": 128_000},
+				"modalities": map[string]any{"input": []string{"text", "image", "pdf"}, "output": []string{"text"}}}
+		}
 	}
 	switch pr.Compatible {
 	case "openai":

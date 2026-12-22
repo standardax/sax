@@ -407,7 +407,7 @@ What the runner does for OpenCode (from probes and live runs):
 - Model: `Def.CLIModel` turns sax's provider name into OpenCode's (`ProviderNames`: `fireworks-ai`, `togetherai`); `writeHome` adds
   an Anthropic or open model under its provider in `~/.config/opencode/opencode.json` (`provider.<name>.models.<id>`,
   so a model OpenCode's catalog lacks still runs: 1.19.6's built-in one has no `claude-sonnet-5-6`, and a turn can start
-  before the current one is downloaded), and a compatible API as a provider of its own (`npm`
+  before the current one is downloaded; the models it lacks are written with their limits and inputs, `newAnthropic`), and a compatible API as a provider of its own (`npm`
   `@ai-sdk/openai-compatible` or `@ai-sdk/anthropic`, `options.baseURL`, and `options.apiKey`, the placeholder).
   Tested against a stand-in OpenAI-compatible API (`TestOpenModelProviderStandIn`), and live on OpenRouter and
   Fireworks (2026-12-05): a step's `tokens.input` there leaves out `cache.read` and its `output` leaves out

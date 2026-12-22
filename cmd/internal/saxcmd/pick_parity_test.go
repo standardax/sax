@@ -149,14 +149,14 @@ func TestPickFollowupConfig(t *testing.T) {
 	if !c.pickStudy(".", ".").Followup {
 		t.Error("the study has no follow-up")
 	}
-	sonnet := checkconfig.Classifier{Provider: "anthropic", Model: "claude-sonnet-5-5"}
+	sonnet := checkconfig.Classifier{Provider: "anthropic", Model: "claude-sonnet-5-6"}
 	k := float64(len(c.Pick.Prompts) * max(c.Pick.Runs, 5))
 	with := c.Estimate(checkconfig.EstimateInput{Harnesses: []string{"claude-code"}, Runs: 1, Pick: true, Classifier: sonnet})
 	classifyWith := with.PickClassifier / k / float64(len(c.Pick.PickModes()))
 	c.Pick.Followup = false
 	without := c.Estimate(checkconfig.EstimateInput{Harnesses: []string{"claude-code"}, Runs: 1, Pick: true, Classifier: sonnet})
 	classifyWithout := without.PickClassifier / k / float64(len(c.Pick.PickModes()))
-	p := price.Default()["claude-sonnet-5-5"] // Claude Code's default model, and the classifier's here
+	p := price.Default()["claude-sonnet-5-6"] // Claude Code's default model, and the classifier's here
 	var want, wantWith float64
 	for _, pr := range c.Pick.Prompts {
 		want += measure.ClassifierTypicalUSD(p, pr.Text, false)
@@ -201,12 +201,12 @@ func TestPickDefaultSearchConfig(t *testing.T) {
 		t.Errorf("default on chat: exit %d: %s", code, errb.String())
 	}
 	k := float64(len(c.Pick.Prompts) * max(c.Pick.Runs, 5))
-	p := price.Default()["claude-sonnet-5-5"]
+	p := price.Default()["claude-sonnet-5-6"]
 	e := c.Estimate(checkconfig.EstimateInput{Harnesses: []string{"claude-code"}, Runs: 1, Modes: nil, Pick: true, History: checkconfig.History{}, Models: nil})
 	if want := k * measure.PickRunTypicalUSD(p, "search", false, false); math.Abs(e.PickAgents-want) > 1e-9 {
 		t.Errorf("default estimate $%.4f, want search's $%.4f", e.PickAgents, want)
 	}
-	if e := c.Estimate(checkconfig.EstimateInput{Harnesses: []string{"chat"}, Runs: 1, Modes: nil, Pick: true, History: checkconfig.History{}, Models: map[string]string{"chat": "claude-sonnet-5-5"}}); math.Abs(e.PickAgents-k*measure.PickRunTypicalUSD(p, "plain", false, false)) > 1e-9 {
+	if e := c.Estimate(checkconfig.EstimateInput{Harnesses: []string{"chat"}, Runs: 1, Modes: nil, Pick: true, History: checkconfig.History{}, Models: map[string]string{"chat": "claude-sonnet-5-6"}}); math.Abs(e.PickAgents-k*measure.PickRunTypicalUSD(p, "plain", false, false)) > 1e-9 {
 		t.Errorf("chat's default estimate $%.4f, want plain's", e.PickAgents)
 	}
 	h := checkconfig.HistoryOf([]results.Run{earlierPickRun("chat", "plain", measure.RunModel("chat", ""), 0.01), earlierPickRun("chat", "search", measure.RunModel("chat", ""), 9)})
@@ -229,7 +229,7 @@ func TestPickDefaultSearchConfig(t *testing.T) {
 }
 
 // Without history, a pick run's first estimate is a typical run of its mode at the agent's model's
-// price: Opus 5.5 twice Sonnet 5.5's per token, search several times plain; a model with no price
+// price: Opus 5.5 twice Sonnet 5.6's per token, search several times plain; a model with no price
 // falls back to the flat figure and says so; history, when there is any, wins.
 func TestPickEstimateByModelAndMode(t *testing.T) {
 	c, err := LoadConfig(writeConfig(t, func(m map[string]any) { m["pick"].(map[string]any)["modes"] = []string{"search"} }))
@@ -241,8 +241,8 @@ func TestPickEstimateByModelAndMode(t *testing.T) {
 	agents := func(model string) checkconfig.Estimate {
 		return c.Estimate(checkconfig.EstimateInput{Harnesses: []string{"claude-code"}, Runs: 1, Modes: nil, Pick: true, History: checkconfig.History{}, Models: map[string]string{"claude-code": model}})
 	}
-	sonnet, opus := agents(""), agents("claude-opus-5-5") // "": the harness's default, Sonnet 5.5
-	if want := k * measure.PickRunTypicalUSD(price.Default()["claude-sonnet-5-5"], "search", false, true); math.Abs(sonnet.PickAgents-want) > 1e-9 {
+	sonnet, opus := agents(""), agents("claude-opus-5-5") // "": the harness's default, Sonnet 5.6
+	if want := k * measure.PickRunTypicalUSD(price.Default()["claude-sonnet-5-6"], "search", false, true); math.Abs(sonnet.PickAgents-want) > 1e-9 {
 		t.Errorf("Sonnet search: $%.4f, want $%.4f", sonnet.PickAgents, want)
 	}
 	if opus.PickAgents < 1.5*sonnet.PickAgents {
@@ -252,7 +252,7 @@ func TestPickEstimateByModelAndMode(t *testing.T) {
 	if per := opus.PickAgents / k; per < 0.15 || per > 0.25 {
 		t.Errorf("Opus search $%.4f a run", per)
 	}
-	if plain := measure.PickRunTypicalUSD(price.Default()["claude-sonnet-5-5"], "plain", false, true); plain*3 > sonnet.PickAgents/k {
+	if plain := measure.PickRunTypicalUSD(price.Default()["claude-sonnet-5-6"], "plain", false, true); plain*3 > sonnet.PickAgents/k {
 		t.Errorf("plain $%.4f against search $%.4f", plain, sonnet.PickAgents/k)
 	}
 	flat := agents("made-up-model")

@@ -148,11 +148,33 @@ func TestOpenCodeAnthropicModel(t *testing.T) {
 	}
 	path := filepath.Join(f.Home, ".config", "opencode", "opencode.json")
 	id := harness.ModelID(f.Model)
-	if got := jsonFile(t, path); got != `{"$schema":"https://opencode.ai/config.json","provider":{"anthropic":{"models":{"`+id+`":{}}}}}` {
+	entry := `"provider":{"anthropic":{"models":{"` + id + `":{"attachment":true,"limit":{"context":1000000,"output":128000},"modalities":{"input":["text","image","pdf"],"output":["text"]},"reasoning":true}}}}`
+	if got := jsonFile(t, path); got != `{"$schema":"https://opencode.ai/config.json",`+entry+`}` {
 		t.Errorf("opencode.json %s", got)
 	}
+	// The run's MCP servers and key, written after it, leave it as it is.
+	if _, err := opencode.WriteMCP(f, []harness.MCPServer{{Name: "n", Command: "/t"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := opencode.WriteKey(f, "placeholder"); err != nil {
+		t.Fatal(err)
+	}
+	if got := jsonFile(t, path); !strings.Contains(got, `"mcp":{"n":`) || !strings.Contains(got, entry) || strings.Contains(got, "placeholder") {
+		t.Errorf("opencode.json with a server and the key: %s", got)
+	}
+	// A model the built-in catalog has gets no more than its name: the catalog's own entry stands.
+	f = harness.Files{Home: t.TempDir(), Model: "anthropic/claude-opus-5-5"}
+	if err := opencode.WriteHome(f); err != nil {
+		t.Fatal(err)
+	}
+	if got := jsonFile(t, filepath.Join(f.Home, ".config", "opencode", "opencode.json")); got != `{"$schema":"https://opencode.ai/config.json","provider":{"anthropic":{"models":{"claude-opus-5-5":{}}}}}` {
+		t.Errorf("opencode.json for a model the catalog has: %s", got)
+	}
+	f = harness.Files{Home: filepath.Dir(filepath.Dir(filepath.Dir(path))), Model: opencode.Defaults.Model}
 	own := `{"$schema":"https://opencode.ai/config.json","provider":{"anthropic":{"models":{"` + id + `":{"name":"mine"}}}}}`
-	os.WriteFile(path, []byte(own), 0o644)
+	if err := os.WriteFile(path, []byte(own), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if err := opencode.WriteHome(f); err != nil {
 		t.Fatal(err)
 	}
