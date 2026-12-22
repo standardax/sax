@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/standardax/sax/internal/rec"
@@ -18,10 +19,19 @@ import (
 // voidFix runs fix with each run's verdict and record from mk, logging the runs' order.
 func voidFix(t *testing.T, n int, mk func(q RunReq) (verdict.Run, *rec.Record)) (FixOutput, []string, string) {
 	t.Helper()
+	return voidFixCfg(t, fixCfg(t, n), mk)
+}
+
+// voidFixCfg is voidFix with cfg.
+func voidFixCfg(t *testing.T, cfg FixConfig, mk func(q RunReq) (verdict.Run, *rec.Record)) (FixOutput, []string, string) {
+	t.Helper()
 	var w bytes.Buffer
+	var mu sync.Mutex // a pair's two runs are made at once
 	var order []string
-	out, err := Fix(context.Background(), &w, fixCfg(t, n), func(_ context.Context, q RunReq) (Result, error) {
+	out, err := Fix(context.Background(), &w, cfg, func(_ context.Context, q RunReq) (Result, error) {
+		mu.Lock()
 		order = append(order, q.Arm+"/"+strconv.Itoa(q.Index))
+		mu.Unlock()
 		v, r := mk(q)
 		if r == nil {
 			r = &rec.Record{}
@@ -63,7 +73,7 @@ func TestVoidInFix(t *testing.T) {
 }
 
 // A void run decides nothing on either side, for every void reason a finished run can carry: its
-// pair is dropped and counted by reason; a void live run's partner isn't run.
+// pair is dropped and counted by reason. Both runs of each pair are made at once, so both are made.
 func TestFixVoidRunsDropTheirPair(t *testing.T) {
 	subs := []string{verdict.SubRateLimit, verdict.SubGuard, verdict.SubStaleGuard, verdict.SubStandIn, verdict.SubReplay,
 		verdict.SubSpendCap, verdict.SubSandbox, verdict.SubKilled, verdict.SubSax, verdict.SubConfig}
@@ -93,7 +103,7 @@ func TestFixVoidRunsDropTheirPair(t *testing.T) {
 					}
 				}
 				cands := strings.Count(strings.Join(order, " "), "candidate/")
-				if side == "baseline" && cands != 0 || side == "candidate" && cands != n {
+				if cands != n {
 					t.Fatalf("candidate runs %d: %v", cands, order)
 				}
 				if out.Baseline.Pass.N != 0 || out.Cand.Pass.N != 0 {
@@ -261,5 +271,40 @@ func TestFixDrops(t *testing.T) {
 	out.Pairs = []fixPair{{Outcome: "dropped", Baseline: fixRun{Void: "guard"}}, {Outcome: "win"}}
 	if FixDroppedLine(out) != "" {
 		t.Fatal("a settled fix needs no dropped line")
+	}
+}
+
+// One run at a time (the case's runs never overlap), a void first run drops its pair before the
+// second is made, whichever side went first; a void second run drops it too.
+func TestFixSerialVoidSkipsTheSecond(t *testing.T) {
+	for _, side := range []string{"baseline", "candidate"} {
+		for _, changeFirst := range []bool{false, true} {
+			cfg := fixCfg(t, 4)
+			cfg.Case.Serial = "the case names Exclusive resources"
+			cfg.changeFirst = func(int) bool { return changeFirst }
+			out, order, _ := voidFixCfg(t, cfg, func(q RunReq) (verdict.Run, *rec.Record) {
+				if q.Arm == side {
+					return checkRun(false, verdict.Fault{Kind: verdict.FaultSetup, Subkind: verdict.SubRateLimit, Effect: verdict.FaultVoid, Note: "ours"}), nil
+				}
+				return checkRun(true), nil
+			})
+			first := "baseline"
+			if changeFirst {
+				first = "candidate"
+			}
+			other := map[string]string{"baseline": "candidate", "candidate": "baseline"}[side]
+			runs := strings.Count(strings.Join(order, " "), other+"/")
+			if first == side && runs != 0 || first != side && runs != 4 {
+				t.Errorf("%s void, %s first: %d %s runs: %v", side, first, runs, other, order)
+			}
+			if out.Direction != "not_settled" || out.VoidPairs != 4 || len(out.Pairs) != 4 {
+				t.Errorf("%s void, %s first: %+v", side, first, out.Pairs)
+			}
+			for _, p := range out.Pairs {
+				if p.Outcome != "dropped" || p.Ran == "" {
+					t.Errorf("%s void, %s first: pair %+v", side, first, p)
+				}
+			}
+		}
 	}
 }

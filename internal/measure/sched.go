@@ -32,7 +32,10 @@ import (
 // job is one run the scheduler may start.
 type job struct {
 	scopes []string // the caps it counts toward ("" never: use gate scopes such as "budget")
-	perRun float64  // its own limit (Limits.USD), 0 for none
+	perRun float64  // its own limit (Limits.USD), 0 for none: each run's, when it makes several
+	// runs is how many runs the job makes at once (fix's pair: 2); 0 or 1 for one. Its cap starts
+	// at perRun for each, and its run splits what it's given between them.
+	runs int
 	// reserve is what the job spends after its run's own cap is checked (a pick run's classifier):
 	// it starts only when its share of what's left of every cap is more than reserve, and its
 	// run's own cap is that share less reserve (run is given the whole share).
@@ -131,6 +134,9 @@ func (g *spendGate) admit(j *job, free, inflight int) (v gateVerdict, capUSD flo
 	if !(capUSD >= 0) || math.IsInf(capUSD, 0) {
 		g.unknown["run"] = "its per-run limit isn't a number of dollars"
 		return gateStop, 0, false, "budget", fmt.Sprintf("a run's spend limit ($%v) isn't zero or more dollars", capUSD)
+	}
+	if j.runs > 1 {
+		capUSD *= float64(j.runs)
 	}
 	for _, sc := range j.scopes {
 		c := g.caps[sc]

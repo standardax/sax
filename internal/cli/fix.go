@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/measure"
@@ -201,14 +202,19 @@ func RunFix(ctx context.Context, w io.Writer, s *suite.Suite, a FixArgs, run run
 	cfg.Before = a.O.preflight.check
 	// The cassette is made only once the checks in Fix pass; it's the proxy's alone, so owner-only.
 	inner := FixRuns(s, a.O, arms, cands.record, run)
+	// A pair's two runs call it at once.
+	var mkMu sync.Mutex
 	made := false
 	runs := func(ctx context.Context, q measure.RunReq) (measure.Result, error) {
+		mkMu.Lock()
 		if !made {
 			if err := os.MkdirAll(cas, 0o700); err != nil {
+				mkMu.Unlock()
 				return measure.Result{}, err
 			}
 			made = true
 		}
+		mkMu.Unlock()
 		return inner(ctx, q)
 	}
 	out, err := measure.Fix(ctx, w, cfg, runs)

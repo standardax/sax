@@ -55,7 +55,9 @@ a success), that sets a header the proxy computes (`Content-Length`, `Content-En
 1. A recording run (`<run-dir>/record/0`) fills the **cassette**: every page the agent reads on the vendor's hosts and
    your change's is recorded once and replayed identically to both arms, so only your change differs. Other
    hosts, and a page read again in the same run (polling), are live.
-2. Pairs run one at a time: live (`baseline/<i>`), then your change (`candidate/<i>`), on the same wording.
+2. Pairs run one at a time, each pair's live run (`baseline/<i>`) and your change's (`candidate/<i>`) at the same
+   time, on the same wording, so neither goes first. A case whose runs never overlap (`Exclusive`, a stored MCP
+   OAuth token) runs them one after the other, the first chosen at random.
 3. After each pair, the e-value on discordant pairs, `E = 2^m / ((m+1) · C(m, W))` (W pairs only your change
    passed, m pairs where the arms differ), decides: fix stops once `E ≥ 20`, or after `-n` pairs. Stopping at
    `E ≥ 20` keeps the false-positive rate at or under 5% however often it's checked; all wins stop at the 8th pair.

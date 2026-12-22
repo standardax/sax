@@ -1249,6 +1249,7 @@ FixOutput is fix.json.
 | `estimate` | object (`results.FixEstimate`) | the cost estimate printed before the runs |
 | `record_run`, omitempty | object (`results.FixRun`) or null | the recording run that filled the cassette |
 | `pairs` | array of object (`results.FixPair`) | each baseline and candidate pair, in order |
+| `pairs_ran`, omitempty | string | PairsRan is how the pairs ran: "together" (each pair's baseline and candidate runs made at once, so neither goes first) or "one_at_a_time" (the case's runs never overlap, an Exclusive resource or a stored MCP OAuth token: each pair's runs one after the other, the first chosen at random; FixPair.Ran says which). Empty in a fix.json from before: the baseline, then the candidate. |
 | `stopped` | string | why fix stopped |
 | `stopped_early` | boolean | the e-value reached measure.FixStop (20) before -n pairs |
 | `baseline` | object (`results.FixArmReport`) | the baseline arm's runs |
@@ -1331,7 +1332,8 @@ FixPair is a baseline run and its candidate run.
 | `i` | number | the pair's index, from 1 |
 | `baseline` | object (`results.FixRun`) | the baseline's run |
 | `candidate` | object (`results.FixRun`) | the candidate's run |
-| `outcome` | string | Outcome is "tie", "win" (only the candidate passed), "loss" (only the baseline passed) or "dropped" (a run errored, was incomplete or was void: FixRun.Void) or "unpaired" (fix stopped before the candidate ran; left out of the arms' rates). |
+| `outcome` | string | Outcome is "tie", "win" (only the candidate passed), "loss" (only the baseline passed) or "dropped" (a run errored, was incomplete or was void: FixRun.Void; one run of a pair run one at a time drops it before the other is run) or "unpaired" (fix stopped before the pair's other run; left out of the arms' rates). The run that wasn't made has no Dir. |
+| `ran`, omitempty | string | Ran is how the pair ran: "together" (both runs at once), "live_first" or "change_first" (one at a time, FixOutput.PairsRan). Empty in a fix.json from before: live first. |
 
 ### `results.FixArmReport`
 

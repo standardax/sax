@@ -974,8 +974,12 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   spend as they run, as the suite's `Budget` does, the lower of the two (`TestMaxUSDCapsTheRuns`), and a run of
   `run` or `fix` starts only on a share of what's left that covers what it's expected to cost
   (`TestRepeatExpectedAdmission`); in `fix`, once it has made a complete, priced run, what its runs have cost on
-  average, and a baseline only when what's left covers its pair (`TestFixUnderTheBudget`,
-  `TestFixBudgetStopsBeforePair`).
+  average, and a pair only when what's left covers it (`TestFixUnderTheBudget`,
+  `TestFixBudgetStopsBeforePair`). A `fix` pair's two runs are made at once, each capped at half the pair's share
+  of the budget and of a vendor budget, both counted (`TestFixPairRunsAtOnce`, `TestFixPairSplitsVendorBudget`); a
+  case whose runs never overlap (`Exclusive`, a stored MCP OAuth token) runs them one at a time in a random order
+  (`TestFixSerialPairs`, `TestCaseInfoSerial`), and a cassette's first entry for a key stays when two proxies store
+  it at once (`TestCassetteFirstWriterWinsAcrossProxies`).
 - Under a plan (`-plan`), a command is capped at what's left of the person's number (or its `-max-usd`, the lower),
   commands at once never hold more than the plan has, a killed command's hold counts as spent, and what each spent
   is recorded; a plan whose money is spent refuses every command (exit 3). A model with no price, a harness, model,

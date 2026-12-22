@@ -453,3 +453,46 @@ func TestFixLivePackageFlags(t *testing.T) {
 		}
 	}
 }
+
+// A pair run one at a time says which of its runs were made, whichever side went first: the run
+// fix.json lists without its folder is not_tested, and the unpaired fact names that side.
+func TestFixPairRanEitherSide(t *testing.T) {
+	ran := runfiles.FixRun{Dir: "/f/candidate/1", Passed: true}
+	for _, c := range []struct {
+		p            runfiles.FixPair
+		live, change bool
+	}{
+		{runfiles.FixPair{I: 0, Baseline: runfiles.FixRun{Dir: "/f/baseline/0"}, Candidate: ran, Outcome: "win"}, true, true},
+		{runfiles.FixPair{I: 1, Candidate: ran, Outcome: "unpaired", Ran: runfiles.RanChangeFirst}, false, true},
+		{runfiles.FixPair{I: 2, Candidate: runfiles.FixRun{Dir: "/f/candidate/2", Void: "rate limit"}, Outcome: "dropped", Ran: runfiles.RanChangeFirst}, false, true},
+		{runfiles.FixPair{I: 3, Baseline: runfiles.FixRun{Dir: "/f/baseline/3"}, Outcome: "unpaired"}, true, false},
+		// A file written by hand, naming no folder: as fix once ran them.
+		{runfiles.FixPair{I: 4, Outcome: "unpaired"}, true, false},
+		{runfiles.FixPair{I: 5, Outcome: "tie"}, true, true},
+	} {
+		if l, ch := pairRan(c.p); l != c.live || ch != c.change {
+			t.Errorf("pair %d: ran %v %v, want %v %v", c.p.I, l, ch, c.live, c.change)
+		}
+	}
+	out := &runfiles.FixOutput{Case: "use/x", Harness: "claude-code", PairsRan: runfiles.PairsOneAtATime, Pairs: []runfiles.FixPair{
+		{I: 0, Candidate: ran, Outcome: "unpaired", Ran: runfiles.RanChangeFirst},
+		{I: 1, Candidate: runfiles.FixRun{Dir: "/f/candidate/1", Incomplete: "the sandbox went away"}, Outcome: "dropped", Ran: runfiles.RanChangeFirst},
+	}}
+	v := fixView{dir: t.TempDir(), out: out}
+	rows := v.pairRows()
+	if rows[0].Live != "not_tested" || rows[0].YourChange != "pass" || rows[1].Live != "not_tested" || rows[1].YourChange != "void" {
+		t.Fatalf("rows %+v", rows)
+	}
+	if !slices.ContainsFunc(rows[0].Facts, func(f clicontract.Fact) bool {
+		return f.Text == "live: not run (the fix stopped before it); left out of the result"
+	}) {
+		t.Errorf("facts %+v", rows[0].Facts)
+	}
+	o, err := v.pairOutput("2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := o.Data.Attempts; len(a) != 2 || a[0].State != "not_tested" || a[0].Facts[0].Text != "live: not run (the pair's other run dropped it first)" || a[1].State != "void" {
+		t.Errorf("--pair 2: %+v", a)
+	}
+}
