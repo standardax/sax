@@ -147,8 +147,7 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	notes := append([]string{}, t.notes...)
 	if verb && err == nil {
-		g.shown = withoutGlobals(typed) // a new form's JSON names it as typed, never its internal form
-		g.typedQuick = g.quick && quickOn(typed)
+		g.shown, g.typedQuick = withoutGlobals(typed), g.quick && quickOn(typed) // a new form's JSON names it as typed, never its internal form
 	}
 	given := args
 	var deprecated []string

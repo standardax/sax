@@ -37,7 +37,7 @@ func readExampleAt(t *testing.T, sub string) string {
 }
 
 // shellSplit is line's words as sh splits them: spaces separate, a single-quoted part is literal
-// ('\'' is a quote inside one). Enough for the lines sax prints (shellWord's quoting).
+// ('\” is a quote inside one). Enough for the lines sax prints (shellWord's quoting).
 func shellSplit(t *testing.T, line string) []string {
 	t.Helper()
 	var words []string
@@ -84,7 +84,7 @@ func nextPlanOf(t *testing.T, line []string) clicontract.Output {
 	return o
 }
 
-// TestNextCommandRunsAsPrinted (#439): a dry run's next command, with the cap swapped for --dry-run, runs from the
+// TestNextCommandRunsAsPrinted: a dry run's next command, with the cap swapped for --dry-run, runs from the
 // same folder and plans the same, for a config named with a folder, an absolute path and a path with a space:
 // the config's path and --quick are kept.
 func TestNextCommandRunsAsPrinted(t *testing.T) {
@@ -141,7 +141,7 @@ func TestNextCommandRunsAsPrinted(t *testing.T) {
 	}
 }
 
-// TestFixedNextCommandsNameTheConfig (#439): the fixed next commands of doctor, validate and an approval name the
+// TestFixedNextCommandsNameTheConfig: the fixed next commands of doctor, validate and an approval name the
 // line's config; with none named they're as before.
 func TestFixedNextCommandsNameTheConfig(t *testing.T) {
 	shown := []string{"doctor", "--config", "my sax/sax.yaml"}

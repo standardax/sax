@@ -639,7 +639,7 @@ func (u *useRun) fixNext(c, h, cfg string) clicontract.Next {
 func round2(x float64) float64 { v, _ := strconv.ParseFloat(fmt.Sprintf("%.2f", x), 64); return v }
 
 // withConfig is cmd, a sax command that reads the config (sax validate, sax config …), with the line's
-// --config when it named one: a fixed next command runs on the config the line ran on (#439).
+// --config when it named one: a fixed next command runs on the config the line ran on.
 func withConfig(cmd string, shown []string) string {
 	if !strings.HasPrefix(cmd, "sax validate") && !strings.HasPrefix(cmd, "sax config ") {
 		return cmd

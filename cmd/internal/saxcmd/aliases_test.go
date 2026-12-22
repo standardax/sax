@@ -432,8 +432,8 @@ func TestKindOfFile(t *testing.T) {
 	}
 }
 
-// TestShownLine: a line keeps a config's path as typed in every spelling, shell-quoted (#439: it's run as
-// printed); a deprecation note's form names it by its base name; an argument with a space is quoted.
+// TestShownLine: a line keeps a config's path as typed in every spelling, shell-quoted: it's run as
+// printed; a deprecation note's form names it by its base name; an argument with a space is quoted.
 func TestShownLine(t *testing.T) {
 	line := []string{"suite", "-config", "/a/b/vendor.json", "--config=/c/my d/sax.yaml", "--", "run", "-label", "a b"}
 	if got, want := shownLine(line), `sax suite -config /a/b/vendor.json --config='/c/my d/sax.yaml' -- run -label "a b"`; got != want {

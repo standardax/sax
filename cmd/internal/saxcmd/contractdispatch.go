@@ -111,7 +111,7 @@ func contractCommandNames() string {
 type contractLine struct {
 	shown []string
 	// quick is --quick as typed: shown has it taken out with the other global flags, and a line to
-	// run again needs it (sax test use --quick names no case without it, #439).
+	// run again needs it (sax test use --quick names no case without it).
 	quick      bool
 	verbose    bool
 	subject    string

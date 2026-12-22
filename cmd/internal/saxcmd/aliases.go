@@ -759,7 +759,7 @@ func deprecationNote(old, now []string) string {
 func shownLine(args []string) string { return shownLineAs(invokedAs, args) }
 
 // shownLineAs is shownLine under the command name name: the next commands sax prints are run as given, so a
-// config's path is kept as typed (#439).
+// config's path is kept as typed.
 func shownLineAs(name string, args []string) string { return shownLineWith(name, args, false) }
 
 // shownLineWith is a command line as shown; short names a config by its base name (a deprecation note's
