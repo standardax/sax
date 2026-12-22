@@ -35,13 +35,16 @@ func readFixOnDisk(t *testing.T, dir string) fixOnDisk {
 	if errors.Is(err, os.ErrNotExist) {
 		return d
 	}
+	// Errorf, never Fatal: a fake runner calls it from a pair's run goroutines.
 	if err != nil {
-		t.Fatal(err)
+		t.Error(err)
+		return d
 	}
 	d.raw = b
 	d.partial = &FixOutput{}
 	if err := json.Unmarshal(b, d.partial); err != nil {
-		t.Fatalf("%s: %v", fixPartialFile, err)
+		t.Errorf("%s: %v", fixPartialFile, err)
+		d.partial = nil
 	}
 	return d
 }
