@@ -1249,12 +1249,14 @@ FixOutput is fix.json.
 | `estimate` | object (`results.FixEstimate`) | the cost estimate printed before the runs |
 | `record_run`, omitempty | object (`results.FixRun`) or null | the recording run that filled the cassette |
 | `pairs` | array of object (`results.FixPair`) | each baseline and candidate pair, in order |
+| `pairs_ran`, omitempty | string | PairsRan is how the pairs ran: "together" (each pair's baseline and candidate runs made at once, so neither goes first) or "one_at_a_time" (the case's runs never overlap, an Exclusive resource or a stored MCP OAuth token: each pair's runs one after the other, the first chosen at random; FixPair.Ran says which). Empty in a fix.json from before: the baseline, then the candidate. |
 | `stopped` | string | why fix stopped |
 | `stopped_early` | boolean | the e-value reached measure.FixStop (20) before -n pairs |
 | `baseline` | object (`results.FixArmReport`) | the baseline arm's runs |
 | `candidate` | object (`results.FixArmReport`) | the candidate arm's runs |
 | `difference` | object (`results.FixDiff`) | Difference is the candidate's pass rate minus the baseline's, with its Newcombe-Wilson 95% interval (over each arm's complete runs). |
 | `changes`, omitempty | array of object (`results.AssertionDelta`) | Changes are what changed, Passed then each assertion: the baseline's and the candidate's rates, the difference and its direction (the report's "What changed"). |
+| `changes_compared`, omitempty | number | ChangesCompared is how many of Changes had runs in both arms: the rows Holm's adjustment of their settled ran over. Absent from a fix.json written before the adjustment, whose settled read each row's interval alone, and when no row was compared (nothing settles then either). |
 | `void_pairs`, omitempty | number | VoidPairs are the pairs dropped because a run was void (FixRun.Void): the test's own faults, which decide nothing. |
 | `void_reasons`, omitempty | object: string keys to number | VoidReasons are the void pairs by what made a run void (the live run's when both were). |
 | `wins` | number | pairs only the candidate passed |
@@ -1288,6 +1290,7 @@ FixManifest is what the candidate changes: every overlay with its files' hashes,
 | `packages`, omitempty | array of object (`results.FixManifestPackage`) | -package packages |
 | `skills`, omitempty | array of object (`results.FixManifestSkill`) | -skill skills |
 | `files`, omitempty | array of object (`results.FixManifestFiles`) | -files files |
+| `no_live_package`, omitempty | boolean | NoLivePackage: -no-live-package, the live runs started without the -package packages (a case testing whether agents find the package); fix's notes warn that a better result may only mean the package was installed for the candidate. |
 
 ### `results.FixEstimate`
 
@@ -1329,7 +1332,8 @@ FixPair is a baseline run and its candidate run.
 | `i` | number | the pair's index, from 1 |
 | `baseline` | object (`results.FixRun`) | the baseline's run |
 | `candidate` | object (`results.FixRun`) | the candidate's run |
-| `outcome` | string | Outcome is "tie", "win" (only the candidate passed), "loss" (only the baseline passed) or "dropped" (a run errored, was incomplete or was void: FixRun.Void) or "unpaired" (fix stopped before the candidate ran; left out of the arms' rates). |
+| `outcome` | string | Outcome is "tie", "win" (only the candidate passed), "loss" (only the baseline passed) or "dropped" (a run errored, was incomplete or was void: FixRun.Void; one run of a pair run one at a time drops it before the other is run) or "unpaired" (fix stopped before the pair's other run; left out of the arms' rates). The run that wasn't made has no Dir. |
+| `ran`, omitempty | string | Ran is how the pair ran: "together" (both runs at once), "live_first" or "change_first" (one at a time, FixOutput.PairsRan). Empty in a fix.json from before: live first. |
 
 ### `results.FixArmReport`
 
@@ -1372,7 +1376,8 @@ AssertionDelta is one row of what changed: Passed (the run's verdict) or an asse
 | `candidate` | object (`results.Proportion`) | and in the candidate runs |
 | `delta` | object (`results.FixDiff`) | candidate minus base, with its interval |
 | `direction` | string | "up", "down", "same", "new" or "gone" |
-| `settled`, omitempty | boolean | Settled: the interval leaves out 0. Descriptive only for an arm fix stopped early. |
+| `settled`, omitempty | boolean | Settled: the rates differ at 5% after Holm's adjustment for every row compared (Fisher's exact test of each row, adjusted over the rows with runs on both sides: report -compare's rows_compared, fix.json's changes_compared), so a chance difference among many rows isn't called. The interval alone isn't enough. Descriptive only for an arm fix stopped early, and fix's paired runs are read here as independent. |
+| `p_adjusted`, omitempty | number or null | PAdjusted is the row's Holm-adjusted p-value (Settled when at most 0.05); none for a row not compared (new, gone, or no runs on either side). |
 
 ### `results.FixPagesReach`
 
@@ -1417,6 +1422,7 @@ FixManifestPackage is one -package with its file's hash.
 | `name` | string | the package's name |
 | `version`, omitempty | string | the version the registry has |
 | `file`, omitempty | string | or the file (an absolute path) |
+| `released`, omitempty | string | Released is the version the live runs installed (the registry's latest release, or -live-package's), so the pair differs only in the version; empty with -no-live-package, and in a fix.json from before the live side had it. |
 | `sha256`, omitempty | string | the file's |
 
 ### `results.FixManifestSkill`

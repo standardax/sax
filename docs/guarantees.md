@@ -974,8 +974,14 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   spend as they run, as the suite's `Budget` does, the lower of the two (`TestMaxUSDCapsTheRuns`), and a run of
   `run` or `fix` starts only on a share of what's left that covers what it's expected to cost
   (`TestRepeatExpectedAdmission`); in `fix`, once it has made a complete, priced run, what its runs have cost on
-  average, and a baseline only when what's left covers its pair (`TestFixUnderTheBudget`,
-  `TestFixBudgetStopsBeforePair`).
+  average, and a pair only when what's left covers it (`TestFixUnderTheBudget`,
+  `TestFixBudgetStopsBeforePair`). A `fix` pair's two runs are made at once, each capped at half the pair's share
+  of the budget and of a vendor budget, both counted (`TestFixPairRunsAtOnce`, `TestFixPairSplitsVendorBudget`); a
+  case whose runs never overlap (`Exclusive`, a stored MCP OAuth token), or a fix given `-serial-pairs` (a config's
+  `limits.parallel` of 1 passes it), runs them one at a time in a random order (`TestFixSerialPairs`,
+  `TestCaseInfoSerial`, `TestFixSerialPairsFlag`, `TestConfigParallel`); under a vendor budget a pair starts only
+  when what's left covers twice its runs' average vendor spend (`TestVendorBudgetInSelectionsAndFix`); and a
+  cassette's first entry for a key stays when two proxies store it at once (`TestCassetteFirstWriterWinsAcrossProxies`).
 - Under a plan (`-plan`), a command is capped at what's left of the person's number (or its `-max-usd`, the lower),
   commands at once never hold more than the plan has, a killed command's hold counts as spent, and what each spent
   is recorded; a plan whose money is spent refuses every command (exit 3). A model with no price, a harness, model,
@@ -2093,7 +2099,8 @@ real values, as a Go suite's `World.Reset` does, and keep these limits:
   deliverable it fails without a model call. A command that only reads, lists, lints or writes the file isn't a run
   of it (`TestJudgedOutcome`, `TestDeliverableRuns`). It's refused negated, as a condition, or beside another
   deciding judge (`TestJudgedOutcomeRules`). It's calibrated only by a person's labels of runs it graded, agreeing on
-  every one with at least one pass and one fail (`TestJudgedOutcomeCalibration`, `TestCalibrate`), and a labels
+  every one with at least 5 pass and 5 fail; with fewer, the summary says how many it agreed with, never a checked
+  judge (`TestJudgedOutcomeCalibration`, `TestCalibrate`, `TestBriefJudgeTooFewLabels`), and a labels
   file that isn't a regular file, doesn't read, names a run twice or none counts no label (`TestReadLabels`). A judge
   is a require of its own, never part of `both` or `either`, and an outcome a judge took part in is decided by it: its
   runs read the outcome checked only once the judge is calibrated, whatever read the program's output beside it

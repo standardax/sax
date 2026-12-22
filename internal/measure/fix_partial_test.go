@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/standardax/sax/internal/rec"
@@ -56,15 +57,20 @@ func counted(out FixOutput) int {
 	return n
 }
 
-// fix.partial.json is saved after the recording run and after every arm's run, with the pairs so
-// far, each baseline whose candidate hasn't run listed as unpaired: what a fix killed before its
-// next run leaves. fix.json is written only at the end, and fix.partial.json removed then.
+// fix.partial.json is saved after the recording run and after every pair (every run, when a pair's
+// runs are made one at a time), with the pairs so far, a run whose partner hasn't run listed as
+// unpaired: what a fix killed before its next run leaves. fix.json is written only at the end, and
+// fix.partial.json removed then.
 func TestFixSavesPartial(t *testing.T) {
 	cfg := fixCfg(t, 4)
+	var mu sync.Mutex
 	seen := map[string]fixOnDisk{}
 	f := &fixFake{pass: func(q RunReq) bool { return q.Arm == "candidate" || q.Index == 2 }, cost: 0.25}
 	run := func(ctx context.Context, q RunReq) (Result, error) {
-		seen[q.Arm+"/"+strconv.Itoa(q.Index)] = readFixOnDisk(t, cfg.Dir)
+		d := readFixOnDisk(t, cfg.Dir)
+		mu.Lock()
+		seen[q.Arm+"/"+strconv.Itoa(q.Index)] = d
+		mu.Unlock()
 		return f.run(ctx, q)
 	}
 	var w bytes.Buffer
@@ -76,31 +82,32 @@ func TestFixSavesPartial(t *testing.T) {
 		t.Errorf("before the recording run: %+v", d)
 	}
 	for k := 0; k < 4; k++ {
-		// Killed as baseline k starts: k pairs, and no fix.json.
-		d := seen["baseline/"+strconv.Itoa(k)]
-		if d.final || d.partial == nil {
-			t.Fatalf("before baseline %d: fix.json %v, partial %v", k, d.final, d.partial != nil)
-		}
-		p := *d.partial
-		if !p.Partial || len(p.Pairs) != k || counted(p) != k || p.Record == nil || p.Stopped != "" || p.Direction != "not_settled" {
-			t.Errorf("before baseline %d: %+v", k, p)
-		}
-		if p.Baseline.Pass.N != k || p.Cand.Pass.N != k || p.SchemaVersion != verdict.SchemaVersion {
-			t.Errorf("before baseline %d: arms %+v %+v", k, p.Baseline.Pass, p.Cand.Pass)
-		}
-		wins := 0
-		for i := 0; i < k; i++ {
-			if i != 2 {
-				wins++
+		// Killed as pair k starts (both its runs at once): k pairs, and no fix.json.
+		for _, arm := range []string{"baseline", "candidate"} {
+			d := seen[arm+"/"+strconv.Itoa(k)]
+			if d.final || d.partial == nil {
+				t.Fatalf("before %s %d: fix.json %v, partial %v", arm, k, d.final, d.partial != nil)
 			}
-		}
-		if p.Wins != wins || p.Losses != 0 || p.EValue != PairedEValue(wins, 0) {
-			t.Errorf("before baseline %d: %d wins, %d losses, e-value %v", k, p.Wins, p.Losses, p.EValue)
-		}
-		// Killed as candidate k starts: baseline k is listed, unpaired and out of the rates.
-		c := seen["candidate/"+strconv.Itoa(k)].partial
-		if c == nil || len(c.Pairs) != k+1 || c.Pairs[k].Outcome != "unpaired" || c.Pairs[k].I != k || counted(*c) != k || c.Baseline.Pass.N != k {
-			t.Errorf("before candidate %d: %+v", k, c)
+			p := *d.partial
+			if !p.Partial || len(p.Pairs) != k || counted(p) != k || p.Record == nil || p.Stopped != "" || p.Direction != "not_settled" ||
+				p.PairsRan != PairsTogether {
+				t.Errorf("before %s %d: %+v", arm, k, p)
+			}
+			if p.Baseline.Pass.N != k || p.Cand.Pass.N != k || p.SchemaVersion != verdict.SchemaVersion {
+				t.Errorf("before %s %d: arms %+v %+v", arm, k, p.Baseline.Pass, p.Cand.Pass)
+			}
+			wins := 0
+			for i := 0; i < k; i++ {
+				if i != 2 {
+					wins++
+				}
+				if p.Pairs[i].Ran != RanTogether {
+					t.Errorf("pair %d ran %q", i, p.Pairs[i].Ran)
+				}
+			}
+			if p.Wins != wins || p.Losses != 0 || p.EValue != PairedEValue(wins, 0) {
+				t.Errorf("before %s %d: %d wins, %d losses, e-value %v", arm, k, p.Wins, p.Losses, p.EValue)
+			}
 		}
 	}
 	end := readFixOnDisk(t, cfg.Dir)
@@ -120,6 +127,29 @@ func TestFixSavesPartial(t *testing.T) {
 	if strings.Contains(w.String(), fixPartialFile) {
 		t.Errorf("fix said something of %s:\n%s", fixPartialFile, w.String())
 	}
+
+	// One at a time (the case's runs never overlap), your change first in every pair: killed as
+	// live k starts, your change's run k is listed, unpaired and out of the rates.
+	cfg = fixCfg(t, 3)
+	cfg.Case.Serial = "the case names Exclusive resources"
+	cfg.changeFirst = func(int) bool { return true }
+	seen = map[string]fixOnDisk{}
+	f = &fixFake{pass: func(q RunReq) bool { return q.Arm == "candidate" }, cost: 0.25}
+	if _, err := Fix(context.Background(), &bytes.Buffer{}, cfg, run); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := strings.Join(f.order, " "), "record/0 candidate/0 baseline/0 candidate/1 baseline/1 candidate/2 baseline/2"; got != want {
+		t.Fatalf("order %s", got)
+	}
+	for k := 0; k < 3; k++ {
+		c := seen["baseline/"+strconv.Itoa(k)].partial
+		if c == nil || len(c.Pairs) != k+1 || counted(*c) != k || c.Baseline.Pass.N != k || c.PairsRan != PairsOneAtATime {
+			t.Fatalf("before live %d: %+v", k, c)
+		}
+		if u := c.Pairs[k]; u.Outcome != "unpaired" || u.I != k || u.Ran != RanChangeFirst || u.Baseline.Dir != "" || u.Candidate.Dir == "" {
+			t.Errorf("before live %d: pair %+v", k, u)
+		}
+	}
 }
 
 // A fix whose e-value settles saves the stop in fix.partial.json with the pair that settled it; a
@@ -127,16 +157,20 @@ func TestFixSavesPartial(t *testing.T) {
 // reads a cell's fix.json as finished, a cap's stop included).
 func TestFixPartialStops(t *testing.T) {
 	cfg := fixCfg(t, 20)
+	var mu sync.Mutex // a pair's two runs are made at once
 	var last fixOnDisk
 	f := &fixFake{pass: func(q RunReq) bool { return q.Arm == "candidate" }}
 	run := func(ctx context.Context, q RunReq) (Result, error) {
-		last = readFixOnDisk(t, cfg.Dir)
+		d := readFixOnDisk(t, cfg.Dir)
+		mu.Lock()
+		last = d
+		mu.Unlock()
 		return f.run(ctx, q)
 	}
 	if _, err := Fix(context.Background(), &bytes.Buffer{}, cfg, run); err != nil {
 		t.Fatal(err)
 	}
-	// The last run started was candidate 7: 7 pairs saved, the 8th settled it after.
+	// The last runs started were pair 7's: 7 pairs saved, the 8th settled it after.
 	if p := last.partial; p == nil || counted(*p) != 7 || p.Stopped != "" {
 		t.Errorf("before the last run: %+v", p)
 	}
@@ -164,7 +198,10 @@ func TestFixPartialStops(t *testing.T) {
 	f = &fixFake{pass: func(q RunReq) bool { return q.Arm == "candidate" }}
 	run = func(c context.Context, q RunReq) (Result, error) {
 		if q.Arm == "candidate" && q.Index == 2 {
-			last = readFixOnDisk(t, cfg.Dir)
+			d := readFixOnDisk(t, cfg.Dir)
+			mu.Lock()
+			last = d
+			mu.Unlock()
 			cancel()
 		}
 		return f.run(c, q)
@@ -189,6 +226,8 @@ func TestFixPartialStops(t *testing.T) {
 // fix.json beside it (a fix that couldn't remove it), fix.json is read.
 func TestReportPartialFixFolder(t *testing.T) {
 	cfg := fixCfg(t, 4)
+	cfg.Case.Serial = "the case names Exclusive resources" // one run at a time, live first
+	cfg.changeFirst = func(int) bool { return false }
 	var snap []byte
 	f := &fixFake{pass: func(q RunReq) bool { return q.Arm == "candidate" }}
 	run := func(ctx context.Context, q RunReq) (Result, error) {

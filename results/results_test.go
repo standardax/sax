@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -317,8 +318,21 @@ func TestOutcomeOf(t *testing.T) {
 	fail := o
 	fail.Dir, fail.Verdict, fail.Outcome, fail.Judge = "use/x/codex/1", "failed", "failed", &OutcomeJudge{Criteria: o.Judge.Criteria, Model: "m", Graded: true}
 	outs := []RunOutcome{o, fail}
-	if cal := Calibrate(outs, map[string]string{"use/x/codex/0": "pass", "use/x/codex/1": "fail"}); len(cal) != 1 || !cal[0].Calibrated || !outs[0].OutcomeChecked {
-		t.Errorf("%+v %+v", cal, outs)
+	labels := map[string]string{"use/x/codex/0": "pass", "use/x/codex/1": "fail"}
+	if cal := Calibrate(outs, labels); len(cal) != 1 || cal[0].Calibrated || outs[0].OutcomeChecked || cal[0].Agreed != 2 {
+		t.Errorf("one label of each calibrates nothing: %+v %+v", cal, outs)
+	}
+	for i := 2; i < 2*MinCalibrationLabels; i++ {
+		x := o
+		if i%2 == 1 {
+			x = fail
+		}
+		x.Dir = "use/x/codex/" + strconv.Itoa(i)
+		outs = append(outs, x)
+		labels[x.Dir] = map[bool]string{true: "pass", false: "fail"}[i%2 == 0]
+	}
+	if cal := Calibrate(outs, labels); len(cal) != 1 || !cal[0].Calibrated || !outs[0].OutcomeChecked {
+		t.Errorf("five of each: %+v %+v", cal, outs)
 	}
 }
 

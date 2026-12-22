@@ -2,6 +2,7 @@ package saxcmd
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -39,16 +40,44 @@ func writeCaseRun(t *testing.T, runDir, dir string, judgePass bool, incomplete s
 }
 
 // outcomes reads a run folder's case outcomes and the person's labels: a judge that agreed with a
-// pass and a fail label is calibrated and its runs outcome-checked; an incomplete run is left out.
+// pass and a fail label is not calibrated yet, and says what it needs; with five of each, all
+// agreeing, it is, and its runs are outcome-checked; an incomplete run is left out.
 func TestCaseOutcomesCommand(t *testing.T) {
 	dir := t.TempDir()
 	writeCaseRun(t, dir, "use/report/codex/0", true, "")
 	writeCaseRun(t, dir, "use/report/codex/1", false, "")
 	writeCaseRun(t, dir, "use/report/codex/2", true, "timeout: the run passed its limit")
-	if err := os.WriteFile(filepath.Join(dir, "labels.json"), []byte(`{"labels": [{"run": "use/report/codex/0", "outcome": "pass"}, {"run": "use/report/codex/1", "outcome": "fail"}]}`), 0o600); err != nil {
-		t.Fatal(err)
+	writeLabels := func(n int) {
+		var ls []string
+		for i := 0; i < n; i++ {
+			d, o := i, "pass"
+			switch {
+			case i == 1:
+				o = "fail"
+			case i >= 2:
+				d = i + 1 // run 2 is incomplete
+				if i%2 == 1 {
+					o = "fail"
+				}
+			}
+			ls = append(ls, fmt.Sprintf(`{"run": "use/report/codex/%d", "outcome": %q}`, d, o))
+		}
+		if err := os.WriteFile(filepath.Join(dir, "labels.json"), []byte(`{"labels": [`+strings.Join(ls, ", ")+`]}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
+	writeLabels(2)
 	var out, errb strings.Builder
+	if code := runOutcomesCmd([]string{"-run-dir", dir}, &out, &errb); code != 0 || !strings.Contains(out.String(),
+		"use/report: the judge (m) is uncalibrated: it agreed with 2 of 2 person labels (1 pass, 1 fail); calibration needs at least 5 pass and 5 fail labels, all agreeing") ||
+		!strings.Contains(out.String(), "not yet checked") {
+		t.Errorf("too few labels:\n%s", out.String())
+	}
+	for i := 3; i < 11; i++ {
+		writeCaseRun(t, dir, fmt.Sprintf("use/report/codex/%d", i), i%2 == 1, "") // as labeled: odd runs pass
+	}
+	writeLabels(10)
+	out.Reset()
 	if code := runOutcomesCmd([]string{"-run-dir", dir, "-json"}, &out, &errb); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
@@ -56,7 +85,7 @@ func TestCaseOutcomesCommand(t *testing.T) {
 	if err := json.Unmarshal([]byte(out.String()), &got); err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Outcomes) != 2 || got.Incomplete != 1 || len(got.Calibration) != 1 || !got.Calibration[0].Calibrated {
+	if len(got.Outcomes) != 10 || got.Incomplete != 1 || len(got.Calibration) != 1 || !got.Calibration[0].Calibrated {
 		t.Fatalf("%s", out.String())
 	}
 	o := got.Outcomes[0]
@@ -67,7 +96,7 @@ func TestCaseOutcomesCommand(t *testing.T) {
 		t.Errorf("failed run %+v", got.Outcomes[1])
 	}
 	out.Reset()
-	if code := runOutcomesCmd([]string{"-run-dir", dir}, &out, &errb); code != 0 || !strings.Contains(out.String(), "use/report: the judge (m) is calibrated: it agreed with 2 of 2") {
+	if code := runOutcomesCmd([]string{"-run-dir", dir}, &out, &errb); code != 0 || !strings.Contains(out.String(), "use/report: the judge (m) is calibrated: it agreed with 10 of 10 person labels (5 pass, 5 fail)") {
 		t.Errorf("text:\n%s", out.String())
 	}
 	if err := os.WriteFile(filepath.Join(dir, "labels.json"), []byte(`{"labels": [{"run": "use/report/codex/0", "outcome": "yes"}]}`), 0o600); err != nil {

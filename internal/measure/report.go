@@ -18,8 +18,10 @@ import (
 // OutputVersion is the schema version of the JSON report prints (report -json, -failures -json,
 // -compare -json), apart from the run folder's files' (results.SchemaVersion): it goes up when a
 // field changes meaning or a reader of an older version would misread the output. Version 2:
-// -failures -json's samples name their run and turn, and run_context holds them once.
-const OutputVersion = 2
+// -failures -json's samples name their run and turn, and run_context holds them once. Version 3:
+// -compare -json's settled holds after Holm's adjustment for every row compared (rows_compared,
+// each row's p_adjusted), no longer on each row's interval alone.
+const OutputVersion = 3
 
 // report is sax report's output.
 type report struct {

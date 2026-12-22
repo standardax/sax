@@ -417,3 +417,82 @@ func settledAlone(text string) bool {
 	}
 	return strings.Contains(text, "settled")
 }
+
+// A -package fix's change line names both versions (the live runs' released one), or says the
+// live runs had none under --no-live-package; a fix.json from before
+// either keeps the old line.
+func TestFixPackageChangeLines(t *testing.T) {
+	pkg := func(released string) runfiles.FixManifestPackage {
+		return runfiles.FixManifestPackage{FixPackage: runfiles.FixPackage{Manager: "npm", Name: "@acme/sdk", Version: "6.2.0", Released: released}}
+	}
+	for _, c := range []struct {
+		m    runfiles.FixManifest
+		want string
+	}{
+		{runfiles.FixManifest{Packages: []runfiles.FixManifestPackage{pkg("6.1.0")}}, "change: --package npm @acme/sdk at 6.2.0 (live: 6.1.0)"},
+		{runfiles.FixManifest{Packages: []runfiles.FixManifestPackage{pkg("")}, NoLivePackage: true}, "change: --package npm @acme/sdk at 6.2.0 (live: none, --no-live-package)"},
+		{runfiles.FixManifest{Packages: []runfiles.FixManifestPackage{pkg("")}}, "change: --package npm @acme/sdk at 6.2.0"},
+	} {
+		got := changeLines(&runfiles.FixOutput{Manifest: c.m})
+		if !slices.Contains(got, c.want) {
+			t.Errorf("%+v: %q, want %q", c.m, got, c.want)
+		}
+	}
+}
+
+// sax fix reads --no-live-package as a switch and --live-package as taking a value, before or
+// after the case, so neither swallows the case's name.
+func TestFixLivePackageFlags(t *testing.T) {
+	for _, args := range [][]string{
+		{"--no-live-package", "build/status-script", "--package", "npm:@acme/sdk@6.2.0"},
+		{"build/status-script", "--live-package", "npm:@acme/sdk@6.1.0", "--package", "npm:@acme/sdk@6.2.0", "--no-live-package=false"},
+	} {
+		v, err := splitVerb(args, []string{"out"}, []string{"dry-run"}, "fix")
+		if err != nil || len(v.pos) != 1 || v.pos[0] != "build/status-script" {
+			t.Errorf("%q: %+v %v", args, v, err)
+		}
+	}
+}
+
+// A pair run one at a time says which of its runs were made, whichever side went first: the run
+// fix.json lists without its folder is not_tested, and the unpaired fact names that side.
+func TestFixPairRanEitherSide(t *testing.T) {
+	ran := runfiles.FixRun{Dir: "/f/candidate/1", Passed: true}
+	for _, c := range []struct {
+		p            runfiles.FixPair
+		live, change bool
+	}{
+		{runfiles.FixPair{I: 0, Baseline: runfiles.FixRun{Dir: "/f/baseline/0"}, Candidate: ran, Outcome: "win"}, true, true},
+		{runfiles.FixPair{I: 1, Candidate: ran, Outcome: "unpaired", Ran: runfiles.RanChangeFirst}, false, true},
+		{runfiles.FixPair{I: 2, Candidate: runfiles.FixRun{Dir: "/f/candidate/2", Void: "rate limit"}, Outcome: "dropped", Ran: runfiles.RanChangeFirst}, false, true},
+		{runfiles.FixPair{I: 3, Baseline: runfiles.FixRun{Dir: "/f/baseline/3"}, Outcome: "unpaired"}, true, false},
+		// A file written by hand, naming no folder: as fix once ran them.
+		{runfiles.FixPair{I: 4, Outcome: "unpaired"}, true, false},
+		{runfiles.FixPair{I: 5, Outcome: "tie"}, true, true},
+	} {
+		if l, ch := pairRan(c.p); l != c.live || ch != c.change {
+			t.Errorf("pair %d: ran %v %v, want %v %v", c.p.I, l, ch, c.live, c.change)
+		}
+	}
+	out := &runfiles.FixOutput{Case: "use/x", Harness: "claude-code", PairsRan: runfiles.PairsOneAtATime, Pairs: []runfiles.FixPair{
+		{I: 0, Candidate: ran, Outcome: "unpaired", Ran: runfiles.RanChangeFirst},
+		{I: 1, Candidate: runfiles.FixRun{Dir: "/f/candidate/1", Incomplete: "the sandbox went away"}, Outcome: "dropped", Ran: runfiles.RanChangeFirst},
+	}}
+	v := fixView{dir: t.TempDir(), out: out}
+	rows := v.pairRows()
+	if rows[0].Live != "not_tested" || rows[0].YourChange != "pass" || rows[1].Live != "not_tested" || rows[1].YourChange != "void" {
+		t.Fatalf("rows %+v", rows)
+	}
+	if !slices.ContainsFunc(rows[0].Facts, func(f clicontract.Fact) bool {
+		return f.Text == "live: not run (the fix stopped before it); left out of the result"
+	}) {
+		t.Errorf("facts %+v", rows[0].Facts)
+	}
+	o, err := v.pairOutput("2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := o.Data.Attempts; len(a) != 2 || a[0].State != "not_tested" || a[0].Facts[0].Text != "live: not run (the pair's other run dropped it first)" || a[1].State != "void" {
+		t.Errorf("--pair 2: %+v", a)
+	}
+}

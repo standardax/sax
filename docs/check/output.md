@@ -144,9 +144,9 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
     (`--max-usd <cap>`); and `sax report <newer> --case <id>` where `sax report` prints a case's view of that folder.
 - **`sax fix`** (`sax.fix.v1`), from the `fix.json` it wrote, else the `fix.partial.json` it saved before it stopped:
   - `pairs[]`: each pair in order, `live` and `your_change` (`pass`, `fail`, `void` for a run that couldn't be made
-    or observed or that the test's own fault voided (a rate limit, a guard …), `not_tested` for one never run: a void
-    live run's partner isn't run), `outcome` (`change_better`, `live_better`, `both_pass`,
-    `both_fail`, `unpaired`: the fix stopped before your change's run; `dropped`: a run was void), `e` (the e-value
+    or observed or that the test's own fault voided (a rate limit, a guard …), `not_tested` for one never run: in a pair run one at a time, the
+    partner of a first run that was void or incomplete, or of one fix stopped after), `outcome` (`change_better`, `live_better`, `both_pass`,
+    `both_fail`, `unpaired`: the fix stopped before the pair's other run; `dropped`: a run was void), `e` (the e-value
     after the pair), `basis` (JSON only: the passes by what decided them, null without one); on `-v` a fact says why
     each run that didn't pass ended as it did, and the evidence is the pair's folders (`baseline/<i>/`,
     `candidate/<i>/`).

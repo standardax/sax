@@ -260,3 +260,45 @@ func TestByStage(t *testing.T) {
 		t.Errorf("no probe: %+v", s.ByStage.Find)
 	}
 }
+
+// A judge with a person's labels, too few to calibrate it, reads as how many it agreed with, on the
+// Use line and in the limits, never as checked; with none, the limit says it was never checked.
+func TestBriefJudgeTooFewLabels(t *testing.T) {
+	pass := att("report", "codex", "keyed", verdict.StatePass)
+	pass.Proof, pass.PassBasis = runfiles.BasisUncalibratedJudge, runfiles.PassJudgeOnly
+	pass.UncalibratedJudges = []runfiles.JudgeCalibration{{Task: "report", Criteria: "c", Model: "m", Labeled: 3, Agreed: 3, PassLabels: 2, FailLabels: 1}}
+	build := func(a runfiles.SummaryAttempt) string {
+		return Build(Input{Report: &runfiles.Report{Product: "Acme"}, Attempts: []runfiles.SummaryAttempt{a},
+			Plan: []runfiles.PlannedAttempts{plan("report", "codex", "keyed", 1)}}).Brief
+	}
+	b := build(pass)
+	words := "the judge of task report (m) agreed with 3 of 3 person labels (2 pass, 1 fail; calibration needs 5 of each, all agreeing)"
+	for _, want := range []string{"; not calibrated yet: " + words, "Some passes were decided by a model judge not yet calibrated against a person's labels: " + words + "."} {
+		if !strings.Contains(b, want) {
+			t.Errorf("no %q in:\n%s", want, b)
+		}
+	}
+	if strings.Contains(b, "checked judge") || strings.Contains(b, "hasn't been checked") {
+		t.Errorf("brief:\n%s", b)
+	}
+	pass.UncalibratedJudges = []runfiles.JudgeCalibration{{Task: "report", Criteria: "c", Model: "m"}}
+	if b := build(pass); !strings.Contains(b, "hasn't been checked against a person's labels") || strings.Contains(b, "not calibrated yet") {
+		t.Errorf("no labels:\n%s", b)
+	}
+	// Two judges of one task and model are told apart by what each was asked; a pass no single
+	// judge proved says so, never "no labels" for a judge that has some.
+	two := pass
+	two.UncalibratedJudges = []runfiles.JudgeCalibration{{Task: "report", Criteria: "It prints the total.", Model: "m", Labeled: 2, Agreed: 2, PassLabels: 1, FailLabels: 1}}
+	other := pass
+	other.UncalibratedJudges = []runfiles.JudgeCalibration{{Task: "report", Criteria: "It prints the date.", Model: "m", Labeled: 1, Agreed: 1, PassLabels: 1}}
+	several := pass
+	several.UncalibratedJudges = []runfiles.JudgeCalibration{{Task: "report"}}
+	b = Build(Input{Report: &runfiles.Report{Product: "Acme"}, Attempts: []runfiles.SummaryAttempt{two, other, several},
+		Plan: []runfiles.PlannedAttempts{plan("report", "codex", "keyed", 3)}}).Brief
+	for _, want := range []string{`the judge of task report (m) asked "It prints the total." agreed with 2 of 2`, `the judge of task report (m) asked "It prints the date." agreed with 1 of 1`,
+		"passes of task report that no single judge proved, which no one judge's labels check"} {
+		if !strings.Contains(b, want) {
+			t.Errorf("no %q in:\n%s", want, b)
+		}
+	}
+}

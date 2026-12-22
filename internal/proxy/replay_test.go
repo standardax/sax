@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -298,6 +299,58 @@ func TestCassetteFirstWriterWins(t *testing.T) {
 	b, _ := f.store("GET https://d.test/ default", &cassetteEntry{Status: 200, Body: []byte("second")})
 	if string(a.Body) != "first" || string(b.Body) != "first" {
 		t.Fatalf("%q %q", a.Body, b.Body)
+	}
+}
+
+// Two proxies storing one key at once, whose file locks don't meet (a fix pair's two runs under
+// gVisor): the first entry stored stays and both serve it, and nothing is left beside it. An
+// entry there that can't be read as the key's is replaced.
+func TestCassetteFirstWriterWinsAcrossProxies(t *testing.T) {
+	dir := t.TempDir()
+	key := "GET https://d.test/ default"
+	a, b := newFixer(&Replay{Cassette: dir}), newFixer(&Replay{Cassette: dir})
+	a.lock = func(string) (func(), error) { return func() {}, nil } // b's lock doesn't reach a
+	var first *cassetteEntry
+	b.beforeLink = func() {
+		// a stores the key after b's read missed it, before b links its file.
+		var err error
+		if first, err = a.store(key, &cassetteEntry{Status: 200, Body: []byte("first")}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := b.store(key, &cassetteEntry{Status: 200, Body: []byte("second")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	onDisk, ok := a.read(key)
+	if !ok || string(first.Body) != "first" || string(got.Body) != "first" || string(onDisk.Body) != "first" {
+		t.Fatalf("a served %q, b %q, on disk %q", first.Body, got.Body, onDisk.Body)
+	}
+	if names, _ := filepath.Glob(filepath.Join(dir, "*.tmp-*")); len(names) != 0 {
+		t.Errorf("left beside it: %v", names)
+	}
+	// An unreadable file under the key's name is replaced.
+	c := newFixer(&Replay{Cassette: t.TempDir()})
+	if err := os.WriteFile(c.file(key), []byte("not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := c.store(key, &cassetteEntry{Status: 200, Body: []byte("new")}); err != nil || string(got.Body) != "new" {
+		t.Fatalf("%v %q", err, got.Body)
+	}
+	if e, ok := c.read(key); !ok || string(e.Body) != "new" {
+		t.Errorf("on disk %v %+v", ok, e)
+	}
+	if c.noLink.Load() {
+		t.Error("an unreadable entry read as a file system without hard links")
+	}
+	// A file system without hard links: stored by a rename, and marked so the proxy says so.
+	d := newFixer(&Replay{Cassette: t.TempDir()})
+	d.link = func(string, string) error { return &os.LinkError{Op: "link", Err: syscall.ENOTSUP} }
+	if got, err := d.store(key, &cassetteEntry{Status: 200, Body: []byte("renamed")}); err != nil || string(got.Body) != "renamed" || !d.noLink.Load() {
+		t.Fatalf("%v %q %v", err, got.Body, d.noLink.Load())
+	}
+	if e, ok := d.read(key); !ok || string(e.Body) != "renamed" {
+		t.Errorf("on disk %v %+v", ok, e)
 	}
 }
 

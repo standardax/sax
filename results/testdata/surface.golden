@@ -21,6 +21,7 @@ const CoveragePlanUnknown untyped string = "plan_unknown"
 const CoverageUnreached untyped string = "unreached"
 const FixFile untyped string = "fix.json"
 const JudgmentsFile untyped string = "judgments.json"
+const MinCalibrationLabels untyped int = 5
 const OutcomeFail untyped string = "fail"
 const OutcomeNotApplied untyped string = "not_applied"
 const OutcomePass untyped string = "pass"
@@ -141,6 +142,7 @@ type AssertionDelta (not comparable) struct
 	Delta FixDiff `json:"delta"`
 	Direction string `json:"direction"`
 	Settled bool `json:"settled,omitempty"`
+	PAdjusted *float64 `json:"p_adjusted,omitempty"`
 type AssertionReport (not comparable) struct
 	ID string `json:"id"`
 	Kind string `json:"kind"`
@@ -379,12 +381,14 @@ type Fix (not comparable) struct
 	Estimate FixEstimate `json:"estimate"`
 	Record *FixRun `json:"record_run,omitempty"`
 	Pairs []FixPair `json:"pairs"`
+	PairsRan string `json:"pairs_ran,omitempty"`
 	Stopped string `json:"stopped"`
 	Early bool `json:"stopped_early"`
 	Baseline FixArmReport `json:"baseline"`
 	Cand FixArmReport `json:"candidate"`
 	Difference FixDiff `json:"difference"`
 	Changes []AssertionDelta `json:"changes,omitempty"`
+	ChangesCompared int `json:"changes_compared,omitempty"`
 	VoidPairs int `json:"void_pairs,omitempty"`
 	VoidReasons map[string]int `json:"void_reasons,omitempty"`
 	Wins int `json:"wins"`
@@ -441,6 +445,7 @@ type FixManifest (not comparable) struct
 	Packages []FixManifestPackage `json:"packages,omitempty"`
 	Skills []FixManifestSkill `json:"skills,omitempty"`
 	Files []FixManifestFiles `json:"files,omitempty"`
+	NoLivePackage bool `json:"no_live_package,omitempty"`
 type FixManifestFiles (not comparable) struct
 	embedded FixFile FixFiles
 	Files map[string]string `json:"files"`
@@ -458,6 +463,7 @@ type FixPackage (comparable) struct
 	Name string `json:"name"`
 	Version string `json:"version,omitempty"`
 	File string `json:"file,omitempty"`
+	Released string `json:"released,omitempty"`
 type FixPage (comparable) struct
 	Prefix string `json:"prefix"`
 	Dir string `json:"dir"`
@@ -477,6 +483,7 @@ type FixPair (not comparable) struct
 	Baseline FixRun `json:"baseline"`
 	Candidate FixRun `json:"candidate"`
 	Outcome string `json:"outcome"`
+	Ran string `json:"ran,omitempty"`
 type FixRun (not comparable) struct
 	Dir string `json:"dir"`
 	Passed bool `json:"passed"`
@@ -561,6 +568,14 @@ type JudgeCalibration (not comparable) struct
 	FailLabels int `json:"fail_labels"`
 	Disagreements []string `json:"disagreements,omitempty"`
 	Calibrated bool `json:"calibrated"`
+type JudgeLabels (comparable) struct
+	Task string `json:"task"`
+	Criteria string `json:"criteria,omitempty"`
+	Model string `json:"model,omitempty"`
+	Labeled int `json:"labeled"`
+	Agreed int `json:"agreed"`
+	PassLabels int `json:"pass_labels"`
+	FailLabels int `json:"fail_labels"`
 type JudgeRun (not comparable) struct
 	Model string `json:"model"`
 	Samples []Sample `json:"samples"`
@@ -1467,6 +1482,7 @@ type SummarySucceeded (not comparable) struct
 	PassBasis map[string]int `json:"pass_basis,omitempty"`
 	JudgeOnlySameModel int `json:"judge_only_same_model,omitempty"`
 	JudgeCalibrated int `json:"judge_calibrated,omitempty"`
+	UncalibratedJudges []JudgeLabels `json:"uncalibrated_judges,omitempty"`
 	ProcessBasis map[string]int `json:"process_basis,omitempty"`
 	ByHarness []SucceededCell `json:"by_harness,omitempty"`
 	ByTask []SucceededCell `json:"by_task,omitempty"`

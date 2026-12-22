@@ -37,6 +37,12 @@ type SummaryAttempt struct {
 	// JudgeCalibrated: the person's labels calibrated every one of DecidingJudges
 	// (CalibrateAttempts).
 	JudgeCalibrated bool
+	// UncalibratedJudges are, for a pass a judge proved (Proof BasisUncalibratedJudge after
+	// CalibrateAttempts), each proving judge against the person's labels: its calibration, one
+	// with no labels (Labeled 0) when it has none, or, when no single judge proved it (two judges,
+	// a judged arm), its deciding judges that aren't calibrated, else one with only its Task (no
+	// criteria): no one judge's labels check such a pass.
+	UncalibratedJudges []JudgeCalibration
 	// Measured: sax-check read the run's evidence (a complete keyless run with its pack): only a
 	// measured keyless attempt says whether it Reached the API.
 	Measured bool
@@ -348,6 +354,37 @@ func CalibrateAttempts(as []SummaryAttempt, cal []JudgeCalibration) {
 			return c.Calibrated && c.Task == a.Task && c.Criteria == a.Judge.Criteria && c.Model == a.Judge.Model
 		}) {
 			a.Proof = BasisVerified
+		}
+	}
+	for i := range as {
+		a := &as[i]
+		a.UncalibratedJudges = nil
+		if a.Proof != BasisUncalibratedJudge {
+			continue
+		}
+		lookup := func(j OutcomeJudge) JudgeCalibration {
+			c := JudgeCalibration{Task: a.Task, Criteria: j.Criteria, Model: j.Model}
+			if k := slices.IndexFunc(cal, func(c JudgeCalibration) bool {
+				return c.Task == a.Task && c.Criteria == j.Criteria && c.Model == j.Model
+			}); k >= 0 {
+				c = cal[k]
+				c.Disagreements = nil
+			}
+			return c
+		}
+		if a.Judge != nil {
+			a.UncalibratedJudges = []JudgeCalibration{lookup(*a.Judge)}
+			continue
+		}
+		// Two judges proved it, or a judged arm: no one calibration covers it. Name the deciding
+		// judges not calibrated; with none, the pass itself.
+		for _, j := range a.DecidingJudges {
+			if c := lookup(j); !c.Calibrated {
+				a.UncalibratedJudges = append(a.UncalibratedJudges, c)
+			}
+		}
+		if len(a.UncalibratedJudges) == 0 {
+			a.UncalibratedJudges = []JudgeCalibration{{Task: a.Task}}
 		}
 	}
 }

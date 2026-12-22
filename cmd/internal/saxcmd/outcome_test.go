@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -207,9 +208,10 @@ func TestOutcomeReport(t *testing.T) {
 }
 
 // A judged outcome is calibrated by the person's labels in the run folder's labels.json: agreeing
-// on every labeled run it graded, at least one pass and one fail, marks the runs it decided
-// outcome-checked. One disagreement leaves it uncalibrated, named; a run it never graded (the
-// deliverable never ran) calibrates nothing.
+// on every labeled run it graded, at least five pass and five fail, marks the runs it decided
+// outcome-checked. Fewer labels, all agreeing, leave it uncalibrated, the Fact saying how many it
+// agreed with and what it needs; one disagreement leaves it uncalibrated, named; a run it never
+// graded (the deliverable never ran) calibrates nothing.
 func TestJudgedOutcomeCalibration(t *testing.T) {
 	c := withOutcome(t)
 	build := func(labels string, judged ...bool) *Report {
@@ -237,13 +239,28 @@ func TestJudgedOutcomeCalibration(t *testing.T) {
 		return b.finish()
 	}
 	rep := build(`{"labels": [{"run": "keyed/r0", "outcome": "pass"}, {"run": "keyed/r1", "outcome": "fail"}]}`, true, false, true)
-	if len(rep.Calibration) != 1 || !rep.Calibration[0].Calibrated || rep.Calibration[0].Labeled != 2 {
+	if len(rep.Calibration) != 1 || rep.Calibration[0].Calibrated || rep.Calibration[0].Labeled != 2 || rep.Outcomes[2].OutcomeChecked {
+		t.Fatalf("two labels: calibration %+v", rep.Calibration)
+	}
+	if fs := findings(rep, checkcatalog.TaskOutcome); !slices.ContainsFunc(fs, func(f Finding) bool {
+		return strings.Contains(f.Text, "is uncalibrated: it agreed with 2 of 2 person labels (1 pass, 1 fail); calibration needs at least 5 pass and 5 fail labels, all agreeing")
+	}) {
+		t.Errorf("two labels: rows %+v", fs)
+	}
+	var ls []string
+	var judged []bool
+	for i := 0; i < 10; i++ {
+		ls = append(ls, fmt.Sprintf(`{"run": "keyed/r%d", "outcome": %q}`, i, map[bool]string{true: "pass", false: "fail"}[i%2 == 0]))
+		judged = append(judged, i%2 == 0)
+	}
+	rep = build(`{"labels": [`+strings.Join(ls, ", ")+`]}`, append(judged, true)...)
+	if len(rep.Calibration) != 1 || !rep.Calibration[0].Calibrated || rep.Calibration[0].Labeled != 10 {
 		t.Fatalf("calibration %+v", rep.Calibration)
 	}
-	if !rep.Outcomes[2].Calibrated || !rep.Outcomes[2].OutcomeChecked || rep.Outcomes[0].Label != "pass" {
+	if !rep.Outcomes[10].Calibrated || !rep.Outcomes[10].OutcomeChecked || rep.Outcomes[0].Label != "pass" {
 		t.Errorf("outcomes %+v", rep.Outcomes)
 	}
-	if fs := findings(rep, checkcatalog.TaskOutcome); !slices.ContainsFunc(fs, func(f Finding) bool { return strings.Contains(f.Text, "is calibrated: it agreed with 2 of 2") }) {
+	if fs := findings(rep, checkcatalog.TaskOutcome); !slices.ContainsFunc(fs, func(f Finding) bool { return strings.Contains(f.Text, "is calibrated: it agreed with 10 of 10") }) {
 		t.Errorf("rows %+v", fs)
 	}
 	rep = build(`{"labels": [{"run": "keyed/r0", "outcome": "fail"}, {"run": "keyed/r1", "outcome": "fail"}]}`, true, false)

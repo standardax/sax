@@ -4,8 +4,10 @@ package measure
 // candidate (pages served in place of live ones, shims over an API's answers), with the web
 // recorded once and replayed identically to both arms.
 //
-// A recording pass (one baseline run, misses allowed) fills the cassette; then the arms
-// alternate, baseline then candidate, one pair at a time under the spend gate. After each pair
+// A recording pass (one baseline run, misses allowed) fills the cassette; then pairs, one at a time
+// under the spend gate, each pair's baseline and candidate runs made at once, so neither goes first
+// (a case whose runs never overlap, CaseMeta.Serial, runs them one after the other in a random
+// order). After each pair
 // the paired Beta-Binomial mixture e-value on the discordant pairs decides whether to stop: with W
 // pairs the candidate alone passed and L the baseline alone passed, m = W + L,
 //
@@ -80,6 +82,9 @@ type FixConfig struct {
 	// (a package's file and a skill's files hashed) and the frozen-cases rule.
 	Packages []FixPackage
 	Skills   []FixSkill
+	// NoLivePackage is -no-live-package: the live runs start without Packages (a FixPackage's
+	// Released is the version they install otherwise). fix.json's manifest and notes say so.
+	NoLivePackage bool
 	// Files are the candidate's -files, for the manifest (their files hashed) and the frozen-cases rule.
 	Files []FixFile
 	// GitBase is the revision "branch changes" are counted from ("" for main, else master).
@@ -96,6 +101,30 @@ type FixConfig struct {
 	StatusOnly bool
 
 	git func(dir string, args ...string) (string, error) // tests
+	// changeFirst says whether a one-at-a-time pair runs the candidate first (tests; nil: a coin).
+	changeFirst func(i int) bool
+}
+
+// How fix's pairs ran (FixOutput.PairsRan, FixPair.Ran).
+const (
+	PairsTogether   = runfiles.PairsTogether
+	PairsOneAtATime = runfiles.PairsOneAtATime
+	RanTogether     = runfiles.RanTogether
+	RanLiveFirst    = runfiles.RanLiveFirst
+	RanChangeFirst  = runfiles.RanChangeFirst
+)
+
+// fixArm is one run of fix's: its arm and index, what it returned and how fix counts it.
+type fixArm struct {
+	arm      string
+	i        int
+	dir      string
+	res      Result
+	err      error
+	rr       reportRun
+	fr       fixRun
+	vendor   vendorSpend
+	unpriced string // why its spend is unknown (unpricedWhy), "" when it's known
 }
 
 // fix.json's types (runfiles').
@@ -166,7 +195,7 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 	}
 	out := FixOutput{Case: cfg.Case.ID, Harness: cfg.Harness, Model: cfg.Model, Wording: cfg.Wording, MaxRuns: cfg.N,
 		Strict: cfg.Strict, Pairs: []fixPair{}, StatusOnly: cfg.StatusOnly}
-	for _, n := range append(append([]string{}, cfg.Notes...), frozen) {
+	for _, n := range append(append([]string{}, cfg.Notes...), frozen, noLivePackageNote(cfg)) {
 		if n != "" {
 			out.Notes = append(out.Notes, n)
 			fmt.Fprintln(w, "note:", n)
@@ -209,147 +238,9 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 		return FixOutput{}, fmt.Errorf("%s: another fix holds it: %w", cfg.Dir, err)
 	}
 
-	src := &fixSource{n: cfg.N, costs: fixCosts{estimate: expect}}
-	file := newSelectionFile("fix", Suite{Cases: []CaseMeta{cfg.Case}}, []int{0}, nil, nil)
-	gate := newSpendGate()
-	gate.caps["budget"] = cfg.Budget
-	vsuite := Suite{Cases: []CaseMeta{cfg.Case}, VendorBudget: cfg.VendorBudget}
-	vendorGate(gate, vsuite, ledger)
-	pageHosts := fixPageHosts(cfg.Pages, cfg.PageURLs)
-	var reports = map[string]reportRun{} // by arm/i
-	var records = map[string]*fixRun{}
-	skipped := map[int]bool{} // baselines whose candidate wasn't run
-	misses := map[string]bool{}
-	var missList []string
-	// result is fix.json from the runs so far, with stopped as its stop (fixResult).
-	result := func(stopped string) FixOutput {
-		return fixResult(out, cfg, pageHosts, fixTally{records: records, reports: reports, skipped: skipped, misses: missList}, stopped)
-	}
-	// savePartial writes fix.partial.json, whole (a file beside it, then a rename), after the
-	// recording run and every arm's run: what fix.json would say now, for a fix that's stopped
-	// before it writes fix.json (killed, or its machine lost). fix.json is written only at the
-	// end: its presence says the fix finished. A save that fails is said, and the runs go on: the
-	// partial file is a convenience, fix.json the result.
-	savePartial := func(stopped string) {
-		p := result(stopped)
-		p.Partial = true
-		if err := replaceJSON(filepath.Join(cfg.Dir, fixPartialFile), p); err != nil {
-			fmt.Fprintln(w, "sax: saving "+fixPartialFile+":", err)
-		}
-	}
-	src.mk = func(arm string, i int) *job {
-		dir := filepath.Join(cfg.Dir, arm, strconv.Itoa(i))
-		rr, fr := reportRun{}, fixRun{}
-		var res Result
-		var err error
-		j := src.job(arm, cfg.Case)
-		j.run = func(capUSD float64, capSet bool) (float64, string) {
-			q := RunReq{Case: cfg.Case.ID, RunDir: dir, Index: i, BudgetLeft: capUSD, BudgetSet: capSet,
-				Harness: cfg.Harness, Model: cfg.Model, Image: cfg.Image, KeyEnv: cfg.KeyEnv, Arm: arm,
-				VendorLeft: j.vendorCap, VendorSet: j.vendorSet}
-			res, err = run(ctx, q)
-			j.vendorCost = vendorCost(res)
-			v, r := res.Verdict, res.Record
-			rr = newReportRun(dir, cfg.Case.Labels, &v, r, err)
-			if rr.Case == "" {
-				rr.Case, rr.Harness = cfg.Case.ID, cfg.Harness
-			}
-			if res.Unpriced != "" {
-				rr.Unpriced = true
-			}
-			rr = onChecks(armRun(arm, rr, r))
-			fr = fixRun{Dir: dir, Passed: rr.Passed, Error: rr.Error, Incomplete: rr.Incomplete, Stopped: rr.Stopped,
-				CutAfterPass: rr.CutAfterPass, CostUSD: rr.CostUSD, Void: fixVoid(rr)}
-			if r != nil {
-				fr.Replay, fr.Misses = replayCounts(r.Requests)
-				fr.WebTools = candidateWebTools(arm, r, pageHosts)
-			}
-			fmt.Fprintln(w, fixLine(arm, i, rr))
-			return rr.CostUSD, unpricedWhy(cfg.Case.ID, res)
-		}
-		j.after = func() {
-			// Whatever this run decided, fix.partial.json says so before the next run starts.
-			defer func() { savePartial(src.stopped) }()
-			file.noteRun(cfg.Dir, cfg.Case.ID, cfg.Harness, dir, res, err)
-			if err := ledger.add(ctx, cfg.Case.ID, j.vendorCost); err != nil {
-				// Its spend can't be kept: no run starts without it counted.
-				fmt.Fprintln(w, "sax: the vendor spend ledger:", err)
-				if src.stopped == "" {
-					// A stop for spend: selection.json records it, as a cap's.
-					src.stopped = "the vendor spend ledger couldn't be updated: " + err.Error()
-					src.budget = src.stopped
-				}
-			} else {
-				ledger.sync(gate)
-			}
-			out.VendorUSD += j.vendorCost.USD
-			out.CostUSD += rr.CostUSD
-			src.costs.add(rr)
-			out.AgentUSD += rr.AgentUSD
-			out.JudgeUSD += rr.JudgeUSD
-			if rr.Unpriced {
-				out.Unpriced++
-			}
-			if rr.JudgeUnpr != "" {
-				out.JudgeUnpriced++
-			}
-			out.CustomPrices = addSorted(out.CustomPrices, rr.CustomPrices...)
-			if arm != "record" {
-				for _, m := range fr.Misses {
-					if !misses[m] {
-						misses[m] = true
-						missList = append(missList, m)
-					}
-				}
-			}
-			if rr.Error != "" {
-				src.stopped = fmt.Sprintf("the %s run %d couldn't be made: %s", arm, i, rr.Error)
-				src.fatal = src.stopped // what stopped fix, even after an earlier incomplete run
-			} else if src.notMade == "" && arm != "record" && !Made(rr.Stopped, rr.Incomplete, nil) {
-				src.notMade = fmt.Sprintf("the %s run %d was incomplete: %s", arm, i, rr.Incomplete)
-			}
-			if arm == "record" {
-				out.Record = &fr
-				src.recordDone = true
-				if rr.Error == "" && rr.Incomplete != "" && src.stopped == "" {
-					// Its cassette may be missing what it didn't reach: no arm runs on it.
-					src.stopped = "the recording run was incomplete: " + rr.Incomplete
-				}
-				return
-			}
-			reports[arm+"/"+strconv.Itoa(i)] = rr
-			records[arm+"/"+strconv.Itoa(i)] = &fr
-			if arm == "baseline" && (rr.Incomplete != "" || fr.Void != "") {
-				// Its pair is dropped whatever the candidate does: the candidate isn't run.
-				src.skipCandidate()
-				skipped[i] = true
-			}
-			if arm != "candidate" {
-				return
-			}
-			p := fixPair{I: i, Baseline: *records["baseline/"+strconv.Itoa(i)], Candidate: fr}
-			p.Outcome = pairOutcome(p.Baseline, p.Candidate)
-			switch p.Outcome {
-			case "win":
-				out.Wins++
-			case "loss":
-				out.Losses++
-			}
-			out.Pairs = append(out.Pairs, p)
-			out.EValue = PairedEValue(out.Wins, out.Losses)
-			fmt.Fprintf(w, "  pair %d: %s; %d wins, %d losses, e-value %.2f\n", i, p.Outcome, out.Wins, out.Losses, out.EValue)
-			if out.EValue >= FixStop && src.stopped == "" {
-				dir := "better"
-				if out.Losses > out.Wins {
-					dir = "worse"
-				}
-				src.stopped = fmt.Sprintf("the e-value reached %.1f (≥ %d) after %d pairs: the candidate is %s", out.EValue, FixStop, len(out.Pairs), dir)
-				out.Early = true
-			}
-		}
-		return j
-	}
-	schedule(ctx, src, gate, 1)
+	l := newFixLoop(ctx, w, cfg, run, &out, ledger, expect)
+	schedule(ctx, l.src, l.gate, 1)
+	src, file := l.src, l.file
 
 	stopped := src.stopped
 	if stopped == "" {
@@ -359,13 +250,13 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 		file.Stopped = append(file.Stopped, SelStop{Case: cfg.Case.ID, Harness: cfg.Harness, Reason: src.budget})
 	}
 	if err := WriteSelection(cfg.Dir, file); err != nil {
-		savePartial(stopped) // the runs' end, for report, as fix.json can't be written
-		return result(stopped), Failed(err)
+		l.savePartial(stopped) // the runs' end, for report, as fix.json can't be written
+		return l.result(stopped), Failed(err)
 	}
-	out = result(stopped)
+	out = l.result(stopped)
 	// Whole or not at all (a file beside it, then a rename): its presence says the fix finished.
 	if err := replaceJSON(filepath.Join(cfg.Dir, fixFile), out); err != nil {
-		savePartial(stopped)
+		l.savePartial(stopped)
 		return out, Failed(err)
 	}
 	// fix.json says all fix.partial.json did; a partial file left beside it would only mislead.
@@ -373,16 +264,18 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 		fmt.Fprintln(w, "sax: removing "+fixPartialFile+":", err)
 	}
 	printFixReport(w, out, PlainTerminal())
-	printVendorSpend(w, vsuite, ledger)
+	printVendorSpend(w, l.vsuite, ledger)
 	return out, fixFailure(out, src)
 }
 
-// fixTally is what fix's runs so far left: each arm's runs by arm/i, the baselines whose candidate
-// wasn't run, and the cassette's misses after the recording run.
+// fixTally is what fix's runs so far left: each arm's runs by arm/i, the pairs whose second run
+// wasn't run (the first dropped the pair), how each pair ran, and the cassette's misses after the
+// recording run.
 type fixTally struct {
 	records map[string]*fixRun
 	reports map[string]reportRun
 	skipped map[int]bool
+	ran     map[int]string
 	misses  []string
 }
 
@@ -401,22 +294,35 @@ func fixResult(out FixOutput, cfg FixConfig, pageHosts []string, t fixTally, sto
 		r.Estimate.MaxUSD = &m
 	}
 	r.Pairs = append([]fixPair{}, out.Pairs...)
-	// A baseline whose candidate never ran (a stop between them) is no pair: it's listed.
-	for i := 0; ; i++ {
-		b, ok := t.records["baseline/"+strconv.Itoa(i)]
-		if !ok {
-			break
-		}
-		if _, paired := t.records["candidate/"+strconv.Itoa(i)]; !paired {
-			outcome := "unpaired"
-			if t.skipped[i] {
-				outcome = "dropped"
+	// A run whose partner never ran (a stop between them, or its own drop) is no pair: it's listed,
+	// whichever side ran.
+	last := -1
+	for k := range t.records {
+		if _, n, ok := strings.Cut(k, "/"); ok {
+			if i, err := strconv.Atoi(n); err == nil && i > last {
+				last = i
 			}
-			r.Pairs = append(r.Pairs, fixPair{I: i, Baseline: *b, Outcome: outcome})
 		}
 	}
+	for i := 0; i <= last; i++ {
+		b, okb := t.records["baseline/"+strconv.Itoa(i)]
+		c, okc := t.records["candidate/"+strconv.Itoa(i)]
+		if okb == okc {
+			continue // a pair (in out.Pairs), or neither run
+		}
+		p := fixPair{I: i, Outcome: "unpaired", Ran: t.ran[i]}
+		if t.skipped[i] {
+			p.Outcome = "dropped"
+		}
+		if okb {
+			p.Baseline = *b
+		} else {
+			p.Candidate = *c
+		}
+		r.Pairs = append(r.Pairs, p)
+	}
 	sort.SliceStable(r.Pairs, func(a, b int) bool { return r.Pairs[a].I < r.Pairs[b].I })
-	// The arms' rates compare the same pairs, each arm on the same wordings: an unpaired baseline
+	// The arms' rates compare the same pairs, each arm on the same wordings: an unpaired run
 	// and both runs of a dropped pair (one errored or was incomplete) are left out of both.
 	armRuns := map[string][]reportRun{}
 	for _, p := range r.Pairs {
@@ -436,7 +342,7 @@ func fixResult(out FixOutput, cfg FixConfig, pageHosts []string, t fixTally, sto
 	r.Baseline = armReport(armRuns["baseline"], r.Early)
 	r.Cand = armReport(armRuns["candidate"], r.Early)
 	r.Difference = newcombe(r.Cand.Pass.K, r.Cand.Pass.N, r.Baseline.Pass.K, r.Baseline.Pass.N)
-	r.Changes = fixChanges(r)
+	r.Changes, r.ChangesCompared = fixChanges(r)
 	fixReach(&r, cfg, pageHosts)
 	r.Direction = fixDirection(r)
 	r.Misses = append([]string(nil), t.misses...)
@@ -579,10 +485,12 @@ func FixDirection(out FixOutput) string {
 	return fixDirection(out)
 }
 
-// fixChanges are what changed between fix's arms.
-func fixChanges(out FixOutput) []AssertionDelta {
-	return deltas(out.Baseline.Pass, out.Cand.Pass, withRoles(assertionReports(out.Baseline.Deciding), assertionReports(out.Baseline.Advising)),
+// fixChanges are what changed between fix's arms, each row settled over all of them (holm), and
+// how many were compared.
+func fixChanges(out FixOutput) ([]AssertionDelta, int) {
+	rows := deltas(out.Baseline.Pass, out.Cand.Pass, withRoles(assertionReports(out.Baseline.Deciding), assertionReports(out.Baseline.Advising)),
 		withRoles(assertionReports(out.Cand.Deciding), assertionReports(out.Cand.Advising)))
+	return rows, holm(rows)
 }
 
 // pairOutcome is a pair's outcome: dropped when a run errored, was incomplete or was void (the
@@ -599,26 +507,38 @@ func pairOutcome(b, c fixRun) string {
 	return "tie"
 }
 
-// fixSource gives the scheduler the recording run, then baseline and candidate runs in turn.
+// fixSource gives the scheduler the recording run, then each pair: one job making both its runs
+// at once, or (serial: the case's runs never overlap) its two runs one after the other, the first
+// chosen at random.
 type fixSource struct {
 	n          int
 	recStarted bool
 	recordDone bool
 	i          int
-	candNext   bool
-	stopped    string
-	budget     string // why a spend cap stopped the runs ("" if none did)
-	notMade    string // the first arm run that wasn't made (Made), for the exit code ("" if none)
-	fatal      string // the run that couldn't be made and stopped fix, said before notMade
-	mk         func(arm string, i int) *job
-	costs      fixCosts
+	serial     bool
+	// first is each one-at-a-time pair's first arm, chosen once (changeFirst) when it's first
+	// offered; second is the arm due next in pair i ("" when its first is).
+	first       map[int]string
+	second      string
+	changeFirst func(i int) bool
+	stopped     string
+	budget      string // why a spend cap stopped the runs ("" if none did)
+	notMade     string // the first arm run that wasn't made (Made), for the exit code ("" if none)
+	fatal       string // the run that couldn't be made and stopped fix, said before notMade
+	mk          func(arm string, i int, first bool) *job
+	mkPair      func(i int) *job
+	costs       fixCosts
 }
 
-// job is a run of arm's job, under the suite's budget and the case's vendor budgets, expected to
-// cost what fixCosts says.
-func (s *fixSource) job(arm string, c CaseMeta) *job {
+// job is a job under the suite's budget and the case's vendor budgets, expected to cost what
+// fixCosts says: a pair when it begins one (pair), else a run.
+func (s *fixSource) job(c CaseMeta, pair bool) *job {
 	j := &job{scopes: []string{"budget"}, perRun: c.LimitUSD, vscopes: vendorScopes(c)}
-	j.expect, j.expectWhat = s.costs.expect(arm)
+	j.expect, j.expectWhat = s.costs.expect(pair)
+	if pair && s.costs.vn > 0 {
+		j.vexpect = 2 * s.costs.vusd / float64(s.costs.vn)
+		j.expectWhat = "a pair of runs (baseline and candidate)"
+	}
 	return j
 }
 
@@ -669,29 +589,42 @@ func (s *fixSource) next() *job {
 		return nil
 	}
 	if !s.recStarted {
-		return s.mk("record", 0)
+		return s.mk("record", 0, false)
 	}
 	if !s.recordDone {
 		return nil
 	}
-	if s.candNext {
-		return s.mk("candidate", s.i)
+	if s.second != "" {
+		return s.mk(s.second, s.i, false)
 	}
 	if s.i >= s.n {
 		return nil
 	}
-	return s.mk("baseline", s.i)
+	if !s.serial {
+		return s.mkPair(s.i)
+	}
+	if s.first[s.i] == "" {
+		s.first[s.i] = "baseline"
+		if s.changeFirst(s.i) {
+			s.first[s.i] = "candidate"
+		}
+	}
+	return s.mk(s.first[s.i], s.i, true)
 }
 
 func (s *fixSource) start(j *job) {
 	switch {
 	case !s.recStarted:
 		s.recStarted = true
-	case s.candNext:
-		s.candNext = false
+	case !s.serial:
 		s.i++
+	case s.second != "":
+		s.second = ""
+		s.i++
+	case s.first[s.i] == "baseline":
+		s.second = "candidate"
 	default:
-		s.candNext = true
+		s.second = "baseline"
 	}
 }
 
@@ -704,10 +637,10 @@ func (s *fixSource) stop(scope, reason string) {
 
 func (s *fixSource) finished(j *job) {}
 
-// skipCandidate moves past the candidate due next: its baseline was incomplete.
-func (s *fixSource) skipCandidate() {
-	if s.candNext {
-		s.candNext = false
+// skipSecond moves past the run due next in a one-at-a-time pair: the pair's first dropped it.
+func (s *fixSource) skipSecond() {
+	if s.second != "" {
+		s.second = ""
 		s.i++
 	}
 }
@@ -750,7 +683,7 @@ func armReport(runs []reportRun, early bool) fixArmReport {
 // manifest lists the candidate: each overlay's and skill's files with their hashes, the shims,
 // and each package with its file's hash.
 func manifest(cfg FixConfig) (fixManifest, error) {
-	m := fixManifest{Cassette: cfg.Cassette, Shims: cfg.Shims, PageURLs: cfg.PageURLs}
+	m := fixManifest{Cassette: cfg.Cassette, Shims: cfg.Shims, PageURLs: cfg.PageURLs, NoLivePackage: cfg.NoLivePackage && len(cfg.Packages) > 0}
 	for _, pg := range cfg.Pages {
 		files, err := hashTree(pg.Dir)
 		if err != nil {
@@ -790,6 +723,19 @@ func manifest(cfg FixConfig) (fixManifest, error) {
 	return m, nil
 }
 
+// noLivePackageNote is fix's note for -no-live-package: the live side started without the
+// packages, so a better result may only mean they were installed for the candidate ("" otherwise).
+func noLivePackageNote(cfg FixConfig) string {
+	if !cfg.NoLivePackage || len(cfg.Packages) == 0 {
+		return ""
+	}
+	var names []string
+	for _, p := range cfg.Packages {
+		names = append(names, p.Manager+":"+p.Name)
+	}
+	return "the live runs started without " + strings.Join(names, ", ") + " (-no-live-package), which your change's runs had installed: a better result may only mean the package was there"
+}
+
 // hashTree is every regular file under dir, by its slash-separated path, with its SHA-256.
 func hashTree(dir string) (map[string]string, error) {
 	files := map[string]string{}
@@ -817,7 +763,11 @@ func printFixPlan(w io.Writer, cfg FixConfig, out FixOutput) {
 	if cfg.Wording != "" {
 		head += ", wording " + cfg.Wording
 	}
-	fmt.Fprintf(w, "%s: a recording run, then up to %d runs per arm, baseline then candidate\n", head, cfg.N)
+	if cfg.Case.Serial != "" {
+		fmt.Fprintf(w, "%s: a recording run, then up to %d runs per arm, each pair's baseline and candidate one at a time in a random order (%s, so its runs never overlap)\n", head, cfg.N, cfg.Case.Serial)
+	} else {
+		fmt.Fprintf(w, "%s: a recording run, then up to %d runs per arm, each pair's baseline and candidate at once\n", head, cfg.N)
+	}
 	for _, p := range out.Manifest.Pages {
 		fmt.Fprintf(w, "candidate pages: %s from %s (%d files)\n", p.Prefix, p.Dir, len(p.Files))
 	}
@@ -832,7 +782,14 @@ func printFixPlan(w io.Writer, cfg FixConfig, out FixOutput) {
 		if p.File != "" {
 			what = p.File + " (sha256 " + p.SHA256 + ")"
 		}
-		fmt.Fprintf(w, "candidate package: %s %s at %s, installed after Prepare\n", p.Manager, p.Name, what)
+		live := ""
+		switch {
+		case cfg.NoLivePackage:
+			live = "; the live runs start without it (-no-live-package)"
+		case p.Released != "":
+			live = "; the live runs: " + p.Released
+		}
+		fmt.Fprintf(w, "candidate package: %s %s at %s, installed after Prepare%s\n", p.Manager, p.Name, what, live)
 	}
 	for _, sk := range out.Manifest.Skills {
 		fmt.Fprintf(w, "candidate skill: %s from %s (%d files)\n", sk.Name, sk.Dir, len(sk.Files))
@@ -1090,6 +1047,15 @@ type fixCosts struct {
 	estimate float64
 	usd      float64 // what the complete, priced runs cost
 	n        int
+	// vusd is what the runs made spent on the product (their vendor spend), over vn runs.
+	vusd float64
+	vn   int
+}
+
+// addVendor counts a run's vendor spend toward what a run is expected to spend on the product.
+func (c *fixCosts) addVendor(sp vendorSpend) {
+	c.vusd += sp.USD
+	c.vn++
 }
 
 func (c *fixCosts) add(rr reportRun) {
@@ -1099,14 +1065,15 @@ func (c *fixCosts) add(rr reportRun) {
 	}
 }
 
-// expect is a run of arm's expected cost, and what it covers: a baseline's is its pair's (its
-// candidate must follow), so a pair isn't begun that the budget can't finish.
-func (c *fixCosts) expect(arm string) (float64, string) {
+// expect is a job's expected cost, and what it covers: a job that begins a pair (both its runs at
+// once, or the first of a pair run one at a time) expects the pair's, so a pair isn't begun that
+// the budget can't finish.
+func (c *fixCosts) expect(pair bool) (float64, string) {
 	e := c.estimate
 	if c.n > 0 {
 		e = c.usd / float64(c.n)
 	}
-	if arm == "baseline" && e > 0 {
+	if pair && e > 0 {
 		return 2 * e, "a pair of runs (baseline and candidate)"
 	}
 	return e, ""

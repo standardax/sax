@@ -16,8 +16,7 @@ func (r *run) acquireLocks(ctx context.Context, cancelRun context.CancelCauseFun
 	if r.spec.Locks != nil {
 		locks = r.spec.Locks
 	}
-	// A stored MCP OAuth token is held like an Exclusive name, so runs never refresh it at once.
-	names := append(append([]string(nil), r.spec.Exclusive...), mcpOAuthLocks(r.spec.Credentials)...)
+	names := LockNames(r.spec.Exclusive, r.spec.Credentials)
 	var unlock func()
 	var err error
 	if lo, ok := locks.(lock.Losable); ok {
@@ -32,4 +31,11 @@ func (r *run) acquireLocks(ctx context.Context, cancelRun context.CancelCauseFun
 		return nil, fmt.Errorf("case %s: %w", r.spec.CaseID, err)
 	}
 	return unlock, nil
+}
+
+// LockNames are the locks a run of a case holds: its Exclusive names, and a stored MCP OAuth
+// token's, held like an Exclusive name so runs never refresh it at once. Runs whose names meet
+// never overlap.
+func LockNames(exclusive []string, creds []CredentialSpec) []string {
+	return append(append([]string(nil), exclusive...), mcpOAuthLocks(creds)...)
 }

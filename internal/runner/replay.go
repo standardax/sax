@@ -39,11 +39,22 @@ func (r *Replay) NeedsMounts() bool {
 	return r != nil && (r.Cassette != "" || len(r.Pages) > 0)
 }
 
-// Package is a package version a candidate installs: Manager "npm" or "pip", Name, and either
-// Version (a version or tag the registry has) or File (an absolute host path to a tarball, or for
-// pip a wheel or sdist).
+// Package is a package version a run installs: Manager "npm" or "pip", Name, and either Version
+// (a version or tag the registry has) or File (an absolute host path to a tarball, or for pip a
+// wheel or sdist). Live marks the released version fix installs in the live runs (the recording
+// run and the baseline's), so they differ from the candidate's only in the version; else it's the
+// candidate's.
 type Package struct {
 	Manager, Name, Version, File string
+	Live                         bool
+}
+
+// side is whose package p is, as the run's notes and errors say it.
+func (p Package) side() string {
+	if p.Live {
+		return "live side's"
+	}
+	return "candidate's"
 }
 
 // String is the package as -package names it: npm:<name>@<version or file>.
@@ -90,8 +101,9 @@ func (p Package) installArgvs(file string) ([][]string, error) {
 // packageTimeout bounds one candidate package's install.
 const packageTimeout = 10 * time.Minute
 
-// installPackages installs the candidate's packages in the agent's working folder, in order,
-// after Prepare: a file is copied in first. A package that fails to install fails the run.
+// installPackages installs the run's packages (the candidate's, or in fix's live runs the released
+// versions) in the agent's working folder, in order, after Prepare: a file is copied in first. A
+// package that fails to install fails the run.
 func (r *run) installPackages(sb sandbox.Instance) error {
 	if r.spec.Replay == nil {
 		return nil
@@ -101,7 +113,7 @@ func (r *run) installPackages(sb sandbox.Instance) error {
 		if p.File != "" {
 			file = path.Join(PackagesDir, strconv.Itoa(i), filepath.Base(p.File))
 			if err := sb.CopyIn(r.ctx, p.File, file); err != nil {
-				return fmt.Errorf("the candidate's package %s: %w", p, err)
+				return fmt.Errorf("the %s package %s: %w", p.side(), p, err)
 			}
 		}
 		argvs, err := p.installArgvs(file)
@@ -117,11 +129,15 @@ func (r *run) installPackages(sb sandbox.Instance) error {
 				if len(out) > 2048 {
 					out = out[len(out)-2048:]
 				}
-				return fmt.Errorf("installing the candidate's package %s: exit %d %v: %s", p, res.ExitCode, err, strings.TrimSpace(out))
+				return fmt.Errorf("installing the %s package %s: exit %d %v: %s", p.side(), p, res.ExitCode, err, strings.TrimSpace(out))
 			}
 		}
 		cancel()
-		r.notes = append(r.notes, "candidate package: "+p.String()+" installed before the first turn")
+		what := "candidate package: "
+		if p.Live {
+			what = "live package (the released version): "
+		}
+		r.notes = append(r.notes, what+p.String()+" installed before the first turn")
 	}
 	return nil
 }

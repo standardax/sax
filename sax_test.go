@@ -1819,6 +1819,57 @@ func TestFixWiring(t *testing.T) {
 	}
 }
 
+// sax fix -package installs the released version in the live runs (the recording run and each
+// baseline) and the change in the candidate's alone, so the pair differs only in the version;
+// -no-live-package leaves the live runs without it. fix.json records both versions.
+func TestFixPackageBothSides(t *testing.T) {
+	s, suiteDir := fixSuite(t)
+	seen := map[string]*runner.Replay{}
+	cands := map[string]int{}
+	fake := func(ctx context.Context, s *suite.Suite, o runOptions) (verdict.Run, *rec.Record, error) {
+		arm := filepath.Base(filepath.Dir(o.RunDir))
+		seen[arm] = o.Replay
+		cands[arm] = len(o.Candidates)
+		return verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Pass: true, Holds: true}}},
+			&rec.Record{Case: o.Case, Harness: rec.Harness{Name: o.Harness, Model: o.Model}, Wording: "task"}, nil
+	}
+	for _, mgr := range []string{"npm", "pip"} {
+		a := fixArgs{O: runOptions{Case: "use/calc", RunDir: filepath.Join(t.TempDir(), "fix"), SuiteDir: suiteDir, Wording: "task"}, N: 1,
+			Cand: candidateArgs{Packages: stringList{mgr + ":acme-sdk@2.0.0"}}, LivePackages: stringList{mgr + ":acme-sdk@1.9.0"}}
+		out, err := runFix(context.Background(), &bytes.Buffer{}, s.lower(), a, fake)
+		if err != nil {
+			t.Fatal(err)
+		}
+		live := []runner.Package{{Manager: mgr, Name: "acme-sdk", Version: "1.9.0", Live: true}}
+		for _, arm := range []string{"record", "baseline"} {
+			// Their records name the package sax installed (accept refuses them).
+			if r := seen[arm]; r == nil || !reflect.DeepEqual(r.Packages, live) || cands[arm] != 1 {
+				t.Errorf("%s: %s arm %+v (candidates %d)", mgr, arm, r, cands[arm])
+			}
+		}
+		if r := seen["candidate"]; r == nil || !reflect.DeepEqual(r.Packages, []runner.Package{{Manager: mgr, Name: "acme-sdk", Version: "2.0.0"}}) {
+			t.Errorf("%s: candidate arm %+v", mgr, r)
+		}
+		if p := out.Manifest.Packages; len(p) != 1 || p[0].Version != "2.0.0" || p[0].Released != "1.9.0" || out.Manifest.NoLivePackage {
+			t.Errorf("%s: manifest %+v", mgr, out.Manifest)
+		}
+
+		a.O.RunDir, a.LivePackages, a.NoLivePackage = filepath.Join(t.TempDir(), "fix"), nil, true
+		out, err = runFix(context.Background(), &bytes.Buffer{}, s.lower(), a, fake)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, arm := range []string{"record", "baseline"} {
+			if r := seen[arm]; r == nil || len(r.Packages) != 0 || cands[arm] != 0 {
+				t.Errorf("%s -no-live-package: %s arm %+v", mgr, arm, r)
+			}
+		}
+		if !out.Manifest.NoLivePackage || out.Manifest.Packages[0].Released != "" || !strings.Contains(strings.Join(out.Notes, "\n"), "-no-live-package") {
+			t.Errorf("%s -no-live-package: manifest %+v notes %q", mgr, out.Manifest, out.Notes)
+		}
+	}
+}
+
 // measure.RunReq.Arm reaches the runner's options only through fixRuns.
 func TestFixRunsUnknownArm(t *testing.T) {
 	s, _ := fixSuite(t)
@@ -1885,8 +1936,9 @@ func TestRunCaseInstallsCandidatePackagesAndSkills(t *testing.T) {
 	}
 }
 
-// -package and -skill reach the candidate arm alone, and the manifest hashes their files; what
-// can't be installed is refused before anything runs.
+// -package and -skill reach the candidate arm alone (-no-live-package: the live runs without
+// the packages; TestFixPackageBothSides has them both sides), and the manifest hashes their
+// files; what can't be installed is refused before anything runs.
 func TestFixPackageAndSkillWiring(t *testing.T) {
 	s, suiteDir := fixSuite(t)
 	dir := t.TempDir()
@@ -1902,7 +1954,7 @@ func TestFixPackageAndSkillWiring(t *testing.T) {
 			&rec.Record{Case: o.Case, Harness: rec.Harness{Name: o.Harness}, Wording: "task"}, nil
 	}
 	a := fixArgs{O: runOptions{Case: "use/calc", RunDir: filepath.Join(dir, "fix"), SuiteDir: suiteDir, Wording: "task"}, N: 1,
-		Cand: candidateArgs{Packages: stringList{"npm:@vendor/sdk@" + tgz, "pip:vendor@2.1"}, Skills: stringList{skill}}}
+		Cand: candidateArgs{Packages: stringList{"npm:@vendor/sdk@" + tgz, "pip:vendor@2.1"}, Skills: stringList{skill}}, NoLivePackage: true}
 	var w bytes.Buffer
 	out, err := runFix(context.Background(), &w, s.lower(), a, fake)
 	if err != nil {

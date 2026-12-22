@@ -44,6 +44,9 @@ type (
 	OutcomeJudge = runfiles.OutcomeJudge
 	// JudgeCalibration is a task's judged outcome check against the person's labels (Report.Calibration).
 	JudgeCalibration = runfiles.JudgeCalibration
+	// JudgeLabels is a judge that proved passes uncalibrated, against the person's labels
+	// (SummarySucceeded.UncalibratedJudges).
+	JudgeLabels = runfiles.JudgeLabels
 	// PeerSummary is a peer's static probe, as facts (Report.Peers).
 	PeerSummary = runfiles.PeerSummary
 	// PeerFact is one probe result on a peer.
@@ -297,8 +300,12 @@ func (r Run) Graded() bool { s := r.State(); return s == StatePass || s == State
 // labels of the runs it graded, labels keyed by each run's folder as RunOutcome.Dir names it
 // ("pass" or "fail"): it sets each outcome's Label, and marks the runs a calibrated judge decided
 // Calibrated and OutcomeChecked. A judge is calibrated when it agreed with every label of the
-// runs it graded, with at least one pass and one fail label. A run the judge didn't grade (the
+// runs it graded, with at least MinCalibrationLabels pass and as many fail labels. A run the judge didn't grade (the
 // deliverable never ran) calibrates nothing.
 func Calibrate(outcomes []RunOutcome, labels map[string]string) []JudgeCalibration {
 	return runfiles.Calibrate(outcomes, labels)
 }
+
+// MinCalibrationLabels is how many pass labels, and how many fail labels, a judge must agree with,
+// every label agreeing, before Calibrate counts it calibrated.
+const MinCalibrationLabels = runfiles.MinCalibrationLabels

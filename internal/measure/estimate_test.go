@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/standardax/sax/internal/outrec"
@@ -248,9 +249,9 @@ func TestCostCheck(t *testing.T) {
 // run made; with -yes it runs. A model with no price counts each run at its Limits.USD.
 func TestFixRefusedForCost(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "fix")
-	runs := 0
+	var made atomic.Int32
 	run := func(ctx context.Context, q RunReq) (Result, error) {
-		runs++
+		made.Add(1)
 		return Result{Record: &rec.Record{Case: "use/x", Harness: rec.Harness{Name: "claude-code"}}}, nil
 	}
 	cfg := FixConfig{Case: CaseMeta{ID: "use/x", LimitUSD: 2}, Dir: dir, N: 10, Harness: "claude-code", Model: "made-up-model", Shims: []json.RawMessage{[]byte(`{}`)},
@@ -261,15 +262,15 @@ func TestFixRefusedForCost(t *testing.T) {
 	if !errors.As(err, &cr) || cr.EstimateUSD != 42 {
 		t.Fatalf("not refused for cost: %v\n%s", err, w.String())
 	}
-	if runs != 0 {
-		t.Errorf("%d runs made", runs)
+	if n := made.Load(); n != 0 {
+		t.Errorf("%d runs made", n)
 	}
 	if _, err := os.Stat(dir); err == nil {
 		t.Error("the fix folder was made")
 	}
 	cfg.Cost.Yes, cfg.N = true, 1
-	if _, err := Fix(context.Background(), &w, cfg, run); err != nil || runs == 0 {
-		t.Errorf("-yes: %v, %d runs", err, runs)
+	if _, err := Fix(context.Background(), &w, cfg, run); err != nil || made.Load() == 0 {
+		t.Errorf("-yes: %v, %d runs", err, made.Load())
 	}
 }
 

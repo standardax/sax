@@ -3,17 +3,20 @@ package measure
 // What changed between two sets of runs of the same cases: fix's baseline and candidate arms
 // ("What changed", first in fix's report and in fix.json's changes), and report -compare's two
 // run folders. Each row is the passes in both and the difference, with its Newcombe-Wilson 95%
-// interval (in the JSON); the direction is the difference's sign, and "settled" says the interval
-// leaves out 0.
+// interval (in the JSON); the direction is the difference's sign, and "settled" says the rates
+// differ at 5% after Holm's adjustment for every row compared (holm): many rows of noise call no
+// change.
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"slices"
 	"strings"
 
+	"github.com/standardax/sax/internal/stats"
 	"github.com/standardax/sax/internal/store"
 	"github.com/standardax/sax/internal/textfmt"
 )
@@ -79,13 +82,43 @@ func delta(d AssertionDelta, b, c rate) AssertionDelta {
 	default:
 		d.Direction = "same"
 	}
-	d.Settled = b.N > 0 && c.N > 0 && (d.Delta.Lo > 0 || d.Delta.Hi < 0)
-	return d
+	return d // Settled is holm's, over every row compared
 }
+
+// compared reports whether a row had runs on both sides: one Holm's adjustment counts.
+func compared(d AssertionDelta) bool { return d.Base.N > 0 && d.Cand.N > 0 }
+
+// holm settles the rows compared, across every slice in rows: each row's Fisher's exact p-value
+// (stats.FisherP), Holm-adjusted over all of them (stats.Holm), settled at 5%. "same" rows count (p
+// 1: they were compared); new and gone rows don't. It returns how many rows it compared.
+func holm(rows ...[]AssertionDelta) int {
+	var ps []float64
+	var at []*AssertionDelta
+	for _, rs := range rows {
+		for i := range rs {
+			d := &rs[i]
+			d.Settled, d.PAdjusted = false, nil
+			if compared(*d) {
+				ps = append(ps, stats.FisherP(d.Cand.K, d.Cand.N, d.Base.K, d.Base.N))
+				at = append(at, d)
+			}
+		}
+	}
+	for i, p := range stats.Holm(ps) {
+		// Decided on the value itself; the JSON carries it rounded.
+		at[i].Settled = p <= 0.05 && at[i].Delta.Estimate != 0
+		r := round6(p)
+		at[i].PAdjusted = &r
+	}
+	return len(at)
+}
+
+// round6 is x to six decimals: what the JSON carries of a p-value, the same on every platform.
+func round6(x float64) float64 { return math.Round(x*1e6) / 1e6 }
 
 // printChanges prints the rows that changed (Passed always), and how many didn't: each row's
 // passes in both, k/n → k/n. With verdicts (report -compare: independent runs) each says up or
-// down when the difference's Newcombe-Wilson 95% interval leaves out 0, else no clear change;
+// down when it's settled (holm: after Holm's adjustment for every row compared), else no clear change;
 // fix's rows give the counts only (its verdict is its paired e-value, below them).
 func printChanges(w io.Writer, rows []AssertionDelta, g textfmt.Glyphs, verdicts bool) {
 	same := 0
@@ -109,8 +142,8 @@ func printChanges(w io.Writer, rows []AssertionDelta, g textfmt.Glyphs, verdicts
 		default:
 			line = fmt.Sprintf("  %s: %s %s %s", label, rateShort(d.Base), g.Arrow, rateShort(d.Cand))
 			if verdicts {
-				// A direction is said only when the interval leaves out 0; otherwise the counts are
-				// noise as far as these runs can tell.
+				// A direction is said only when the row is settled over every row compared; otherwise
+				// the counts are noise as far as these runs can tell.
 				say := "no clear change"
 				switch {
 				case d.Direction == "same":
@@ -156,7 +189,10 @@ type comparison struct {
 	Cand          string          `json:"candidate"`
 	Groups        []comparedGroup `json:"groups"`
 	Only          []onlyInOne     `json:"only_in_one,omitempty"`
-	Note          string          `json:"note"`
+	// RowsCompared is how many rows had runs in both folders, across every group: the rows Holm's
+	// adjustment of each row's settled ran over.
+	RowsCompared int    `json:"rows_compared"`
+	Note         string `json:"note"`
 }
 
 // onlyInOne is a group and harness only one folder's runs hold.
@@ -172,13 +208,32 @@ type comparedGroup struct {
 	Changes []AssertionDelta `json:"changes"`
 }
 
-const compareNote = "The intervals are Newcombe-Wilson 95% intervals for the difference of independent runs; " +
-	"for a candidate's effect measured on paired runs with a stopping rule, use fix."
+// compareNote is the JSON's note: what settled and the intervals mean, for n rows compared.
+func compareNote(n int) string {
+	if n == 0 {
+		return "No row had runs in both folders, so none was compared or settled. " +
+			"For a candidate's effect measured on paired runs with a stopping rule, use fix."
+	}
+	return "Settled: the rates differ at 5% by Fisher's exact test of independent runs, after Holm's adjustment for " +
+		rowsWord(n) + " compared (p_adjusted). The intervals are each row's own Newcombe-Wilson 95% interval, " +
+		"before the adjustment. For a candidate's effect measured on paired runs with a stopping rule, use fix."
+}
 
 // compareTextNote is the text's note under the rows (compareNote is the JSON's, which carries the
-// intervals).
-const compareTextNote = "Up or down: the difference's Newcombe-Wilson 95% interval, for independent runs, leaves out 0. " +
-	"For a candidate's effect measured on paired runs with a stopping rule, use fix."
+// intervals and p-values).
+func compareTextNote(n int) string {
+	return "Up or down: the rates differ at 5% by Fisher's exact test of independent runs, after Holm's adjustment " +
+		"for " + rowsWord(n) + " compared, so a chance difference among many rows isn't called. For a candidate's " +
+		"effect measured on paired runs with a stopping rule, use fix."
+}
+
+// rowsWord is n rows, in words: "the 1 row", "all 12 rows".
+func rowsWord(n int) string {
+	if n == 1 {
+		return "the 1 row"
+	}
+	return fmt.Sprintf("all %d rows", n)
+}
 
 // RunCompare is report -compare: the runs in base and in cand (a folder each), grouped as report
 // groups them, and what changed in each case and harness both ran.
@@ -201,7 +256,7 @@ func RunCompare(ctx context.Context, w io.Writer, s Suite, st store.Store, base,
 	if err != nil {
 		return err
 	}
-	out := comparison{SchemaVersion: OutputVersion, Base: base, Cand: cand, Groups: []comparedGroup{}, Note: compareNote}
+	out := comparison{SchemaVersion: OutputVersion, Base: base, Cand: cand, Groups: []comparedGroup{}}
 	inCand := map[string]groupReport{}
 	for _, g := range c.Groups {
 		inCand[g.Group+" "+g.Harness] = g
@@ -223,6 +278,13 @@ func RunCompare(ctx context.Context, w io.Writer, s Suite, st store.Store, base,
 			out.Only = append(out.Only, onlyInOne{Group: cg.Group, Harness: cg.Harness, In: "candidate"})
 		}
 	}
+	// One family: a reader scans every group for an up or a down.
+	var fam [][]AssertionDelta
+	for _, g := range out.Groups {
+		fam = append(fam, g.Changes)
+	}
+	out.RowsCompared = holm(fam...)
+	out.Note = compareNote(out.RowsCompared)
 	if o.JSON {
 		bs, err := json.MarshalIndent(out, "", "  ")
 		if err != nil {
@@ -251,7 +313,9 @@ func RunCompare(ctx context.Context, w io.Writer, s Suite, st store.Store, base,
 			fmt.Fprintf(w, "only in the %s: %s %s\n", o.In, o.Group, o.Harness)
 		}
 	}
-	fmt.Fprintln(w)
-	say(w, compareTextNote)
+	if out.RowsCompared > 0 {
+		fmt.Fprintln(w)
+		say(w, compareTextNote(out.RowsCompared))
+	}
 	return nil
 }

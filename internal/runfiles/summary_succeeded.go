@@ -44,6 +44,8 @@ func SummarizeSucceeded(attempts []SummaryAttempt, plan []PlannedAttempts, title
 	}
 	var s SummarySucceeded
 	proof, procBasis, passBasis := map[string]int{}, map[string]int{}, map[string]int{}
+	type judgeKey struct{ task, criteria, model string }
+	judgeSeen := map[judgeKey]bool{}
 	for _, a := range attempts {
 		if !keep(a.Mode) {
 			continue
@@ -64,6 +66,13 @@ func SummarizeSucceeded(attempts []SummaryAttempt, plan []PlannedAttempts, title
 			}
 			if a.JudgeCalibrated {
 				s.JudgeCalibrated++
+			}
+			for _, j := range a.UncalibratedJudges {
+				if k := (judgeKey{j.Task, j.Criteria, j.Model}); !judgeSeen[k] {
+					judgeSeen[k] = true
+					s.UncalibratedJudges = append(s.UncalibratedJudges, JudgeLabels{Task: j.Task, Criteria: j.Criteria, Model: j.Model, Labeled: j.Labeled,
+						Agreed: j.Agreed, PassLabels: j.PassLabels, FailLabels: j.FailLabels})
+				}
 			}
 			if a.ProcessBasis != "" {
 				procBasis[a.ProcessBasis]++
@@ -92,6 +101,9 @@ func SummarizeSucceeded(attempts []SummaryAttempt, plan []PlannedAttempts, title
 			c.Shown[sk]++
 		}
 	}
+	slices.SortStableFunc(s.UncalibratedJudges, func(a, b JudgeLabels) int {
+		return strings.Compare(a.Task+"\x00"+a.Model+"\x00"+a.Criteria, b.Task+"\x00"+b.Model+"\x00"+b.Criteria)
+	})
 	keys := slices.SortedFunc(maps.Keys(cells), func(a, b key) int {
 		return strings.Compare(a.harness+"\x00"+a.mode+"\x00"+a.task, b.harness+"\x00"+b.mode+"\x00"+b.task)
 	})

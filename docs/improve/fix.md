@@ -5,7 +5,8 @@ The recipes and the stopping rule are in [improve](README.md). This is every det
 `fix` runs one case against the **live** surface and against **your change**: pages served in place of
 live ones (`-pages <url-prefix>=<dir>`, repeatable), shims over an API's answers (`-shim <file>`, repeatable), package
 versions (`-package`, repeatable), agent skills (`-skill <dir>`, repeatable) and files placed in the agent's environment
-(`-files <host-path>=<dest>`, repeatable: a CLI wrapper, an `AGENTS.md`), in your change's arm only. The agent's reads of the vendor's pages are recorded once and replayed identically to both arms. It's
+(`-files <host-path>=<dest>`, repeatable: a CLI wrapper, an `AGENTS.md`), in your change's arm only (a `-package`'s released
+version goes in the live runs, [below](#packages)). The agent's reads of the vendor's pages are recorded once and replayed identically to both arms. It's
 `internal/measure`'s `Fix` with thin wiring in `internal/cli/fix.go`; the cassette and overlays are `internal/proxy`'s
 (`replay.go`), the shims its `shim.go`, reached through `runner.Spec.Replay` and the sandbox's proxy mounts.
 
@@ -37,7 +38,10 @@ against the vendor cap; a miss fetched live is.
   undecodable response goes to the agent live and isn't stored, and so does a stream (server-sent events, NDJSON, or a
 response of unknown length that isn't a document: text, JSON, XML or JavaScript), as it streams. Writes take the folder's
   `.lock` (`flock`, shared by every proxy on the same cassette) and the first entry stored for a key wins: a later
-  run's miss of the same key is served the stored one, so both arms see the same page. The agent gets the miss as
+  run's miss of the same key is served the stored one, so both arms see the same page. An entry is linked into place,
+  never renamed over another, so the first stays even where the lock doesn't reach every proxy (a pair's two runs at
+  once in two gVisor sandboxes): two runs that miss the same page at once both fetch it live, and each is served the
+  entry stored first. The agent gets the miss as
   replay would serve it, the stored copy redacted like the record (a docs page's example password reads
   `[redacted …]` in a fix run, on the miss as on every hit, so both arms see one page); if the cassette can't be written, it gets the live response as it came (logged), and a later
   run misses again.
@@ -64,6 +68,22 @@ adds (`TestPipArchiveReplacesSameVersionDocker`). Its requests are Prepare's. An
 run (its output's last 2 KB, redacted, in the error), which stops fix; the run's notes list each package installed.
 This is for a fix that lives in the vendor's SDK itself (an error's wording, a default), which no shim reaches. An
 agent that installs the package again by name gets the registry's version, not your change's.
+
+**Both sides get the package.** The live runs (the recording run and every baseline) install each package's released
+version the same way, at the same point, so the pair differs only in the version: otherwise `better` could mean "it was
+already installed". Before anything runs, sax asks the public registry from this machine for the latest release (npm's
+`dist-tags` `latest`, PyPI's `info.version`, which skips prereleases) and pins it for every run, whether your change is a
+version or a file; the plan prints both, and `fix.json`'s `packages[].released` keeps the live one. `-live-package
+npm:<name>@<version>` (or `pip:`) names it instead, with no lookup: a backport line (`5.3.1` against `5.3.0`, not the
+latest major), or a package the public registry doesn't have (a private registry); a tag is refused there. An npm tag
+your change names (`next`) is pinned to the version it points at then, so neither side moves mid-fix. The live runs'
+records list the package as `-live-package` in `candidates`, so `accept` refuses them (sax installed it, not the agent).
+Refused before anything runs: a package named twice, a lookup that fails (exit 2, naming both flags), a tag the registry doesn't have, your
+change's version equal to the live one (npm's without a leading `v`; pip's as PEP 440 compares `3.4` and `3.4.0`), a
+`-live-package` no `-package` names (pip names compared as PyPI normalizes them) or that names a file. **`-no-live-package`** starts the live runs without the
+packages, as a case that tests whether agents find the package at all wants: no lookup, `manifest.no_live_package` in
+`fix.json`, and a note (shown as a warning in the result) that a better result may only mean the package was there for
+your change.
 
 ## Skills
 
@@ -163,7 +183,8 @@ record; the response gets the new status, body and headers, without `Content-Enc
 1. **Refusals:** no change (none of `-pages`, `-pages-url`, `-shim`, `-package`, `-skill`, `-files`); a `-files`
    the section above refuses; a `-pages-url` preview
    on this machine or a private network (above); `-n` under 1; a `-package` or
-   `-skill` that can't be installed (above); a `-run-dir` already holding `record`, `baseline`, `candidate` or
+   `-skill` that can't be installed (above); a `-package` whose released version can't be read, or matches your change's
+   (above); `-no-live-package` or `-live-package` without `-package`, or both; a `-run-dir` already holding `record`, `baseline`, `candidate` or
    `fix.json`; a shim `CheckShims` refuses; a prefix that isn't an http(s) URL; a missing folder; a sandbox backend
    without `ProxyMounts`; and the frozen-cases rule: git shows uncommitted (untracked included) or branch changes (since the
    merge base with `-base`, default `main`, else `master`) in both the suite's folder and your change's folder (a
@@ -180,11 +201,25 @@ record; the response gets the new status, body and headers, without `Content-Enc
    `-max-usd` also stops the runs once they've spent it.
 3. **The recording pass:** one live run (`<run-dir>/record/0`), misses allowed, fills the cassette. A recording run
    that can't be made, or is incomplete (its cassette may lack what it didn't reach), stops fix with an error.
-4. **Pairs:** live (`baseline/<i>`) then your change (`candidate/<i>`), one run at a time under the scheduler's spend gate (the suite's
-   `Budget`, each run's `Limits.USD`), the same wording for both runs of a pair (`-wording`, else rotated by `i`).
-   Under a budget, a run is expected to cost the estimate until fix has made a complete, priced run, then the
-   average of those; a live run starts only when what's left covers twice that (your change's run must follow), else fix
-   stops (`a pair of runs (baseline and candidate) is expected to cost …`) rather than start a pair it would drop.
+4. **Pairs:** live (`baseline/<i>`) and your change (`candidate/<i>`) **at the same time**, so neither goes first
+   (what a first run leaves behind, a warm cache, objects in the test account, a rate limit used up, would otherwise
+   count for or against your change), and a fix takes about half as long; one pair at a time, the next only once both runs of
+   the last have ended, under the scheduler's spend gate (the suite's `Budget`, each run's `Limits.USD`), the same
+   wording for both runs of a pair (`-wording`, else rotated by `i`). The two runs share the test account and the
+   product's key while they run: a case whose runs can't (its `Reset` empties the account, or sweeps what other runs
+   made: [per-run vendor state](../author/vendor-state.md)) names its resources `Exclusive`. A case whose runs never
+   overlap (it names `Exclusive` resources, or uses a stored MCP OAuth token: the runner's locks), and any fix given
+   `-serial-pairs` (which a config's `limits.parallel` of 1 passes), runs each pair's two runs one after the other
+   instead, the first chosen at random for each pair, so neither side goes first by rule either; the plan
+   line says which (`each pair's baseline and candidate at once`, or `… one at a time in a random order (…)`), and
+   `fix.json` records it (`pairs_ran`: `together` or `one_at_a_time`; each pair's `ran`: `together`, `live_first` or
+   `change_first`). Under a budget, a run is expected to cost the estimate until fix has made a complete, priced run,
+   then the average of those; a pair starts only when what's left covers twice that, else fix stops (`a pair of runs
+   (baseline and candidate) is expected to cost …`) rather than start a pair it would drop; under a vendor budget,
+   likewise, only when what's left of it covers twice what its runs have spent on the product on average. Run at once, each of a
+   pair's runs is capped at half of what the pair was given (at most its `Limits.USD`), and so is its share of a
+   vendor budget, and the spend of both counts; run one at a time, the second gets what's left after the first, as
+   any run does.
    A run a case limit stopped (`Stopped` "turn limit", "timeout" or "usd limit") counts as a failure, not an
    incomplete run: the agent needed more than the case allows, which your change may change (an agent that stops to
    ask runs past a one-turn case). A run the spend limit stopped after every deciding requirement held keeps its
@@ -192,16 +227,17 @@ record; the response gets the new status, body and headers, without `Content-Enc
    failure when it broke a never check before the stop, so a pair whose arm passed before the stop counts that arm
    as a pass, unless a fault of the test's own (below) voids the stop as it voids any failure. A pair with another incomplete side (stopped by "suite budget" or "vendor budget", a run sax
    couldn't observe) or a failed-to-run side is dropped, both its runs left out of both arms' rates (so the arms compare the
-   same pairs, on the same wordings); an incomplete live run's partner, your change's run, isn't run (the pair is dropped whatever it
-   would do). A run that settles **void** (the test's own fault, not the agent's: the vendor rate-limited the shared key,
+   same pairs, on the same wordings); run at once, both runs are made either way; run one at a time, an incomplete first run's partner
+   isn't run (the pair is dropped whatever it would do), whichever side went first. A run that settles **void** (the test's own fault, not the agent's: the vendor rate-limited the shared key,
    a guard blocked a request, the stand-in key wasn't swapped, a stale replay, the vendor spend cap, the sandbox,
    a killed process, sax itself or the config; [states](../check/output.md)) decides nothing either: its pair is
-   dropped the same way, and a void live run's partner isn't run. Each arm is counted as `sax test` counts it: a run
+   dropped the same way (run one at a time, a void first run's partner isn't run). Each arm is counted as `sax test` counts it: a run
    that settles `fail` is a failure even when its checks held (the agent asked for the key it was given, or never
    made a call with it), while a run that's only `not_graded` (nothing proved the task) passes or fails on the case's
    own checks, as both arms meet the same checks. A run that can't be made stops fix, and so does a vendor spend ledger that can't be written (recorded in
-   `selection.json`'s stops, as a spend cap's). A live run whose
-   partner never ran (a stop between them) is listed as `unpaired` and left out of both arms' rates. Making
+   `selection.json`'s stops, as a spend cap's). A run whose
+   partner never ran (a stop between a pair's runs made one at a time; the partner listed without its folder) is
+   listed as `unpaired` and left out of both arms' rates. Making
    `<run-dir>/record` claims the folder, so a second fix started on it at once is refused. After each pair,
    the paired Beta-Binomial mixture e-value on discordant pairs, `E = 2^m / ((m+1) · C(m, W))` (W pairs only your
    change passed, L only live, m = W + L), decides: fix stops once E ≥ 20, or after `-n` pairs. Stopping at
@@ -210,23 +246,28 @@ record; the response gets the new status, body and headers, without `Content-Enc
    descriptive when fix stopped early), the difference (your change minus live) with a Newcombe-Wilson 95% interval,
    the wins, losses, e-value and `p = min(1, 1/E)`, the pairs dropped as void (`void_pairs`, and `void_reasons`: the
    pairs by what made a run void, the live run's when both were; each void run's `void` in `pairs[]`), each assertion's rate and each metric by arm, every miss URL after
-   the recording run, every pair's runs and outcome, the recording run's replay counts, the cost, and the manifest.
+   the recording run, every pair's runs, outcome and how it ran (`ran`; `pairs_ran` for the fix), the recording run's
+   replay counts, the cost, and the manifest.
    The printed report starts with **What changed** (`changes` in `fix.json`, `measure.AssertionDelta`): Passed, then
    each assertion whose rate moved, live then your change, as `baseline k/n → candidate k/n` (the text prints no points or intervals;
-   `fix.json` keeps the difference and its Newcombe-Wilson interval; no direction word: fix's verdict is its paired
-   e-value, below), with a count of the unchanged; then a checklist like `report`'s (columns `Baseline`, live, and
+   `fix.json` keeps the difference and its Newcombe-Wilson interval, and `settled` and `p_adjusted`: Fisher's exact
+   test of the row, Holm-adjusted over the `changes_compared` rows with runs in both arms, settled at 5%, so a
+   chance difference among many rows isn't called; descriptive only, reading the pairs as independent runs; no
+   direction word: fix's verdict is its paired e-value, below), with a count of the unchanged; then a checklist like `report`'s (columns `Baseline`, live, and
    `Candidate`, your change, the same sections, rows and short names), then the pairs' outcomes (the dropped ones with
    how many were void and why: `12 dropped (9 void: 6 rate limit, 3 guard)`; when fix didn't settle and at least half
    the pairs it ran were dropped, a line says so: not settled then says nothing about the change), the difference in passes
    (`Difference: Passed 2/10 → 9/10`), the e-value, the misses, and the `Cost:` and `Sample:` footer. The manifest holds
    the cassette's folder, each overlay and skill with every file's SHA-256 (`pages`, `skills`), every shim whole, and
-   each package (`packages`: `manager`, `name`, `version` or `file`, and a file's `sha256`), and each preview
+   each package (`packages`: `manager`, `name`, `version` or `file`, a file's `sha256`, and `released`, the live runs'
+   version; `no_live_package` with `-no-live-package`), and each preview
    (`page_urls`). Your change's arm's records list its inputs (`candidates`), so `accept` refuses them.
    `direction` says fix's verdict in a word: `better` or `worse` once the e-value reached 20 (by the wins against
    the losses), `not_testable` when `candidate_pages.not_testable` is set (whatever the e-value), else `not_settled`.
-6. **Partial saves.** After the recording run and after every run of either arm, fix saves `fix.partial.json` beside
+6. **Partial saves.** After the recording run and after every pair (every run, when a pair's runs are made one at a
+   time), fix saves `fix.partial.json` beside
    where `fix.json` will be (written whole: a file beside it, then a rename): what `fix.json` would hold so far, with
-   `"partial": true`, the pairs finished, each live run whose partner hasn't run listed as `unpaired`, the wins,
+   `"partial": true`, the pairs finished, each run whose partner hasn't run listed as `unpaired`, the wins,
    losses, e-value, both arms, the difference, `candidate_pages`, `direction` and the stop, if any (`stopped` is empty
    while none has). `fix.json` is written only once fix ends (its presence says the fix finished, a cap's or an
    interruption's stop included), and `fix.partial.json` is removed then. A fix killed before it ends leaves

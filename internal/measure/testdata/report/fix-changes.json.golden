@@ -22,7 +22,8 @@
       "hi": 0.8651796660831851
     },
     "direction": "up",
-    "settled": true
+    "settled": true,
+    "p_adjusted": 0.016432
   },
   {
     "kind": "require",
@@ -48,7 +49,8 @@
       "hi": 0.8922087325936989
     },
     "direction": "up",
-    "settled": true
+    "settled": true,
+    "p_adjusted": 0.012384
   },
   {
     "kind": "require",
@@ -73,7 +75,8 @@
       "lo": -0.5141461574374273,
       "hi": 0.15979360150622507
     },
-    "direction": "down"
+    "direction": "down",
+    "p_adjusted": 1
   },
   {
     "kind": "require",
@@ -98,6 +101,7 @@
       "lo": -0.27753279986288915,
       "hi": 0.27753279986288915
     },
-    "direction": "same"
+    "direction": "same",
+    "p_adjusted": 1
   }
 ]

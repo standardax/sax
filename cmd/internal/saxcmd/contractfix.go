@@ -178,16 +178,24 @@ func pairOutcome(p runfiles.FixPair) string {
 	return p.Outcome // unpaired, dropped
 }
 
-// candidateRan reports whether a pair's candidate run was made: an unpaired pair's, or a dropped
-// one's whose baseline was incomplete, never was.
-func (v fixView) candidateRan(p runfiles.FixPair) bool {
-	if p.Outcome == "unpaired" {
-		return false
+// pairRan reports which of a pair's runs were made: a run fix.json lists without its folder never
+// was (an unpaired pair's other run, or the run a one-at-a-time pair's first dropped, whichever
+// side). A pair naming neither folder (a file written by hand) reads as fix once ran them: live
+// made, your change unless the pair was unpaired or dropped.
+func pairRan(p runfiles.FixPair) (live, change bool) {
+	if p.Baseline.Dir != "" || p.Candidate.Dir != "" {
+		return p.Baseline.Dir != "", p.Candidate.Dir != ""
 	}
-	if p.Outcome == "dropped" && p.Candidate.Dir == "" {
-		return false
+	return true, p.Outcome != "unpaired" && p.Outcome != "dropped"
+}
+
+// notRunWhy is why a pair's run wasn't made: fix stopped before it, or the pair's other run
+// dropped the pair first.
+func notRunWhy(p runfiles.FixPair) string {
+	if p.Outcome == "dropped" {
+		return "not run (the pair's other run dropped it first)"
 	}
-	return true
+	return "not run (the fix stopped before it)"
 }
 
 // armFolder is an arm's run folder in the fix's folder ("baseline/0/"), "" when it isn't there.
@@ -262,8 +270,8 @@ func (v fixView) pairRows() []clicontract.PairRow {
 		case "loss":
 			l++
 		}
-		cand := v.candidateRan(p)
-		row := clicontract.PairRow{Pair: p.I + 1, Live: armState(p.Baseline, true), YourChange: armState(p.Candidate, cand),
+		live, cand := pairRan(p)
+		row := clicontract.PairRow{Pair: p.I + 1, Live: armState(p.Baseline, live), YourChange: armState(p.Candidate, cand),
 			Outcome: pairOutcome(p), E: round2(measure.PairedEValue(w, l)), Facts: []clicontract.Fact{}, Evidence: []string{}}
 		var basis [3]int
 		passes := 0
@@ -271,7 +279,7 @@ func (v fixView) pairRows() []clicontract.PairRow {
 			arm, who, id string
 			run          runfiles.FixRun
 			ran          bool
-		}{{"baseline", "live", "live", p.Baseline, true}, {"candidate", "your change", "your_change", p.Candidate, cand}} {
+		}{{"baseline", "live", "live", p.Baseline, live}, {"candidate", "your change", "your_change", p.Candidate, cand}} {
 			if !a.ran {
 				continue
 			}
@@ -293,7 +301,11 @@ func (v fixView) pairRows() []clicontract.PairRow {
 			row.Facts = append(row.Facts, clicontract.Fact{ID: a.id, Text: a.who + ": " + v.armWhy(a.arm, p.I, a.run)})
 		}
 		if p.Outcome == "unpaired" {
-			row.Facts = append(row.Facts, clicontract.Fact{ID: "unpaired", Text: "your change: not run (the fix stopped before it); left out of the result"})
+			who := "your change"
+			if !live {
+				who = "live"
+			}
+			row.Facts = append(row.Facts, clicontract.Fact{ID: "unpaired", Text: who + ": not run (the fix stopped before it); left out of the result"})
 		}
 		if passes > 0 {
 			row.Basis = &clicontract.Basis{Fact: clicontract.N(basis[0]), JudgeDependent: clicontract.N(basis[1]), JudgeOnly: clicontract.N(basis[2])}
@@ -395,7 +407,14 @@ func changeLines(f *runfiles.FixOutput) []string {
 		if p.File != "" {
 			what = p.File
 		}
-		out = append(out, fmt.Sprintf("change: --package %s %s at %s", p.Manager, p.Name, what))
+		l := fmt.Sprintf("change: --package %s %s at %s", p.Manager, p.Name, what)
+		switch {
+		case p.Released != "":
+			l += " (live: " + p.Released + ")"
+		case m.NoLivePackage:
+			l += " (live: none, --no-live-package)"
+		}
+		out = append(out, l)
 	}
 	for _, x := range m.Files {
 		out = append(out, fmt.Sprintf("change: --files %s at %s", x.Host, x.Dest))
@@ -606,11 +625,12 @@ func (v fixView) pairOutput(n string) (clicontract.Output, error) {
 		}
 	}
 	var attempts []clicontract.AttemptRow
+	live, change := pairRan(*p)
 	for _, a := range []struct {
 		arm, who string
 		run      runfiles.FixRun
 		ran      bool
-	}{{"baseline", "live", p.Baseline, true}, {"candidate", "your change", p.Candidate, v.candidateRan(*p)}} {
+	}{{"baseline", "live", p.Baseline, live}, {"candidate", "your change", p.Candidate, change}} {
 		dir := v.armFolder(a.arm, p.I)
 		at := clicontract.AttemptRow{Attempt: cmpOr(dir, path.Join(a.arm, strconv.Itoa(p.I))+"/"), State: armState(a.run, a.ran), Facts: []clicontract.Fact{}, Evidence: []string{}}
 		if dir != "" {
@@ -618,7 +638,7 @@ func (v fixView) pairOutput(n string) (clicontract.Output, error) {
 		}
 		switch {
 		case !a.ran:
-			at.Facts = append(at.Facts, clicontract.Fact{ID: "state", Text: a.who + ": not run (the fix stopped before it)"})
+			at.Facts = append(at.Facts, clicontract.Fact{ID: "state", Text: a.who + ": " + notRunWhy(*p)})
 		case at.State == verdict.StatePass:
 			if b := v.armBasis(a.arm, p.I); b == runfiles.PassFact || b == runfiles.PassJudgeDependent || b == runfiles.PassJudgeOnly {
 				at.Basis = &b

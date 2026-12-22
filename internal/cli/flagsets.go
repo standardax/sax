@@ -99,7 +99,7 @@ func (f *reportFlags) register(fs *flag.FlagSet) {
 	fs.StringVar(&f.o.Runs, "runs", "", "write each case run's values as JSON Lines to this file (- for stdout, in place of the report): case, harness, model, wording, folder, suite revision, outcome, cost, and assertions and metrics by name")
 	f.suiteDir = fs.String("suite-dir", ".", "the suite's package directory, where calibration.json is read from (sax validate -live -calibrate writes it)")
 	f.failures = fs.Bool("failures", false, "print the evidence behind failed requirements and checks in place of the report: per case, a table of what failed per harness, then each failing assertion with up to 5 sample runs: what it matched or the run's last failed requests and commands, a grading command's outcome, the judge's reason, the reply and the run's files; at most 32 KiB, redacted (-v adds each row's description; -json for JSON)")
-	f.compare = fs.Bool("compare", false, "compare two run folders, <base> <candidate>: per case and harness, each assertion's passes in both (k/n) and whether it went up or down, from the difference's 95% interval (-json for JSON, with the interval)")
+	f.compare = fs.Bool("compare", false, "compare two run folders, <base> <candidate>: per case and harness, each assertion's passes in both (k/n) and whether it went up or down: Fisher's exact test, Holm-adjusted over every row compared (-json for JSON, with each row's interval and adjusted p-value)")
 	storeFlag(fs, &f.storeSpec, "where the runs are kept")
 }
 
@@ -216,6 +216,9 @@ func (f *fixFlags) register(fs *flag.FlagSet) {
 	fs.IntVar(&a.N, "n", 20, "the most runs per arm")
 	fs.Var(&a.History, "history", "a folder of saved runs, for the cost estimate (repeatable)")
 	fs.BoolVar(&a.Strict, "strict-replay", false, "after the recording run, answer reads the cassette doesn't have with 504 rather than fetch them live")
+	fs.Var(&a.LivePackages, "live-package", "the live runs' version of a -package, npm:<name>@<version> or pip:<name>@<version>, in place of the registry's latest release (a backport line, a private registry; repeatable)")
+	fs.BoolVar(&a.NoLivePackage, "no-live-package", false, "start the live runs without the -package packages, for a case that tests whether agents find the package at all; the result warns that a better result may only mean the package was installed for your change (default: each is installed in the live runs at its released version)")
+	fs.BoolVar(&a.SerialPairs, "serial-pairs", false, "run each pair's live and candidate runs one after the other, in a random order, not at once (a product whose test account or key can't take two runs at once)")
 	fs.StringVar(&a.Cassette, "cassette", "", "the cassette's folder (default <run-dir>/cassette; another fix's to share its recording)")
 	fs.StringVar(&a.Base, "base", "", "the revision branch changes are counted from, for the refusal when both the suite and -pages changed (default main, else master)")
 	fs.StringVar(&a.O.Wording, "wording", "", "the wording every run uses (default: rotated by the pair's index)")

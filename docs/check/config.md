@@ -245,7 +245,8 @@ key is secret is the config's to say.
 - `limits.usd` caps each run (default 1.5), and the estimate never counts a run above it; `limits.turns` (default 2) and
   `limits.timeout_minutes` (default 12) cap each run's turns and time. `limits.parallel` lowers `-parallel` (never raises
   it) for an API that rate-limits one key tightly: a run the vendor answered 429 when the agent's own requests don't
-  explain it is void (`setup/rate limit`, [run states](../run/results.md)), so set it when runs come out void that way. `limits.max_requests` (default 200, at most 100,000) caps an
+  explain it is void (`setup/rate limit`, [run states](../run/results.md)), so set it when runs come out void that way. At 1, `sax fix` runs each pair's two runs one after the other
+  (`-serial-pairs`), not at once. `limits.max_requests` (default 200, at most 100,000) caps an
   attempt's requests with the key: past it each is refused, and the attempt fails, which stops a runaway loop; raise
   it for a task that legitimately pages or polls more ([guards and spending](../author/guards-and-spending.md#limits-and-budgets)). When the agent's first reply ends by asking,
   sax sends a go-ahead turn; with `limits.turns: 1` it doesn't, and the run is judged on its one turn.
@@ -457,9 +458,12 @@ When the right answer isn't a fixed word, number or field, a judge decides with 
   "keyed/use_summary/claude-code/<id>", "outcome": "pass"}]}`, `run` as report.json's `outcomes` name it, `outcome`
   `pass` or `fail` from reading what the program printed. The report compares each task's judge (its criteria and
   model) with the labels of the runs it graded (report.json's `calibration`): it's calibrated when it agreed on
-  every one, with at least one pass and one fail label. Only then do the runs it decided read `outcome_checked`
-  (`calibrated: true`); the `task-outcome` Facts say how many labels it agreed with. Labels are a person's: never
-  an agent's guess.
+  every one, with at least 5 pass and 5 fail labels (a judge that guesses gets there about once in a thousand
+  tries; with one of each, a quarter of the time). Only then do the runs it decided read `outcome_checked`
+  (`calibrated: true`); the `task-outcome` Facts say how many labels it agreed with and what it still needs, and
+  until then the summary says "agreed with N of M person labels" for its passes, never that a checked judge proved
+  them. A report built before this rule said calibrated with one of each; rebuilding it (`sax report`) applies
+  the rule. Labels are a person's: never an agent's guess.
 
 ### Tasks that may not need the key
 

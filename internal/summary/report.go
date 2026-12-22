@@ -427,7 +427,7 @@ func limits(r *runfiles.Report, s *runfiles.Summary, in Input) []string {
 		out = append(out, "No agent task ran, so whether agents succeed wasn't measured.")
 	}
 	if su.Proof[runfiles.BasisUncalibratedJudge] > 0 {
-		out = append(out, "Some passes were decided by a model judge that hasn't been checked against a person's labels.")
+		out = append(out, uncalibratedLimit(su))
 	}
 	if su.Proof[runfiles.BasisHTTPStatus]+su.Proof[runfiles.BasisLegacyUnproven] > 0 {
 		out = append(out, "Some passes were judged before sax required proof that the task was done.")
@@ -637,4 +637,17 @@ func keylessOf(as []runfiles.SummaryAttempt, plan []runfiles.PlannedAttempts) *r
 	}
 	k.ReachRate = ratio(k.ReachedFirstCall, k.Graded)
 	return &k
+}
+
+// uncalibratedLimit is the limit of passes an uncalibrated judge proved: when some of its judges
+// have a person's labels, each judge with how many it agreed with, until it has enough to count.
+func uncalibratedLimit(su runfiles.SummarySucceeded) string {
+	if labeledJudgeWords(su) == "" {
+		return "Some passes were decided by a model judge that hasn't been checked against a person's labels."
+	}
+	var parts []string
+	for _, j := range su.UncalibratedJudges {
+		parts = append(parts, judgeLabelWords(j, su.UncalibratedJudges))
+	}
+	return "Some passes were decided by a model judge not yet calibrated against a person's labels: " + strings.Join(parts, "; ") + "."
 }
