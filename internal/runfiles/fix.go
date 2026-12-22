@@ -60,6 +60,10 @@ type FixOutput struct {
 	// Changes are what changed, Passed then each assertion: the baseline's and the candidate's
 	// rates, the difference and its direction (the report's "What changed").
 	Changes []AssertionDelta `json:"changes,omitempty"`
+	// ChangesCompared is how many of Changes had runs in both arms: the rows Holm's adjustment of
+	// their settled ran over. Absent from a fix.json written before the adjustment, whose settled
+	// read each row's interval alone, and when no row was compared (nothing settles then either).
+	ChangesCompared int `json:"changes_compared,omitempty"`
 	// VoidPairs are the pairs dropped because a run was void (FixRun.Void): the test's own faults,
 	// which decide nothing.
 	VoidPairs int `json:"void_pairs,omitempty"`
@@ -260,8 +264,15 @@ type AssertionDelta struct {
 	Cand        Proportion `json:"candidate"`       // and in the candidate runs
 	Delta       FixDiff    `json:"delta"`           // candidate minus base, with its interval
 	Direction   string     `json:"direction"`       // "up", "down", "same", "new" or "gone"
-	// Settled: the interval leaves out 0. Descriptive only for an arm fix stopped early.
+	// Settled: the rates differ at 5% after Holm's adjustment for every row compared (Fisher's
+	// exact test of each row, adjusted over the rows with runs on both sides: report -compare's
+	// rows_compared, fix.json's changes_compared), so a chance difference among many rows isn't
+	// called. The interval alone isn't enough. Descriptive only for an arm fix stopped early, and
+	// fix's paired runs are read here as independent.
 	Settled bool `json:"settled,omitempty"`
+	// PAdjusted is the row's Holm-adjusted p-value (Settled when at most 0.05); none for a row
+	// not compared (new, gone, or no runs on either side).
+	PAdjusted *float64 `json:"p_adjusted,omitempty"`
 }
 
 // AssertionReport is an assertion's pass rate over runs.

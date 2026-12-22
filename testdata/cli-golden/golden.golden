@@ -1066,7 +1066,7 @@ Total: 2 groups | 8 runs | 0/8 passed | $0.00
 --- exit 0
 --- stdout
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "group_by": "case",
   "groups": [
     {
@@ -1247,7 +1247,8 @@ golden/pass on Claude Code
 only in the candidate: golden/fail codex
 only in the candidate: golden/pass codex
 
-Up or down: the difference's Newcombe-Wilson 95% interval, for independent runs, leaves out 0. For a
+Up or down: the rates differ at 5% by Fisher's exact test of independent runs, after Holm's
+  adjustment for all 5 rows compared, so a chance difference among many rows isn't called. For a
   candidate's effect measured on paired runs with a stopping rule, use fix.
 --- stderr
 === golden: judge -case golden/fail -run-dir $TMP/runs/fail -suite-dir $TMP/suite -judge-key-env SAX_GOLDEN_NO_KEY
@@ -1752,7 +1753,8 @@ Sample: 2 runs per arm (4 complete) | detail: report -runs
       },
       "description": "the run passed",
       "direction": "same",
-      "kind": "passed"
+      "kind": "passed",
+      "p_adjusted": 1
     },
     {
       "base": {
@@ -1780,6 +1782,7 @@ Sample: 2 runs per arm (4 complete) | detail: report -runs
       "direction": "same",
       "id": "RUNID",
       "kind": "require",
+      "p_adjusted": 1,
       "role": "decides"
     },
     {
@@ -1808,9 +1811,11 @@ Sample: 2 runs per arm (4 complete) | detail: report -runs
       "direction": "same",
       "id": "RUNID",
       "kind": "never",
+      "p_adjusted": 1,
       "role": "decides"
     }
   ],
+  "changes_compared": 3,
   "cost_usd": 0,
   "difference": {
     "estimate": 0,

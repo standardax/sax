@@ -547,7 +547,7 @@ needs its row in the table, by hand.
 
 - `internal/standin`: 380 lines; imports nothing from the module.
 
-- `internal/stats`: 50 lines; imports nothing from the module.
+- `internal/stats`: 100 lines; imports nothing from the module.
 
 - `internal/store`: 360 lines; imports optin, runfiles.
 

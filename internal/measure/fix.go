@@ -436,7 +436,7 @@ func fixResult(out FixOutput, cfg FixConfig, pageHosts []string, t fixTally, sto
 	r.Baseline = armReport(armRuns["baseline"], r.Early)
 	r.Cand = armReport(armRuns["candidate"], r.Early)
 	r.Difference = newcombe(r.Cand.Pass.K, r.Cand.Pass.N, r.Baseline.Pass.K, r.Baseline.Pass.N)
-	r.Changes = fixChanges(r)
+	r.Changes, r.ChangesCompared = fixChanges(r)
 	fixReach(&r, cfg, pageHosts)
 	r.Direction = fixDirection(r)
 	r.Misses = append([]string(nil), t.misses...)
@@ -579,10 +579,12 @@ func FixDirection(out FixOutput) string {
 	return fixDirection(out)
 }
 
-// fixChanges are what changed between fix's arms.
-func fixChanges(out FixOutput) []AssertionDelta {
-	return deltas(out.Baseline.Pass, out.Cand.Pass, withRoles(assertionReports(out.Baseline.Deciding), assertionReports(out.Baseline.Advising)),
+// fixChanges are what changed between fix's arms, each row settled over all of them (holm), and
+// how many were compared.
+func fixChanges(out FixOutput) ([]AssertionDelta, int) {
+	rows := deltas(out.Baseline.Pass, out.Cand.Pass, withRoles(assertionReports(out.Baseline.Deciding), assertionReports(out.Baseline.Advising)),
 		withRoles(assertionReports(out.Cand.Deciding), assertionReports(out.Cand.Advising)))
+	return rows, holm(rows)
 }
 
 // pairOutcome is a pair's outcome: dropped when a run errored, was incomplete or was void (the

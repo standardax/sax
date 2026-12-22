@@ -99,7 +99,7 @@ func (f *reportFlags) register(fs *flag.FlagSet) {
 	fs.StringVar(&f.o.Runs, "runs", "", "write each case run's values as JSON Lines to this file (- for stdout, in place of the report): case, harness, model, wording, folder, suite revision, outcome, cost, and assertions and metrics by name")
 	f.suiteDir = fs.String("suite-dir", ".", "the suite's package directory, where calibration.json is read from (sax validate -live -calibrate writes it)")
 	f.failures = fs.Bool("failures", false, "print the evidence behind failed requirements and checks in place of the report: per case, a table of what failed per harness, then each failing assertion with up to 5 sample runs: what it matched or the run's last failed requests and commands, a grading command's outcome, the judge's reason, the reply and the run's files; at most 32 KiB, redacted (-v adds each row's description; -json for JSON)")
-	f.compare = fs.Bool("compare", false, "compare two run folders, <base> <candidate>: per case and harness, each assertion's passes in both (k/n) and whether it went up or down, from the difference's 95% interval (-json for JSON, with the interval)")
+	f.compare = fs.Bool("compare", false, "compare two run folders, <base> <candidate>: per case and harness, each assertion's passes in both (k/n) and whether it went up or down: Fisher's exact test, Holm-adjusted over every row compared (-json for JSON, with each row's interval and adjusted p-value)")
 	storeFlag(fs, &f.storeSpec, "where the runs are kept")
 }
 

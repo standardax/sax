@@ -1,5 +1,5 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "base": "testdata/report/loop/base",
   "candidate": "testdata/report/loop/cand",
   "groups": [
@@ -31,7 +31,8 @@
             "lo": -0.05856874558467473,
             "hi": 0.9385080552796037
           },
-          "direction": "up"
+          "direction": "up",
+          "p_adjusted": 1
         },
         {
           "id": "21bbc08554ed",
@@ -62,7 +63,8 @@
             "lo": -0.2905069164363784,
             "hi": 0.7923403991979523
           },
-          "direction": "up"
+          "direction": "up",
+          "p_adjusted": 1
         },
         {
           "id": "0fd08a74cd3d",
@@ -93,7 +95,8 @@
             "lo": -0.2905069164363784,
             "hi": 0.7923403991979523
           },
-          "direction": "up"
+          "direction": "up",
+          "p_adjusted": 1
         },
         {
           "id": "fa3c81a2e51a",
@@ -121,10 +124,12 @@
             "lo": -0.24998565402470574,
             "hi": 0.9385080552796037
           },
-          "direction": "up"
+          "direction": "up",
+          "p_adjusted": 1
         }
       ]
     }
   ],
-  "note": "The intervals are Newcombe-Wilson 95% intervals for the difference of independent runs; for a candidate's effect measured on paired runs with a stopping rule, use fix."
+  "rows_compared": 4,
+  "note": "Settled: the rates differ at 5% by Fisher's exact test of independent runs, after Holm's adjustment for all 4 rows compared (p_adjusted). The intervals are each row's own Newcombe-Wilson 95% interval, before the adjustment. For a candidate's effect measured on paired runs with a stopping rule, use fix."
 }
