@@ -132,7 +132,8 @@ func same(what, v string) Comparison { return Comparison{What: what, Same: true,
 
 // settled is o with its rows read over every row compared (SettleReadings), as a compare prints it.
 func settled(o Output) Output {
-	o.Data.Result.RowsCompared = SettleReadings(o.Data)
+	n := SettleReadings(o.Data)
+	o.Data.Result.RowsCompared = &n
 	return o
 }
 

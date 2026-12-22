@@ -495,7 +495,7 @@ type Result struct {
 	// RowsCompared is a compare's count of rows with an interval and runs on both sides (named,
 	// share, each pick and use case and each harness row that isn't its case's only one): the
 	// family Holm's adjustment of their readings ran over (SettleReadings).
-	RowsCompared int    `json:"rows_compared,omitempty"`
+	RowsCompared *int   `json:"rows_compared,omitempty"`
 	EvidenceIn   string `json:"evidence_in,omitempty"`
 	// ReadyCoverage is use.keyless_ready_rate's coverage, apart from Coverage (use's with a key).
 	ReadyCoverage *ReadyCoverage `json:"ready_coverage,omitempty"`

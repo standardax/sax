@@ -65,9 +65,6 @@ func (iv *Interval) settle(p float64) {
 	iv.PAdjusted = &r
 }
 
-// readingSuffixes are a stage row's tested text endings that name its interval's reading.
-var readingSuffixes = []string{" · " + ReadingUp, " · " + ReadingDown, " · no clear change"}
-
 // ReadingWords is a reading as the text says it.
 func ReadingWords(r string) string { return strings.ReplaceAll(r, "_", " ") }
 
@@ -76,20 +73,18 @@ func ReadingWords(r string) string { return strings.ReplaceAll(r, "_", " ") }
 // among many rows isn't called up or down. The family is the stage rows' (named, share, through
 // Sub) and the case rows' and their harness rows', across every stage; a harness row that is its
 // case's only one, with the same counts, is the same test and takes its case's reading. Rows with
-// a side of no runs read no clear change, with no p. A case row's change follows its reading, and
-// a stage row's tested text its new reading. It returns how many rows it compared.
+// a side of no runs read no clear change, with no p. A case row's change follows its reading; a
+// stage row's text is the caller's, written from its reading afterwards. It returns how many rows
+// it compared.
 func SettleReadings(d *Data) int {
 	var fam []*Interval
-	var stageRows []*StageRow
 	var walk func(rs []StageRow)
 	walk = func(rs []StageRow) {
 		for i := range rs {
-			r := &rs[i]
-			if r.Interval != nil {
-				stageRows = append(stageRows, r)
+			if r := &rs[i]; r.Interval != nil {
 				fam = add(fam, r.Interval)
 			}
-			walk(r.Sub)
+			walk(rs[i].Sub)
 		}
 	}
 	walk(d.Stages)
@@ -131,14 +126,6 @@ func SettleReadings(d *Data) int {
 				if h := &c.Harnesses[j]; h.Interval != nil {
 					h.Change = h.Interval.Reading
 				}
-			}
-		}
-	}
-	for _, r := range stageRows {
-		for _, s := range readingSuffixes {
-			if strings.HasSuffix(r.Tested, s) {
-				r.Tested = strings.TrimSuffix(r.Tested, s) + " · " + ReadingWords(r.Interval.Reading)
-				break
 			}
 		}
 	}

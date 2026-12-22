@@ -85,10 +85,10 @@ func zipStage(o, n clicontract.StageRow) clicontract.StageRow {
 	switch {
 	case o.Named != nil && n.Named != nil:
 		row.Interval = clicontract.NewInterval(o.Named.K, o.Named.N, n.Named.K, n.Named.N)
-		row.Tested = fmt.Sprintf("named in %d of %d → %d of %d unbranded answers · %s", o.Named.K, o.Named.N, n.Named.K, n.Named.N, readingWords(row.Interval))
+		row.Tested = fmt.Sprintf("named in %d of %d → %d of %d unbranded answers", o.Named.K, o.Named.N, n.Named.K, n.Named.N) // its reading: withReadings
 	case o.Share != nil && n.Share != nil:
 		row.Interval = clicontract.NewInterval(o.Share.K, o.Share.N, n.Share.K, n.Share.N)
-		row.Tested = fmt.Sprintf("%d of %d → %d of %d classified open answers · %s", o.Share.K, o.Share.N, n.Share.K, n.Share.N, readingWords(row.Interval))
+		row.Tested = fmt.Sprintf("%d of %d → %d of %d classified open answers", o.Share.K, o.Share.N, n.Share.K, n.Share.N) // its reading: withReadings
 	}
 	if o.Rates != nil && n.Rates != nil {
 		row.Rates = &clicontract.Rates{Older: o.Rates, Newer: n.Rates}
@@ -396,4 +396,15 @@ func readingsOf(cases []clicontract.CaseRow, stage string) clicontract.Readings 
 		}
 	}
 	return rd
+}
+
+// withReadings ends each stage row with an interval (named, share) with its settled reading
+// ("… · no clear change"), once SettleReadings has read every row.
+func withReadings(rs []clicontract.StageRow) {
+	for i := range rs {
+		if r := &rs[i]; r.Interval != nil {
+			r.Tested += " · " + readingWords(r.Interval)
+		}
+		withReadings(rs[i].Sub)
+	}
 }

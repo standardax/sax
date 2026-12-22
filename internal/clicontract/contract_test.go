@@ -433,8 +433,7 @@ func TestSettleReadingsManyRows(t *testing.T) {
 	if chance.Change != ReadingUp {
 		t.Fatalf("alone, the chance row reads %s", chance.Change)
 	}
-	d := &Data{Stages: []StageRow{{Stage: "find", Sub: []StageRow{{Stage: "named", Tested: "named in 2 of 10 → 8 of 10 unbranded answers · up",
-		Interval: NewInterval(2, 10, 8, 10)}}}}}
+	d := &Data{Stages: []StageRow{{Stage: "find", Sub: []StageRow{{Stage: "named", Interval: NewInterval(2, 10, 8, 10)}}}}}
 	d.Cases = append(d.Cases, CaseRow{Case: "find/sitemap", Stage: "find", Change: "resolved"}, chance,
 		row("use/clear", 0, 20, 20, 20, harness("codex", 0, 20, 20, 20)), row("use/no-runs", 0, 0, 3, 3))
 	for i := 0; i < 16; i++ {
@@ -459,8 +458,8 @@ func TestSettleReadingsManyRows(t *testing.T) {
 	if c := got["find/sitemap"]; c.Change != "resolved" {
 		t.Errorf("a find check: %+v", c)
 	}
-	if s := d.Stages[0].Sub[0]; s.Tested != "named in 2 of 10 → 8 of 10 unbranded answers · no clear change" {
-		t.Errorf("the named row: %q", s.Tested)
+	if s := d.Stages[0].Sub[0]; s.Interval.Reading != ReadingNoClearChange {
+		t.Errorf("the named row: %+v", s.Interval)
 	}
 	if ComparedWords(0) == ComparedWords(2) || !strings.Contains(ComparedWords(1), "the 1 row") {
 		t.Errorf("%q %q", ComparedWords(0), ComparedWords(1))

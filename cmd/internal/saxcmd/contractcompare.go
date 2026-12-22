@@ -301,7 +301,9 @@ func (c *comparer) output() (clicontract.Output, error) {
 		d.Cases = append(d.Cases, cases...)
 	}
 	// One family across the stages: a reader scans every row for an up or a down.
-	c.result.RowsCompared = clicontract.SettleReadings(d)
+	rows := clicontract.SettleReadings(d)
+	c.result.RowsCompared = &rows
+	withReadings(d.Stages)
 	if pick != nil {
 		*c.result.Pick = readingsOf(d.Cases, "pick")
 	}
@@ -321,12 +323,12 @@ func (c *comparer) output() (clicontract.Output, error) {
 		c.lines = append(c.lines, c.findLines()...)
 	}
 	if pick != nil {
-		c.lines = append(c.lines, pick.pickLines(*c.result.Pick, c.result.RowsCompared)...)
+		c.lines = append(c.lines, pick.pickLines(*c.result.Pick, rows)...)
 	}
 	if c.both("use") {
 		u := c.result.Use
 		c.lines = append(c.lines, fmt.Sprintf("use: %d up · %d down · %d no clear change (%s; each case's graded attempts)",
-			u.Up, u.Down, u.NoClearChange, clicontract.ComparedWords(c.result.RowsCompared)))
+			u.Up, u.Down, u.NoClearChange, clicontract.ComparedWords(rows)))
 	}
 	c.lines = append(c.lines, "evidence refs point into the newer run")
 	c.result.EvidenceIn = "newer"
