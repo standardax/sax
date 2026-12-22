@@ -31,16 +31,19 @@ Your coding agent asks for your plan approval and explicit owner consent before 
 
 ## Test keys and `sax key upload`
 
-Free tests run **keyless** by default, stopping once your API rejects a placeholder key. If you want `use` to test past
-the first authenticated call, you can supply a **test or sandbox key**:
+With a **test key**, agents make real calls and you learn whether they work. Without one, the test still runs, and `use`
+stops once your API rejects a placeholder key. A sandbox or test-mode key is best; if your product has none, use a key for
+an account where agents may create, change and delete things (a new, empty one is safest):
 
 - Your coding agent only names the environment variable (for example `ACME_TEST_KEY`) and the API hosts it is scoped to. It never reads or sends the key value.
 - Starting the test returns a one-time upload command valid for one hour:
   `sax key upload --test <id> --env <VAR> --url <upload_url>`.
 - You run that command in your own terminal (when `sax` isn't on your `PATH`, your agent prints it with the installed
-  binary's full path in place of `sax`). The key is sealed on arrival, sent only to the declared hosts inside the
-  sandbox proxy, and deleted when the `use` stage finishes. Live (production) keys are refused.
-- The command sends the key straight to the share host, never through a proxy your shell names: a proxy that inspects
+  binary's full path in place of `sax`). With no sax installed, your agent prints a command that asks for the key at a
+  hidden prompt and sends it to the same link with `curl`, so there's nothing to install. The key is sealed on arrival, sent only to the declared hosts inside the
+  sandbox proxy, and deleted when the `use` stage finishes. Live (production) keys are refused: `sax key upload`
+  refuses a key that looks live before sending it, and the service refuses it either way.
+- `sax key upload` sends the key straight to the share host, never through a proxy your shell names: a proxy that inspects
   TLS could read it. If your shell reaches the internet only through a proxy, it says so; run it from a shell with
   direct access, or add `--via-proxy` to send it through the proxy ([sax key upload](check/commands.md#sax-key-upload)).
 

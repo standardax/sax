@@ -2,7 +2,11 @@ package repocheck
 
 import (
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"os/exec"
 	"regexp"
 	"strings"
 	"testing"
@@ -363,5 +367,70 @@ func TestSkillReportCleanAndRanked(t *testing.T) {
 		if _, hasEffort := f.Suggestion["effort"]; hasEffort {
 			t.Errorf("findings.md sample %s includes suggestion.effort (should be omitted)", f.ID)
 		}
+	}
+}
+
+// TestSkillTestKeyRecommended: with no key set, the hosted skill recommends a test key, asks everyone, says what the
+// choice attests, and offers a keyed test again after a keyless one.
+func TestSkillTestKeyRecommended(t *testing.T) {
+	chdirRoot(t)
+	b, err := os.ReadFile("skills/sax/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	skill := strings.Join(strings.Fields(string(b)), " ")
+	for _, want := range []string{
+		"**A. Yes, I have one ready** (recommended",
+		"ask everyone, not only engineers",
+		"They may create, change and delete things in its account.",
+		"Only the person's own A starts a keyed test",
+		"A production key, or one they're unsure about, is never used in the free test",
+		"**Test again with a test key**",
+	} {
+		if !strings.Contains(skill, want) {
+			t.Errorf("skills/sax/SKILL.md doesn't say %q", want)
+		}
+	}
+	if strings.Contains(skill, "**A. No key** (recommended") {
+		t.Error("skills/sax/SKILL.md recommends no key")
+	}
+}
+
+// TestSkillKeyPaste runs names.md's key-paste command as written against a stand-in for the upload link: it sends the
+// pasted key as the service's body, and prints nothing of it.
+func TestSkillKeyPaste(t *testing.T) {
+	for _, tool := range []string{"bash", "curl"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s isn't installed", tool)
+		}
+	}
+	chdirRoot(t)
+	b, err := os.ReadFile("skills/sax/names.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := regexp.MustCompile(`(?m)^bash -c 'read -rsp .*$`).FindString(string(b))
+	if strings.Count(command, "<key_upload_url>") != 1 {
+		t.Fatalf("skills/sax/names.md has no key-paste command with one <key_upload_url>: %q", command)
+	}
+	var method, contentType, body string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got, _ := io.ReadAll(r.Body)
+		method, contentType, body = r.Method, r.Header.Get("Content-Type"), string(got)
+		_, _ = io.WriteString(w, `{"sealed":true}`)
+	}))
+	defer srv.Close()
+	key := strings.Join([]string{"made", "up", "test", "value", "%s", "100%"}, "-")
+	cmd := exec.Command("bash", "-c", strings.Replace(command, "<key_upload_url>", srv.URL+"/keys/a/b", 1))
+	cmd.Stdin = strings.NewReader(key + "\n")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("key-paste: %v\n%s", err, out)
+	}
+	if want := `{"class":"test","value":"` + key + `"}`; method != http.MethodPut || contentType != "application/json" || body != want {
+		t.Errorf("key-paste sent %s %q %q, want PUT application/json %q", method, contentType, body, want)
+	}
+	if strings.Contains(string(out), key) || !strings.Contains(string(out), `"sealed":true`) {
+		t.Errorf("key-paste printed %q, want the service's answer and never the key", out)
 	}
 }
