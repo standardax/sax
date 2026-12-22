@@ -1066,7 +1066,7 @@ Total: 2 groups | 8 runs | 0/8 passed | $0.00
 --- exit 0
 --- stdout
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "group_by": "case",
   "groups": [
     {
