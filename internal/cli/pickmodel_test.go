@@ -20,7 +20,7 @@ func TestPickRunModel(t *testing.T) {
 	if m := (RunOptions{Harness: "agy", SuiteDir: dir}).WithHarnessDefaults().Model; m != "gemini-4-neon-medium" {
 		t.Errorf("agy's task model: %q", m)
 	}
-	if m := pickRunOptions(o, "claude-code").Model; m != "claude-sonnet-5-5" {
+	if m := pickRunOptions(o, "claude-code").Model; m != "claude-sonnet-5-6" {
 		t.Errorf("claude-code's pick model: %q", m)
 	}
 	o.Models = map[string]string{"agy": "gemini-4-neon-high"}

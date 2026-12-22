@@ -557,7 +557,7 @@ rows read Not configured.
   `research` for it, or leave it out of `-harness` (a mixed run's `modes` apply to every harness; with `runners`, to
   the harnesses its pairs name).
 - `runners` lists the pick runs' harness and model pairs, to compare models or pin each harness's pick model:
-  `"runners": [{"harness": "claude-code", "model": "claude-sonnet-5-5"}, {"harness": "agy", "model": "gemini-helium-medium"}, {"harness": "agy", "model": "gemini-4-neon-medium"}]`.
+  `"runners": [{"harness": "claude-code", "model": "claude-sonnet-5-6"}, {"harness": "agy", "model": "gemini-helium-medium"}, {"harness": "agy", "model": "gemini-4-neon-medium"}]`.
   A harness may appear with several models; each pair is its own cells and `pick-share` rows ("agy on
   gemini-4-neon-medium", `runner_model` in `report.json`'s `pick` and in `pick.json`), while each check's per-harness
   counts pool a harness's pairs. A pair runs when its harness is among the run's (`-harness`, else the defaults whose

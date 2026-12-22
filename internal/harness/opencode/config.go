@@ -23,16 +23,18 @@ func writeHome(f harness.Files) error {
 	return modelProvider(f)
 }
 
-// modelProvider writes an open model into OpenCode's configuration: the model ID under its
+// modelProvider writes the run's model into OpenCode's configuration: the model ID under its
 // provider, in OpenCode's name for it (so a model the provider serves that OpenCode's catalog
 // doesn't list yet still runs), and for a compatible provider the provider itself, at the run's
-// base URL, reading its key from the provider's variable. Anthropic's and OpenAI's models are in
-// OpenCode's own catalog and get nothing.
+// base URL, reading its key from the provider's variable. An Anthropic model is written too: a
+// home new to each run has only the catalog built into the version until OpenCode has downloaded
+// the current one, and a turn that starts first fails on a model released since ("Model not
+// found"). OpenAI's models get nothing.
 func modelProvider(f harness.Files) error {
 	providers := common.ModelProviders()
 	p, ok := harness.ProviderOf(f.Model)
 	pr, known := providers[p]
-	if !ok || !known || p == "anthropic" || p == "openai" {
+	if !ok || !known || p == "openai" {
 		return nil
 	}
 	cfg, err := f.ReadJSON(configFile)

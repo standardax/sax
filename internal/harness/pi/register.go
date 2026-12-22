@@ -8,7 +8,7 @@ import (
 func init() {
 	harness.Register(harness.Def{
 		Name: "pi", Rank: 5, Agent: true, CLI: "pi", NoSearch: true,
-		Defaults:    harness.Defaults{Image: "sax/pi:1.8.0-r7", Model: "anthropic/claude-sonnet-5-5", KeyEnv: "ANTHROPIC_API_KEY"},
+		Defaults:    harness.Defaults{Image: "sax/pi:1.8.0-r7", Model: "anthropic/claude-sonnet-5-6", KeyEnv: "ANTHROPIC_API_KEY"},
 		ModelNaming: "is provider/model, e.g. openrouter/qwen/qwen3-coder-next",
 		Providers:   common.ModelProviders(),
 		KeyEnvFor:   common.ProviderKeyEnv,

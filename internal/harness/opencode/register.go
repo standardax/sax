@@ -11,7 +11,7 @@ var providerNames = map[string]string{"fireworks": "fireworks-ai", "together": "
 func init() {
 	harness.Register(harness.Def{
 		Name: "opencode", Rank: 4, Agent: true, CLI: "opencode", NoSearch: true,
-		Defaults:    harness.Defaults{Image: "sax/opencode:1.19.6-r7", Model: "anthropic/claude-sonnet-5-5", KeyEnv: "ANTHROPIC_API_KEY"},
+		Defaults:    harness.Defaults{Image: "sax/opencode:1.19.6-r7", Model: "anthropic/claude-sonnet-5-6", KeyEnv: "ANTHROPIC_API_KEY"},
 		ModelNaming: "is provider/model, e.g. openrouter/qwen/qwen3-coder-next",
 		Providers:   common.ModelProviders(),
 		KeyEnvFor:   common.ProviderKeyEnv,

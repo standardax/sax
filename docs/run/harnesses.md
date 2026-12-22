@@ -5,13 +5,13 @@ several, comma-separated, run each case on each, and a subset skips harnesses wh
 
 | Harness | What it is | Key variable (default) | Model (default) |
 |---|---|---|---|
-| `claude-code` | Claude Code CLI in the sandbox | `ANTHROPIC_API_KEY` | `claude-sonnet-5-5` |
+| `claude-code` | Claude Code CLI in the sandbox | `ANTHROPIC_API_KEY` | `claude-sonnet-5-6` |
 | `codex` | OpenAI's Codex CLI in the sandbox | `CODEX_API_KEY` | `gpt-6.2-sol` |
 | `agy` | Google's Antigravity CLI on the Gemini API | `GEMINI_API_KEY` | `gemini-4-neon-medium` (pick studies: `gemini-helium-medium`) |
-| `opencode` | OpenCode (npm's `opencode-ai`) in the sandbox | the model's provider's | `anthropic/claude-sonnet-5-5` |
-| `pi` | Pi (npm's `@earendil-works/pi-coding-agent`) in the sandbox | the model's provider's | `anthropic/claude-sonnet-5-5` |
+| `opencode` | OpenCode (npm's `opencode-ai`) in the sandbox | the model's provider's | `anthropic/claude-sonnet-5-6` |
+| `pi` | Pi (npm's `@earendil-works/pi-coding-agent`) in the sandbox | the model's provider's | `anthropic/claude-sonnet-5-6` |
 | `cursor` | the Cursor CLI (`cursor-agent`) in the sandbox | `CURSOR_API_KEY` | Cursor's own (the account's default) |
-| `chat` | a chat client's agent: the world's MCP servers only, no shell, no files | the model's provider's | `claude-sonnet-5-5` |
+| `chat` | a chat client's agent: the world's MCP servers only, no shell, no files | the model's provider's | `claude-sonnet-5-6` |
 
 Each harness runs in its image, which you build from `images/` on the machine whose Docker runs it:
 `make -C images proxy-base claude-code codex agy opencode pi cursor chat` builds them all (name only the ones you
@@ -33,8 +33,8 @@ variable, `ANTHROPIC_API_KEY` for Anthropic's: a Codex or agy key never goes to 
 
 ## Models
 
-`-model` (or `sax.lock`'s, from `pin`), else Claude Code and chat use `claude-sonnet-5-5`, OpenCode and Pi
-`anthropic/claude-sonnet-5-5`, agy `gemini-4-neon-medium` (`gemini-4-neon`, `gemini-4-hydrogen` and `gemini-helium` thinking
+`-model` (or `sax.lock`'s, from `pin`), else Claude Code and chat use `claude-sonnet-5-6`, OpenCode and Pi
+`anthropic/claude-sonnet-5-6`, agy `gemini-4-neon-medium` (`gemini-4-neon`, `gemini-4-hydrogen` and `gemini-helium` thinking
 variants are all in the built-in price table; agy's pick-study runs default to `gemini-helium-medium`, at half
 Neon's token prices, unless `-model` or sax.lock names a model, or a `pick -runners` pair names its own), Codex
 `gpt-6.2-sol` (asked for explicitly, so it never runs its account's default), and Cursor its own (the account's default
@@ -80,7 +80,7 @@ left of the run's cap; the turn's `spend` in `record.json` says which ([guards a
 
 `-harness opencode` and `-harness pi` run two open-source coding agents that work with many model providers. Their
 model is `<provider>/<model ID>`: the provider (`anthropic`, `openai`, or one of the open-model providers below), then
-the model's ID as the provider's API names it, e.g. `anthropic/claude-sonnet-5-5` (the default) or
+the model's ID as the provider's API names it, e.g. `anthropic/claude-sonnet-5-6` (the default) or
 `openai/gpt-6.2-sol`. A model naming another provider is refused before the run. The key variable defaults to the provider's (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`), and
 the agent sees it under that name, as a placeholder the proxy swaps only on that provider's API. Each tool knows the
 models of its own catalog: OpenCode 1.19.6 has `openai/gpt-6.1-sol` but not `gpt-6.2-sol` (a model its catalog
@@ -207,7 +207,7 @@ its own small agent loop on the host against a model provider's tool-use API (`l
 Use it for cases about an MCP server as a chat user meets it; a case that needs a workspace runs on a coding harness.
 
 **The model.** `-model` names it, and its name names the provider: `claude-…` is Anthropic (the default,
-`claude-sonnet-5-5`), `gpt-…`, `chatgpt-…` and `o<digit>…` are OpenAI (the Responses API), `gemini-…` is Gemini; or
+`claude-sonnet-5-6`), `gpt-…`, `chatgpt-…` and `o<digit>…` are OpenAI (the Responses API), `gemini-…` is Gemini; or
 explicitly `anthropic:<model>`, `openai:<model>`, `gemini:<model>` (`llm.ProviderOf`). Another name is refused before
 the run. The key variable defaults to the provider's (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`;
 `-harness-key-env` overrides, and may be a secret reference). The runner resolves it as any harness key (it's in the

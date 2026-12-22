@@ -31,7 +31,7 @@ is; pass `-harness claude-code,codex,agy` to estimate them all without keys.
   run's judge model isn't compared. Runs whose spend is unknown, or that spent nothing, aren't history.
 - **Without:** a task run counts as a typical run at its harness's model's price, never above its cap (`limits.usd`),
   and at its cap when the model has no price: about 140k cached input, 30k fresh, 4k output and 2 web searches, more
-  than about 98 in 100 of about 650 measured task runs cost (the dearest, a Codex run, cost $0.23) (about $0.13 at Sonnet 5.5's and GPT-6.2 Sol's prices, $0.27 at Opus
+  than about 98 in 100 of about 650 measured task runs cost (the dearest, a Codex run, cost $0.23) (about $0.13 at Sonnet 5.6's and GPT-6.2 Sol's prices, $0.27 at Opus
   5.5's). An agy task run counts 6 times those tokens (about $1.19 at its default model's price): its measured runs cost
   $0.29 to $1.25 on tasks where Claude Code's cost about $0.05. The line gives the expected figure alone (`4 task runs
   $0.54`): set `-max-usd` at what you're willing to spend, which can be more. A pick run counts as a
@@ -44,7 +44,7 @@ is; pass `-harness claude-code,codex,agy` to estimate them all without keys.
   answer, 30k, 18k and 2k (more than every measured search run without one read and wrote). Search runs with a
   repository and research runs count 3 web searches each (measured research runs searched about 2.5 times), and
   search runs without one 2, at the model's search fee ([web search fees](#web-search-fees)). A follow-up adds a
-  turn of 45k, 1.5k and 1.4k, and a second classification that reads the answer and the follow-up. At Sonnet 5.5's
+  turn of 45k, 1.5k and 1.4k, and a second classification that reads the answer and the follow-up. At Sonnet 5.6's
   and GPT-6.2 Sol's prices a search run is about $0.08 without a repository and $0.13 with one ($0.02 and $0.03 of
   it searches), and a plain one $0.02; at Gemini 4 Neon's (input, cached input and output $3.00, $0.15 and $15.00
   per million tokens, $14 per 1,000 searches) about $0.12, $0.19 and $0.04 (or $0.06, $0.12 and $0.02 on Gemini

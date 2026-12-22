@@ -60,7 +60,7 @@ func TestModelFlagsRefused(t *testing.T) {
 	if _, err := checkModels("claude-opus-5-5", "claude-code,codex,agy", ""); err == nil || !strings.Contains(err.Error(), "claude-code,codex,agy") {
 		t.Errorf("single -model error: %v", err)
 	}
-	m, err := checkModels("claude-code=claude-opus-5-5,codex=gpt-6.2-sol,agy=gemini-4-hydrogen-medium", "claude-code,codex,agy", "claude-sonnet-5-5")
+	m, err := checkModels("claude-code=claude-opus-5-5,codex=gpt-6.2-sol,agy=gemini-4-hydrogen-medium", "claude-code,codex,agy", "claude-sonnet-5-6")
 	if err != nil || m["claude-code"] != "claude-opus-5-5" || m["codex"] != "gpt-6.2-sol" || m["agy"] != "gemini-4-hydrogen-medium" {
 		t.Errorf("good models: %v %v", m, err)
 	}
@@ -96,7 +96,7 @@ func TestEnvPrecheckModelsAndProxy(t *testing.T) {
 	o.classifierModel = "no-such-classifier"
 	failed(o, "pricing classifier", "no-such-classifier")
 	// OpenCode's and Pi's models name their provider; the table prices Anthropic's and OpenAI's
-	// under the model ID alone, as the runs do. Their defaults (anthropic/claude-sonnet-5-5) pass.
+	// under the model ID alone, as the runs do. Their defaults (anthropic/claude-sonnet-5-6) pass.
 	o = base
 	o.harnesses = []string{"opencode", "pi"}
 	env["OPENAI_API_KEY"] = "z"
@@ -113,7 +113,7 @@ func TestEnvPrecheckModelsAndProxy(t *testing.T) {
 	o = base
 	o.suiteDir = t.TempDir()
 	os.WriteFile(filepath.Join(o.suiteDir, "sax.lock"), []byte(`{"classifier":{"model":"no-such-model"}}`), 0o600)
-	o.classifierModel = "claude-sonnet-5-5"
+	o.classifierModel = "claude-sonnet-5-6"
 	if g := envPrecheck(context.Background(), c, o); gateFailed(g) {
 		t.Errorf("-classifier-model didn't override sax.lock's: %+v", g)
 	}
@@ -533,7 +533,7 @@ func TestEstimateOnly(t *testing.T) {
 	if err := os.MkdirAll(recDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(recDir, "record.json"), []byte(`{"schema_version":4,"case":"use/extract-invoice","harness":{"name":"claude-code","model":"claude-sonnet-5-5"},"agent_usd":0.10}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(recDir, "record.json"), []byte(`{"schema_version":4,"case":"use/extract-invoice","harness":{"name":"claude-code","model":"claude-sonnet-5-6"},"agent_usd":0.10}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out.Reset()
