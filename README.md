@@ -42,7 +42,7 @@ To test authenticated `use` calls, upload a test key from your own terminal with
 
 | Stage | Question | How |
 |---|---|---|
-| **Find** | Can agents reach and read your docs, API, and MCP server? | Static probe (`$0`, no agents): pages, `robots.txt`, `llms.txt`, OpenAPI, and MCP (given its URL) |
+| **Find** | Can agents reach and read your docs, API, and MCP server? | Static probe (`$0`, no agents): pages, `robots.txt`, `llms.txt`, OpenAPI, and MCP (with `--mcp <url>`) |
 | **Pick** | Which product do agents recommend? | Pick study: unbranded buyer prompts and head-to-heads |
 | **Use** | Can agents complete the work? | Sandboxed agent runs graded on sign up, connect, and task outcomes |
 
