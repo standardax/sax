@@ -164,7 +164,7 @@ func fixChangesOutput() FixOutput {
 		out.Pairs = append(out.Pairs, fixPair{I: i, Outcome: map[bool]string{true: "win", false: "tie"}[i < 7]})
 	}
 	out.Difference = newcombe(9, 10, 2, 10)
-	out.Changes = fixChanges(out)
+	out.Changes, out.ChangesCompared = fixChanges(out)
 	return out
 }
 
@@ -179,6 +179,9 @@ func TestFixWhatChangedGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	golden(t, "fix-changes.json", string(b)+"\n")
+	if out.ChangesCompared != len(out.Changes) {
+		t.Errorf("changes_compared %d of %d rows", out.ChangesCompared, len(out.Changes))
+	}
 	dirs := map[string]string{}
 	for _, d := range out.Changes {
 		dirs[d.Description] = d.Direction

@@ -95,3 +95,43 @@ func TestSameBitsAsBefore(t *testing.T) {
 		}
 	}
 }
+
+// Fisher's exact test against hand-computed tables: 3/3 against 0/3 is 2 of the 20 ways to split
+// the passes (0.1), 10/10 against 0/10 2 of C(20, 10); no difference, or nobody passing, is 1.
+func TestFisherP(t *testing.T) {
+	for _, c := range []struct {
+		k1, n1, k2, n2 int
+		p              float64
+	}{
+		{3, 3, 0, 3, 0.1},
+		{0, 3, 3, 3, 0.1},
+		{10, 10, 0, 10, 2.0 / 184756},
+		{9, 10, 1, 10, 0.0010933},
+		{2, 3, 0, 3, 0.4},
+		{5, 10, 5, 10, 1},
+		{0, 10, 0, 10, 1},
+		{3, 3, 0, 0, 1},
+	} {
+		if got := FisherP(c.k1, c.n1, c.k2, c.n2); math.Abs(got-c.p) > 1e-6 {
+			t.Errorf("FisherP(%d/%d, %d/%d) = %.7f, want %.7f", c.k1, c.n1, c.k2, c.n2, got, c.p)
+		}
+	}
+}
+
+// Holm's step-down: the smallest times 4, the next times 3 (and never below an earlier one), in
+// the input's order.
+func TestHolm(t *testing.T) {
+	got := Holm([]float64{0.01, 0.04, 0.03, 0.005})
+	for i, want := range []float64{0.03, 0.06, 0.06, 0.02} {
+		if math.Abs(got[i]-want) > 1e-12 {
+			t.Errorf("Holm = %v", got)
+			break
+		}
+	}
+	if got := Holm([]float64{0.04}); got[0] != 0.04 {
+		t.Errorf("one test: %v", got)
+	}
+	if got := Holm([]float64{0.5, 0.6}); got[0] != 1 || got[1] != 1 {
+		t.Errorf("capped at 1: %v", got)
+	}
+}

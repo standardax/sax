@@ -1255,6 +1255,7 @@ FixOutput is fix.json.
 | `candidate` | object (`results.FixArmReport`) | the candidate arm's runs |
 | `difference` | object (`results.FixDiff`) | Difference is the candidate's pass rate minus the baseline's, with its Newcombe-Wilson 95% interval (over each arm's complete runs). |
 | `changes`, omitempty | array of object (`results.AssertionDelta`) | Changes are what changed, Passed then each assertion: the baseline's and the candidate's rates, the difference and its direction (the report's "What changed"). |
+| `changes_compared`, omitempty | number | ChangesCompared is how many of Changes had runs in both arms: the rows Holm's adjustment of their settled ran over. Absent from a fix.json written before the adjustment, whose settled read each row's interval alone. |
 | `void_pairs`, omitempty | number | VoidPairs are the pairs dropped because a run was void (FixRun.Void): the test's own faults, which decide nothing. |
 | `void_reasons`, omitempty | object: string keys to number | VoidReasons are the void pairs by what made a run void (the live run's when both were). |
 | `wins` | number | pairs only the candidate passed |
@@ -1372,7 +1373,8 @@ AssertionDelta is one row of what changed: Passed (the run's verdict) or an asse
 | `candidate` | object (`results.Proportion`) | and in the candidate runs |
 | `delta` | object (`results.FixDiff`) | candidate minus base, with its interval |
 | `direction` | string | "up", "down", "same", "new" or "gone" |
-| `settled`, omitempty | boolean | Settled: the interval leaves out 0. Descriptive only for an arm fix stopped early. |
+| `settled`, omitempty | boolean | Settled: the rates differ at 5% after Holm's adjustment for every row compared (Fisher's exact test of each row, adjusted over the rows with runs on both sides: report -compare's rows_compared, fix.json's changes_compared), so a chance difference among many rows isn't called. The interval alone isn't enough. Descriptive only for an arm fix stopped early, and fix's paired runs are read here as independent. |
+| `p_adjusted`, omitempty | number or null | PAdjusted is the row's Holm-adjusted p-value (Settled when at most 0.05); none for a row not compared (new, gone, or no runs on either side). |
 
 ### `results.FixPagesReach`
 

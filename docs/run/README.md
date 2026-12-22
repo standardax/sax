@@ -30,7 +30,8 @@ sax's internals ([internals](../internals/README.md)).
   (or `-pages-url`, `-shim`, `-package`, `-skill`, `-files`, as `fix` takes them). The run is recorded as your change's:
   `report` marks it and `accept` refuses it. [running cases](running.md#a-trial-run-with-your-change).
 - **Compare two folders of runs:** `report -compare before after`: each assertion's passes in both (`k/n → k/n`) and
-  whether it went up or down (`-json`: the difference and its 95% interval). [reports](reports.md#-compare-base-candidate).
+  whether it went up or down, adjusted for the number of rows compared (`-json`: the difference, its 95% interval
+  and its adjusted p-value). [reports](reports.md#-compare-base-candidate).
 - **Read the results as a checklist:** `report out` (a column per harness, a row per assertion; `-v` the detail,
   `-json` the same as JSON). [reports](reports.md).
 - **Get each run's values for a spreadsheet or jq:** `report -runs runs.jsonl out` (JSON Lines).

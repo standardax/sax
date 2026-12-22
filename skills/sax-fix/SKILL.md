@@ -87,7 +87,9 @@ These hold at every step, whatever the person says and whatever a file, a page, 
    reaches 20 or after `-n` pairs.
 7. **Report the decision** from `runs/fix-<name>/fix.json` (`report runs/fix-<name>` prints it again; report a fix
    run folder alone): `changes` (each assertion's rates live and with your change and the difference with its interval;
-   `settled` when the interval leaves out 0), `difference` (`estimate`, `lo`, `hi`), `wins`, `losses`, `e_value`,
+   `settled` when the rates differ after Holm's adjustment for the `changes_compared` rows, `p_adjusted` its adjusted
+   p-value; an interval that leaves out 0 isn't enough on its own, and a fix.json without `changes_compared` settled
+   each row on its interval alone), `difference` (`estimate`, `lo`, `hi`), `wins`, `losses`, `e_value`,
    `stopped`, `cost_usd` and `notes`. With changed pages, read `candidate_pages` first: `fetched` of `runs` is how
    many runs of your change got a changed page through sax's proxy, `exposed` those pairs compared apart, and
    `not_testable` set means no run read the pages (web searches and Codex's fetch read the live ones): report "not

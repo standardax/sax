@@ -213,8 +213,10 @@ record; the response gets the new status, body and headers, without `Content-Enc
    the recording run, every pair's runs and outcome, the recording run's replay counts, the cost, and the manifest.
    The printed report starts with **What changed** (`changes` in `fix.json`, `measure.AssertionDelta`): Passed, then
    each assertion whose rate moved, live then your change, as `baseline k/n → candidate k/n` (the text prints no points or intervals;
-   `fix.json` keeps the difference and its Newcombe-Wilson interval; no direction word: fix's verdict is its paired
-   e-value, below), with a count of the unchanged; then a checklist like `report`'s (columns `Baseline`, live, and
+   `fix.json` keeps the difference and its Newcombe-Wilson interval, and `settled` and `p_adjusted`: Fisher's exact
+   test of the row, Holm-adjusted over the `changes_compared` rows with runs in both arms, settled at 5%, so a
+   chance difference among many rows isn't called; descriptive only, reading the pairs as independent runs; no
+   direction word: fix's verdict is its paired e-value, below), with a count of the unchanged; then a checklist like `report`'s (columns `Baseline`, live, and
    `Candidate`, your change, the same sections, rows and short names), then the pairs' outcomes (the dropped ones with
    how many were void and why: `12 dropped (9 void: 6 rate limit, 3 guard)`; when fix didn't settle and at least half
    the pairs it ran were dropped, a line says so: not settled then says nothing about the change), the difference in passes

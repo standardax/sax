@@ -176,13 +176,16 @@ facts, pick and use, with no config); with another of report's flags, or on a fi
 
 **`-compare`** reads two run folders and prints, per group and harness both hold, what changed
 (`report_compare.go`): Passed and each assertion, its passes in the base and the candidate folder (`2/3 → 3/3`),
-and its direction: `up` or `down` only when the difference's Newcombe-Wilson 95% interval leaves out 0, `no change`
-for equal rates, else `no clear change` (the runs can't tell the difference from noise). The text prints no points
-or intervals; `-json` has them. An assertion only one folder's runs made reads `3/3 → – (base only)` (or
+and its direction: `up` or `down` only when the rates differ at 5% by Fisher's exact test after Holm's adjustment
+for every row compared (each row with runs in both folders, across every group and harness: the note under the rows
+says how many), `no change` for equal rates, else `no clear change` (the runs can't tell the difference from noise;
+with many rows, a row whose own interval leaves out 0 can be chance). The text prints no points or intervals;
+`-json` has them. An assertion only one folder's runs made reads `3/3 → – (base only)` (or
 `(candidate only)`), always printed, one neither folder decided `no runs → no runs`; unchanged assertions are
 counted. A model whose short name another model in the block shares is shown by its ID. Groups in one folder only
 are listed. `-json` prints the rows (`changes`, as `fix.json`'s, each assertion's with its `id`, its difference and
-interval; the direction is `same` where the text says `no change`) and `only_in_one`, a list of `{"group",
+its own 95% interval, before the adjustment; `p_adjusted`, its Holm-adjusted p-value, on a row compared; `settled`
+when that is at most 0.05; the direction is `same` where the text says `no change`), `rows_compared` and `only_in_one`, a list of `{"group",
 "harness", "in"}` (`in` is `base` or `candidate`). The runs are independent: for a change's effect measured on
 paired runs with a stopping rule, use `fix`.
 
@@ -224,7 +227,7 @@ per group `cost` (`cost_usd`, `agent_usd`, `judge_usd`, `per_run`, `tokens` in r
 `judge_usage`: the judges' `calls`, `input`, `cached`, `cache_write`, `output`); `-runs` has each run.
 
 The JSON `report` prints (`-json`, `-failures -json`, `-compare -json`) carries `schema_version`
-(`measure.OutputVersion`, now 2), apart from the run folder's files' (`results.SchemaVersion`, [results](results.md)):
+(`measure.OutputVersion`, now 3: `-compare -json`'s `settled` is Holm-adjusted since 3), apart from the run folder's files' (`results.SchemaVersion`, [results](results.md)):
 it goes up when a field changes meaning. Every dollar sax writes is rounded to the micro-dollar (6 decimals).
 
 Pick runs print as one checklist per study ([pick studies](../author/pick-studies.md), "The pick report"): the
