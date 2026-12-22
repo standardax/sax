@@ -138,7 +138,7 @@ Matches hosted's `PUT /v1/tests/{test_id}/findings` (`Findings`) schema (`additi
 3. **Other findings**, ranked: every other `confirmed` run finding with fault `vendor` or `unsure` (write "cause not known" for `unsure`), each with counts, evidence and suggestion. Add **Unsure** (status `unsure`) and **Also noticed** (observations, generic hygiene no agent hit) only when non-empty.
 4. **Limits and next check**: one tight section (not four separate boilerplate sections) covering:
    - what wasn't tested (`limits`, not-tested checks, test failures like `infrastructure`/`guard`/`setup`, and any `agent` quirk such as a test agent skipping clear docs in one line). If `use` ran keyless (not when `tasks: []` / `not_run`), write `"Whether the calls work: agents had no working key. A test key would check this."` and name the tasks a test key would test next (with a narrowly scoped test key, which tasks stopped at its scope; tasks stopped for a key or scope are `setup` limits if cited in `findings.json`);
-   - the single best next check (`sax key upload` with a test key past the first call, or `fix` / `re-check` to verify the top fix);
+   - the single best next check (a new free test with a test key, to get past the first call, or `fix` / `re-check` to verify the top fix);
    - one line of sources read (plus 1–2 missing business figures that would sharpen ranking only when ranking rested on centrality).
 
 Never write the report link into `sax/report.md` or `sax/findings.json` (it lives in `sax/report-link.txt`): they may be committed or forwarded.

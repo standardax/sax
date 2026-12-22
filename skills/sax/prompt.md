@@ -12,5 +12,5 @@ Test my product with Standard AX: https://raw.githubusercontent.com/standardax/s
 - **Outside your product's repository** (or pre-filled from a URL box): add the URL on the same line:
   `Test https://acme.example with Standard AX: https://raw.githubusercontent.com/standardax/sax/main/skills/sax/SKILL.md`
 - **Optional goal:** no goal is needed upfront. If you include one on the same line, the agent skips the goal question and goes straight to the plan.
-- **No key needed (or upload a test key safely):** the free test runs keyless by default. If you choose to test past the first API call with a test key, you upload it directly from your own terminal with `sax key upload` so your coding agent never sees the value ([how the hosted free test works](https://raw.githubusercontent.com/standardax/sax/main/docs/hosted.md)).
+- **Have a test key ready if you can:** with one, agents make real calls and you learn whether they work. Without one, the test still runs and stops at the first call that needs a key. You send the key from your own terminal, with nothing to install, so your coding agent never sees the value ([how the hosted free test works](https://raw.githubusercontent.com/standardax/sax/main/docs/hosted.md)).
 - **Sandboxed agents:** Codex or another sandboxed agent may ask you to approve fetching the URL; approve it.
