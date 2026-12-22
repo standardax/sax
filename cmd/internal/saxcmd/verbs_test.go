@@ -166,7 +166,7 @@ func TestJSONCommandAsTyped(t *testing.T) {
 	var out, errb bytes.Buffer
 	entry(context.Background(), []string{"test", "use", "--list", "-config", f["suite.json"], "--format", "json"}, &out, &errb)
 	var res result
-	if err := json.Unmarshal(out.Bytes(), &res); err != nil || !strings.HasPrefix(res.Command, "sax test use --list -config suite.json") {
+	if err := json.Unmarshal(out.Bytes(), &res); err != nil || !strings.HasPrefix(res.Command, "sax test use --list -config "+shellWord(f["suite.json"])) {
 		t.Errorf("%v %q", err, res.Command)
 	}
 }

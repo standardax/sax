@@ -109,7 +109,10 @@ func contractCommandNames() string {
 // --compare: older, and folder, the newer. For a config's
 // bare sax test: find, the probe's lowered operation, run first. fail is --fail-on's, when given.
 type contractLine struct {
-	shown      []string
+	shown []string
+	// quick is --quick as typed: shown has it taken out with the other global flags, and a line to
+	// run again needs it (sax test use --quick names no case without it).
+	quick      bool
 	verbose    bool
 	subject    string
 	folder     string
@@ -122,6 +125,19 @@ type contractLine struct {
 	// capEstimate is sax fix's estimate with no --max-usd given (U-NEEDS-CAP, fixNeedsCap): it
 	// runs in place of the fix, which is then refused naming the range.
 	capEstimate *op
+}
+
+// args is the line as typed for its envelope's command: shown, and --quick when it was given, before any
+// "--" (the global flags are taken anywhere before it, never after: takeGlobalFlags).
+func (l contractLine) args() []string {
+	if !l.quick {
+		return l.shown
+	}
+	i := slices.Index(l.shown, "--")
+	if i < 0 {
+		i = len(l.shown)
+	}
+	return slices.Insert(slices.Clone(l.shown), i, "--quick")
 }
 
 // failOnRun is a line's --fail-on: its thresholds, and the operation and folder it judges.

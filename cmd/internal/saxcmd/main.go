@@ -147,7 +147,7 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	notes := append([]string{}, t.notes...)
 	if verb && err == nil {
-		g.shown = withoutGlobals(typed) // a new form's JSON names it as typed, never its internal form
+		g.shown, g.typedQuick = withoutGlobals(typed), g.quick && quickOn(typed) // a new form's JSON names it as typed, never its internal form
 	}
 	given := args
 	var deprecated []string
@@ -253,7 +253,7 @@ func entry(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if verb {
 		// A new form without its own output yet still ends a refusal a person could answer with
 		// exit 2 and the approval (contractconsent.go); anything else prints as it always did.
-		return runApprovable(contractLine{shown: g.shown, verbose: verbose, subject: t.subject}, g.format, rest, stdout, stderr)
+		return runApprovable(contractLine{shown: g.shown, quick: g.typedQuick, verbose: verbose, subject: t.subject}, g.format, rest, stdout, stderr)
 	}
 	return rest(stdout, stderr)
 }
@@ -271,7 +271,7 @@ func refusesAsContract(verb bool, typed []string) bool {
 // line with --fail-on's thresholds, and a config's bare sax test's find, lowered.
 func dispatchContract(ctx context.Context, cc contractCommand, t translation, g globalFlags, verbose bool, low lowering, o op, oerr error,
 	notes []string, stdout, stderr io.Writer) int {
-	line := contractLine{shown: g.shown, verbose: verbose, subject: t.subject, folder: t.folder, reportCase: t.reportCase, reportPair: t.reportPair, older: t.older}
+	line := contractLine{shown: g.shown, quick: g.typedQuick, verbose: verbose, subject: t.subject, folder: t.folder, reportCase: t.reportCase, reportPair: t.reportPair, older: t.older}
 	if t.capEstimate != nil && oerr == nil {
 		eo, eerr := lowerOp(withoutGlobals(t.capEstimate), low)
 		if eerr != nil {

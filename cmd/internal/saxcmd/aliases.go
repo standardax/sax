@@ -751,15 +751,20 @@ func knownHarness(h string) bool {
 // deprecationNote is the one stderr line an old form prints: the old line under the name it was
 // run as, its new form under sax.
 func deprecationNote(old, now []string) string {
-	return fmt.Sprintf("note: `%s` is now `%s`; the old form is removed in the next minor release", shownLineAs(invokedAs, old), shownLineAs("sax", now))
+	return fmt.Sprintf("note: `%s` is now `%s`; the old form is removed in the next minor release", shownLineWith(invokedAs, old, true), shownLineWith("sax", now, true))
 }
 
-// shownLine is a command line for a note: the name sax was run as and its arguments, a config's
-// path as its base name.
+// shownLine is a command line as typed, under the name sax was run as: an envelope's command, a record of what
+// ran, its config's path kept (shell-quoted) so the line runs again from the same folder.
 func shownLine(args []string) string { return shownLineAs(invokedAs, args) }
 
-// shownLineAs is shownLine under the command name name.
-func shownLineAs(name string, args []string) string {
+// shownLineAs is shownLine under the command name name: the next commands sax prints are run as given, so a
+// config's path is kept as typed.
+func shownLineAs(name string, args []string) string { return shownLineWith(name, args, false) }
+
+// shownLineWith is a command line as shown; short names a config by its base name (a deprecation note's
+// shorthand, never a line to run). Every other word is redacted as shownWord and the sensitive flags say.
+func shownLineWith(name string, args []string, short bool) string {
 	out := []string{name}
 	keyCmd := false // past `key`: its arguments are where a key gets pasted (S3-SA3-2)
 	for i, a := range args {
@@ -768,35 +773,70 @@ func shownLineAs(name string, args []string) string {
 			prev, _, prevHasV, prevOK = flagName(args[i-1])
 		}
 		if keyCmd {
-			if a = shownKeyArg(prevKeyFlag(args, i), a); strings.ContainsAny(a, " \t\"'") {
-				a = strconv.Quote(a)
-			}
-			out = append(out, a)
+			out = append(out, quotedWord(shownKeyArg(prevKeyFlag(args, i), a), short))
 			continue
 		}
 		if a == "key" && !(prevOK && !prevHasV) {
 			keyCmd = true
 		}
 		switch n, v, hasV, ok := flagName(a); {
+		case i > 0 && (args[i-1] == "-config" || args[i-1] == "--config") && secretValueAt(args, i-1):
+			// "--config" was a sensitive flag's value (--api-token --config <x>): x is no config, and could be the
+			// key the flag was meant to take.
+			a = fmt.Sprintf("(a value of %d characters, not shown)", len(a))
 		case i > 0 && (args[i-1] == "-config" || args[i-1] == "--config"):
-			a = filepath.Base(a)
+			out = append(out, shownConfig(a, short))
+			continue
 		case prevOK && !prevHasV && (sensitiveFlag(prev) || maskedFlag(prev) || strings.EqualFold(prev, "url")):
 			// A sensitive flag's value, whatever it looks like: a pasted key may start with "-",
 			// and the flag takes it as its value all the same.
 			a = shownFlagValue(prev, a)
 		case ok && n == "config" && hasV:
-			a = strings.SplitN(a, "=", 2)[0] + "=" + filepath.Base(v)
+			out = append(out, strings.SplitN(a, "=", 2)[0]+"="+shownConfig(v, short))
+			continue
 		case ok && hasV:
 			a = strings.SplitN(a, "=", 2)[0] + "=" + shownFlagValue(n, v)
 		default: // a positional, or a flag with no value of its own (a pasted key may look like one)
 			a = shownWord(a)
 		}
-		if strings.ContainsAny(a, " \t\"'") {
-			a = strconv.Quote(a)
-		}
-		out = append(out, a)
+		out = append(out, quotedWord(a, short))
 	}
 	return strings.Join(out, " ")
+}
+
+// secretValueAt reports whether args[i] is the value of a sensitive or masked flag (or --url) given without one.
+func secretValueAt(args []string, i int) bool {
+	if i == 0 {
+		return false
+	}
+	prev, _, hasV, ok := flagName(args[i-1])
+	return ok && !hasV && (sensitiveFlag(prev) || maskedFlag(prev) || strings.EqualFold(prev, "url"))
+}
+
+// quotedWord is a shown word as a command line prints it: shell-quoted (shellWord) on a line to run, so the
+// shell reads it as one word and expands nothing in it; a note's shorthand (short) quotes only a word with a
+// space or a quote, as notes always have.
+func quotedWord(a string, short bool) string {
+	if !short {
+		return shellWord(a)
+	}
+	if strings.ContainsAny(a, " \t\"'") {
+		return strconv.Quote(a)
+	}
+	return a
+}
+
+// shownConfig is a config's path on a command line: its base name when short, else the path as typed through
+// shownWord (a pasted key or a URL's credentials never shown) and shell-quoted, so the line runs as printed.
+func shownConfig(path string, short bool) string {
+	if short {
+		path = shownWord(filepath.Base(path))
+		if strings.ContainsAny(path, " \t\"'") {
+			return strconv.Quote(path)
+		}
+		return path
+	}
+	return shellWord(shownWord(path))
 }
 
 // shownKeyArg is a word after `key` as a command line shows it: the subcommand and key upload's own flag names as they
