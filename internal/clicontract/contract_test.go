@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -411,5 +412,56 @@ func TestErrorsDocListsEveryCode(t *testing.T) {
 		if !got[code] {
 			t.Errorf("errors.md doesn't list %s", code)
 		}
+	}
+}
+
+// A compare reads its rows together: among many unchanged use rows, one whose own interval leaves
+// out 0 by chance reads no clear change, while a clear change still reads up; alone it reads up.
+// A row with no runs on a side stays out of the family with no p; a case's only harness row takes
+// its case's reading without counting twice; a stage row's tested text follows its reading; find's
+// checks (no interval) aren't touched.
+func TestSettleReadingsManyRows(t *testing.T) {
+	row := func(c string, k1, n1, k2, n2 int, hs ...CaseRow) CaseRow {
+		iv := NewInterval(k1, n1, k2, n2)
+		return CaseRow{Case: c, Stage: "use", Change: iv.Reading, Interval: iv, Harnesses: hs}
+	}
+	harness := func(h string, k1, n1, k2, n2 int) CaseRow {
+		iv := NewInterval(k1, n1, k2, n2)
+		return CaseRow{Harness: h, Change: iv.Reading, Interval: iv}
+	}
+	chance := row("use/chance", 2, 10, 8, 10)
+	if chance.Change != ReadingUp {
+		t.Fatalf("alone, the chance row reads %s", chance.Change)
+	}
+	d := &Data{Stages: []StageRow{{Stage: "find", Sub: []StageRow{{Stage: "named", Interval: NewInterval(2, 10, 8, 10)}}}}}
+	d.Cases = append(d.Cases, CaseRow{Case: "find/sitemap", Stage: "find", Change: "resolved"}, chance,
+		row("use/clear", 0, 20, 20, 20, harness("codex", 0, 20, 20, 20)), row("use/no-runs", 0, 0, 3, 3))
+	for i := 0; i < 16; i++ {
+		d.Cases = append(d.Cases, row(fmt.Sprintf("use/same-%d", i), 5, 10, 5, 10))
+	}
+	if n := SettleReadings(d); n != 19 {
+		t.Fatalf("%d rows compared, want 19 (named, 18 use cases; not the twin harness, the no-runs row or find)", n)
+	}
+	got := map[string]CaseRow{}
+	for _, c := range d.Cases {
+		got[c.Case] = c
+	}
+	if c := got["use/chance"]; c.Change != ReadingNoClearChange || c.Interval.Reading != ReadingNoClearChange || *c.Interval.PAdjusted <= 0.05 {
+		t.Errorf("the chance row: %+v", c.Interval)
+	}
+	if c := got["use/clear"]; c.Change != ReadingUp || c.Harnesses[0].Change != ReadingUp || c.Harnesses[0].Interval.PAdjusted == nil {
+		t.Errorf("the clear change: %+v %+v", c, c.Harnesses[0])
+	}
+	if c := got["use/no-runs"]; c.Change != ReadingNoClearChange || c.Interval.PAdjusted != nil {
+		t.Errorf("no runs on a side: %+v", c.Interval)
+	}
+	if c := got["find/sitemap"]; c.Change != "resolved" {
+		t.Errorf("a find check: %+v", c)
+	}
+	if s := d.Stages[0].Sub[0]; s.Interval.Reading != ReadingNoClearChange {
+		t.Errorf("the named row: %+v", s.Interval)
+	}
+	if ComparedWords(0) == ComparedWords(2) || !strings.Contains(ComparedWords(1), "the 1 row") {
+		t.Errorf("%q %q", ComparedWords(0), ComparedWords(1))
 	}
 }

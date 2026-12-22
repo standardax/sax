@@ -180,7 +180,7 @@ and its direction: `up` or `down` only when the rates differ at 5% by Fisher's e
 for every row compared (each row with runs in both folders, across every group and harness: the note under the rows
 says how many), `no change` for equal rates, else `no clear change` (the runs can't tell the difference from noise;
 with many rows, a row whose own interval leaves out 0 can be chance). The text prints no points or intervals;
-`-json` has them. (The output contract's compare, above, still reads each of its rows on its own interval.) An assertion only one folder's runs made reads `3/3 → – (base only)` (or
+`-json` has them. An assertion only one folder's runs made reads `3/3 → – (base only)` (or
 `(candidate only)`), always printed, one neither folder decided `no runs → no runs`; unchanged assertions are
 counted. A model whose short name another model in the block shares is shown by its ID. Groups in one folder only
 are listed. `-json` prints the rows (`changes`, as `fix.json`'s, each assertion's with its `id`, its difference and

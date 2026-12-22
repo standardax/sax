@@ -1092,6 +1092,7 @@
         "changed": 0,
         "unchanged": 9
       },
+      "rows_compared": 0,
       "evidence_in": "newer"
     },
     "not_tested": [

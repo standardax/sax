@@ -1101,7 +1101,8 @@
             0.7935
           ],
           "method": "Newcombe-Wilson",
-          "reading": "no_clear_change"
+          "reading": "no_clear_change",
+          "p_adjusted": 1
         },
         "facts": [
           {
@@ -1155,7 +1156,8 @@
             0.7935
           ],
           "method": "Newcombe-Wilson",
-          "reading": "no_clear_change"
+          "reading": "no_clear_change",
+          "p_adjusted": 1
         },
         "facts": [
           {
@@ -1209,7 +1211,8 @@
             1
           ],
           "method": "Newcombe-Wilson",
-          "reading": "no_clear_change"
+          "reading": "no_clear_change",
+          "p_adjusted": 1
         },
         "facts": [
           {
@@ -1282,6 +1285,7 @@
         "down": 0,
         "no_clear_change": 3
       },
+      "rows_compared": 3,
       "evidence_in": "newer"
     },
     "not_tested": [

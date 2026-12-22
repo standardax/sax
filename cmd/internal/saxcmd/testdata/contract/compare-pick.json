@@ -58,7 +58,8 @@
                 0.5714
               ],
               "method": "Newcombe-Wilson",
-              "reading": "no_clear_change"
+              "reading": "no_clear_change",
+              "p_adjusted": 1
             },
             "facts": []
           }
@@ -120,7 +121,7 @@
           },
           {
             "stage": "share",
-            "tested": "2 of 11 → 7 of 11 classified open answers · up",
+            "tested": "2 of 11 → 7 of 11 classified open answers · no clear change",
             "pass": null,
             "fail": null,
             "void": null,
@@ -142,7 +143,8 @@
                 0.7034
               ],
               "method": "Newcombe-Wilson",
-              "reading": "up"
+              "reading": "no_clear_change",
+              "p_adjusted": 0.563467
             },
             "facts": []
           },
@@ -231,7 +233,7 @@
             "newer": 7
           }
         },
-        "change": "up",
+        "change": "no_clear_change",
         "interval": {
           "older": {
             "k": 2,
@@ -247,7 +249,8 @@
             0.7034
           ],
           "method": "Newcombe-Wilson",
-          "reading": "up"
+          "reading": "no_clear_change",
+          "p_adjusted": 0.563467
         },
         "facts": [
           {
@@ -312,7 +315,7 @@
                 "newer": 6
               }
             },
-            "change": "up",
+            "change": "no_clear_change",
             "interval": {
               "older": {
                 "k": 1,
@@ -328,7 +331,8 @@
                 0.9699
               ],
               "method": "Newcombe-Wilson",
-              "reading": "up"
+              "reading": "no_clear_change",
+              "p_adjusted": 0.121212
             },
             "facts": [
               {
@@ -397,7 +401,8 @@
                 0.455
               ],
               "method": "Newcombe-Wilson",
-              "reading": "no_clear_change"
+              "reading": "no_clear_change",
+              "p_adjusted": 1
             },
             "facts": [
               {
@@ -469,7 +474,8 @@
             0.3692
           ],
           "method": "Newcombe-Wilson",
-          "reading": "no_clear_change"
+          "reading": "no_clear_change",
+          "p_adjusted": 1
         },
         "facts": [
           {
@@ -551,7 +557,8 @@
                 0.4418
               ],
               "method": "Newcombe-Wilson",
-              "reading": "no_clear_change"
+              "reading": "no_clear_change",
+              "p_adjusted": 1
             },
             "facts": [
               {
@@ -621,7 +628,8 @@
                 0.4937
               ],
               "method": "Newcombe-Wilson",
-              "reading": "no_clear_change"
+              "reading": "no_clear_change",
+              "p_adjusted": 1
             },
             "facts": [
               {
@@ -693,10 +701,11 @@
         "web search"
       ],
       "pick": {
-        "up": 1,
+        "up": 0,
         "down": 0,
-        "no_clear_change": 1
+        "no_clear_change": 2
       },
+      "rows_compared": 8,
       "evidence_in": "newer"
     },
     "not_tested": [
