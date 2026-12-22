@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // skillRuleFiles are the files a coding agent reads first when it drives sax: the skills' router
@@ -351,10 +352,10 @@ func TestSkillReportCleanAndRanked(t *testing.T) {
 	if len(sample.Findings) == 0 {
 		t.Fatal("skills/sax/findings.md json example has no findings")
 	}
-	jargon := regexp.MustCompile(`https?://|\bHTTP\s+\d{3}\b|\b(find|pick|use)/[a-z0-9_-]+`)
+	jargon := regexp.MustCompile(`https?://|\b(GET|POST|PUT|DELETE|PATCH)\s+/|\bHTTP\s+\d{3}\b|\bError\s+\d{3,}\b|\b(find|pick|use)/[a-z0-9_-]+|[a-zA-Z0-9_-]+\.(txt|json|yaml|yml|md|go|py|js|ts)\b|Python-urllib`)
 	for _, f := range sample.Findings {
-		if len(f.Title) > 90 {
-			t.Errorf("findings.md sample %s title is %d chars (>90): %q", f.ID, len(f.Title), f.Title)
+		if n := utf8.RuneCountInString(f.Title); n > 90 {
+			t.Errorf("findings.md sample %s title is %d chars (>90): %q", f.ID, n, f.Title)
 		}
 		if bad := jargon.FindString(f.Title); bad != "" {
 			t.Errorf("findings.md sample %s title contains jargon %q: %q", f.ID, bad, f.Title)
