@@ -1,10 +1,12 @@
 package repocheck
 
 import (
+	"encoding/json"
 	"os"
 	"regexp"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // skillRuleFiles are the files a coding agent reads first when it drives sax: the skills' router
@@ -260,12 +262,11 @@ func TestSkillKeyUploadAndSummaryVisible(t *testing.T) {
 	}
 }
 
-// TestSkillReportCleanAndRanked: pins the report and polling guardrails in SKILL.md, findings.md
-// and names.md: skipped-docs agent quirks stay out of vendor findings (except retired/legacy
-// endpoints), "Top fix" is reserved for measured find/use failures or CDN/WAF blocks (other
-// confirmed leads are "Worth checking"), keyless API-goal runs say the workflow wasn't fully tested
-// because agents had no working key, reports use plain non-zero counts (exempting ready-up-to-auth),
-// and polling gives recurring progress updates.
+// TestSkillReportCleanAndRanked: pins the report, polling and hosted-summary guardrails in
+// SKILL.md, findings.md and names.md: needs_key for key-free tasks, printing hosted's
+// summary.brief and following summary.takeaway.finding / kind, plain-English <=90-char finding
+// titles without effort guesses, skipped-docs agent quirks out of vendor findings (except
+// retired/legacy endpoints), keyless API-goal honesty, and recurring polling progress updates.
 func TestSkillReportCleanAndRanked(t *testing.T) {
 	chdirRoot(t)
 	read := func(f string) string {
@@ -280,9 +281,14 @@ func TestSkillReportCleanAndRanked(t *testing.T) {
 		{"skills/sax/findings.md", findings, "A test agent skipping clear, reachable docs is not a vendor-facing finding and never a top fix"},
 		{"skills/sax/findings.md", findings, "don't relabel it `unsure` to keep it"},
 		{"skills/sax/findings.md", findings, "when the agent called a retired, renamed or legacy host, endpoint or version"},
-		{"skills/sax/findings.md", findings, "the Top fix gate"},
-		{"skills/sax/findings.md", findings, "a `use` count with `not_ready` above `0`"},
-		{"skills/sax/findings.md", findings, "**Worth checking:** any other `confirmed` rank `1` run finding"},
+		{"skills/sax/findings.md", findings, "Lead with the finding `summary.takeaway` names (`takeaway.finding`"},
+		{"skills/sax/findings.md", findings, "whose `ready_up_to_auth.failed_parts` has a part other than `docs.read` above `0`"},
+		{"skills/sax/findings.md", findings, "Keep every finding `title` **90 characters or fewer**"},
+		{"skills/sax/findings.md", findings, "Omit `suggestion.effort`"},
+		{"skills/sax/findings.md", findings, "Fallback (when no hosted test ran, or `post-findings` failed or isn't open):"},
+		{"skills/sax/findings.md", findings, "follow `summary.takeaway` even when it names an observation"},
+		{"skills/sax/findings.md", findings, "hosted's `summary.brief` (printed exactly as returned) and the whole `ready-up-to-auth` sentence"},
+		{"skills/sax/findings.md", findings, "open with hosted's `summary.brief` verbatim"},
 		{"skills/sax/findings.md", findings, "Your API workflow goal wasn't fully tested: agents had no working key."},
 		{"skills/sax/findings.md", findings, "every other `confirmed` run finding with fault `vendor` or `unsure`"},
 		{"skills/sax/findings.md", findings, "No confirmed top fix from keyless checks"},
@@ -290,11 +296,19 @@ func TestSkillReportCleanAndRanked(t *testing.T) {
 		{"skills/sax/findings.md", findings, "**Limits and next check**"},
 		{"skills/sax/names.md", names, "write counts in plain words with non-zero outcomes only"},
 		{"skills/sax/names.md", names, "`worth-checking`"},
-		{"skills/sax/names.md", names, "Top fix gate"},
+		{"skills/sax/names.md", names, "`summary.takeaway.finding`"},
+		{"skills/sax/names.md", names, "`needs_key`"},
+		{"skills/sax/names.md", names, "`reached_api`"},
+		{"skills/sax/names.md", names, "`not_graded_reasons`"},
+		{"skills/sax/SKILL.md", skill, `"needs_key": false`},
 		{"skills/sax/SKILL.md", skill, "ask plainly in chat rather than putting a dummy option"},
 		{"skills/sax/SKILL.md", skill, "again after every ~3 minutes without a change, naming what's still running"},
-		{"skills/sax/SKILL.md", skill, `Hosted ran; rank 1 is "Worth checking"`},
-		{"skills/sax/SKILL.md", skill, "the keyless API-goal line whenever the goal needs working API calls"},
+		{"skills/sax/SKILL.md", skill, "call `post-findings` using `write_token` from the temp file and read its returned `summary`"},
+		{"skills/sax/SKILL.md", skill, "Then write `sax/report.md`"},
+		{"skills/sax/SKILL.md", skill, "open with hosted's `summary.brief` verbatim"},
+		{"skills/sax/SKILL.md", skill, "takeaway is `worth_checking`"},
+		{"skills/sax/SKILL.md", skill, "`pending` with no findings written"},
+		{"skills/sax/SKILL.md", skill, "`cases[].not_graded_reasons`"},
 	} {
 		if !strings.Contains(c.text, c.want) {
 			t.Errorf("%s doesn't say %q", c.file, c.want)
@@ -303,14 +317,51 @@ func TestSkillReportCleanAndRanked(t *testing.T) {
 	for _, c := range []struct{ file, text, forbid string }{
 		{"skills/sax/SKILL.md", skill, "On a read with no new stage, print nothing"},
 		{"skills/sax/SKILL.md", skill, `ending with "Say stop to end here"`},
+		{"skills/sax/SKILL.md", skill, `Hosted ran; rank 1 is "Worth checking"`},
 		{"skills/sax/findings.md", findings, "Only `vendor` and `agent` are about the product"},
 		{"skills/sax/findings.md", findings, "What more would show"},
 		{"skills/sax/findings.md", findings, "A `pick` finding can be the top fix only when"},
 		{"skills/sax/findings.md", findings, "only public discovery and pick ran so far"},
+		{"skills/sax/findings.md", findings, `"effort":`},
 		{"skills/sax/names.md", names, "Quote the report's own words"},
 	} {
 		if strings.Contains(c.text, c.forbid) {
 			t.Errorf("%s still contains removed rule %q", c.file, c.forbid)
+		}
+	}
+
+	// Verify the JSON example in findings.md follows its own plain-English headline and no-effort rules.
+	raw, err := os.ReadFile("skills/sax/findings.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile("(?s)```json\\n(.*?)\\n```").FindSubmatch(raw)
+	if m == nil {
+		t.Fatal("skills/sax/findings.md has no json example block")
+	}
+	var sample struct {
+		Findings []struct {
+			ID         string         `json:"id"`
+			Title      string         `json:"title"`
+			Suggestion map[string]any `json:"suggestion"`
+		} `json:"findings"`
+	}
+	if err := json.Unmarshal(m[1], &sample); err != nil {
+		t.Fatalf("skills/sax/findings.md json example invalid: %v", err)
+	}
+	if len(sample.Findings) == 0 {
+		t.Fatal("skills/sax/findings.md json example has no findings")
+	}
+	jargon := regexp.MustCompile(`https?://|\b(GET|POST|PUT|DELETE|PATCH)\s+/|\bHTTP\s+\d{3}\b|\bError\s+\d{3,}\b|\b(find|pick|use)/[a-z0-9_-]+|[a-zA-Z0-9_-]+\.(txt|json|yaml|yml|md|go|py|js|ts)\b|Python-urllib`)
+	for _, f := range sample.Findings {
+		if n := utf8.RuneCountInString(f.Title); n > 90 {
+			t.Errorf("findings.md sample %s title is %d chars (>90): %q", f.ID, n, f.Title)
+		}
+		if bad := jargon.FindString(f.Title); bad != "" {
+			t.Errorf("findings.md sample %s title contains jargon %q: %q", f.ID, bad, f.Title)
+		}
+		if _, hasEffort := f.Suggestion["effort"]; hasEffort {
+			t.Errorf("findings.md sample %s includes suggestion.effort (should be omitted)", f.ID)
 		}
 	}
 }
