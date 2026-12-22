@@ -9,7 +9,7 @@ import (
 )
 
 // TestDocClaimsMatchCode: the public docs' claims about what sax.yaml covers, what the free probe
-// reads, what a Go suite adds and how many runs a full test makes stay true to the code (#441).
+// reads, what a Go suite adds and how many runs a full test makes stay true to the code.
 // When the code changes, change the docs with it.
 func TestDocClaimsMatchCode(t *testing.T) {
 	chdirRoot(t)
