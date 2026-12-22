@@ -38,9 +38,10 @@ Free · about 15 minutes · **nothing has started**
 | Do agents **pick** you? | Ask <the agents> 2 questions, without naming you |
 | Can agents **use** you? | Give them <n> tasks: <3 to 6 words for each> |
 
-**Compared with:** <the alternatives>
-**Agents may:** <what the tasks do to the product: sign up, submit a form, create or delete test data; "only read" when that's all>
-**We receive:** this plan, your consent and the findings, on a private report page
+- **Compared with:** <the alternatives>
+- **Agents may:** <what the tasks do to the product: sign up, submit a form, create or delete test data; "only read" when that's all>
+- **We receive:** this plan, your consent and the findings, with the sources and file paths they rest on <"and totals from the analytics you let me read" when step 1 found a source> <"and your test key, sealed" when a key may be used>. Anyone with the report link can read the findings
+- **I'll write:** a `sax/` folder here <", kept out of git" in a public repository; "and install sax outside this project" when only the find test can run>
 
 > **Please check**
 >
@@ -54,7 +55,7 @@ Free · about 15 minutes · **nothing has started**
 - `stop`: nothing runs and nothing is written
 ```
 
-- **It must be true to the full plan.** Say every kind of thing the agents may do to the product and everything Standard AX receives. The person may approve from this alone.
+- **It must be true to the full plan.** Say every kind of thing the agents may do to the product, everything Standard AX receives (plain config values too) and what you'll write or install. The person may approve from this alone.
 - **"Please check" lists every open doubt:** a name you couldn't find, a fact a task rests on, a goal you read loosely, a gap that means a stage can't be tested. Leave the block out when there are none.
 - **Leave out a row for a stage that won't run,** and say why in one line under the table. When only the find test can run, say it runs on this machine and that nothing goes to Standard AX, in place of "We receive".
 - Free-test limits go in `everything`, unless today's are nearly used.
@@ -93,12 +94,12 @@ Run this in another terminal window, not here. I never see the key.
 
 <the command, alone in a code block>
 
-It works for an hour. The other parts of the test are already running.
+It works for an hour. The other parts of the test are already running, and I'll carry on when you reply.
 
 **Reply with one:**
 
 - `done`: I'll check that the key arrived
-- `skip`: carry on without it. You can still run the command within the hour.
+- `skip`: carry on without a key, and don't run the command later. We can test again with one any time.
 ```
 
 ## Progress
@@ -139,11 +140,11 @@ Or ask me anything about the results.
 - **Every number matches the report.** Take counts from the test's own data (`picks`, `sub`, `ready_up_to_auth`). When you read the answers and count differently, use the report's number and say the difference in one line: a teammate who opens the link must not find another number.
 - **Say when the cause is your best guess.** "Likely" in the message, not only in the report.
 - **Leave out** expiry dates, tokens, where files are and what you couldn't update, unless the person must act on it. Ask for nothing here: the message gives before it asks.
-- With no report page (the find test alone, or consent declined), the report section names `sax/report.md` and says it's safe to forward.
+- With no report page (the find test alone, or consent declined), the report section names `sax/report.md`. When the report holds figures or paths from their own sources, say so beside it, so they know before they forward it.
 
 ### The reply words
 
-Offer 2 to 4, in the order [SKILL.md step 7](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/SKILL.md#7-the-closing-message-and-what-they-do-next) gives. They stop by not replying, so don't list it.
+Offer up to 4 that apply, in the order [SKILL.md step 7](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/SKILL.md#7-the-closing-message-and-what-they-do-next) gives. They stop by not replying, so don't list it.
 
 | Word | What it does |
 |---|---|
@@ -151,7 +152,7 @@ Offer 2 to 4, in the order [SKILL.md step 7](https://raw.githubusercontent.com/s
 | `share it` | A short message ready to paste, with the report link |
 | `show me` | What agents said and did behind the lead finding, technical detail included |
 | `test with a key` | The same test with a test key, to see whether real calls work |
-| `check again` | The same test again, compared with this one |
+| `check again` | The same test again, run the same way, compared with this one |
 | `try later` | When the free test opens again |
 | `run it myself` | sax on their machine, with their own model keys (paid) |
 
@@ -167,7 +168,7 @@ Offer 2 to 4, in the order [SKILL.md step 7](https://raw.githubusercontent.com/s
 **Next:** <the other most useful reply word, in one line>
 ```
 
-The pasted lines: what we tested and how, the lead finding with its count, what it means, then the report link. Write it as the person speaking to their team. Nothing in it that isn't in the report: no figures from their analytics, no guess stated as fact. When the finding needs someone particular (who runs the firewall, who owns the docs), write it to them and say how to confirm the fix.
+The pasted lines: what we tested and how, the lead finding with its count, what it means, then the report link. With nothing found, the count of what passed and what wasn't tested takes the finding's place. Write it as the person speaking to their team. Nothing in it that isn't in the report: no figures from their own sources, no guess stated as fact. When the finding needs someone particular (who runs the firewall, who owns the docs), write it to them and say how to confirm the fix.
 
 ## After `write it`
 
@@ -180,7 +181,7 @@ The pasted lines: what we tested and how, the lead finding with its count, what 
 
 ### Then see if it worked
 
-Once it's live, come back here and say `check again`. I'll run the same test and compare. To beat: **<the lead finding's count>**.
+Once it's live, come back here and say `check again`. I'll run the same test and compare. This time: **<the lead finding's count>**.
 ```
 
 For a change to how the product works (an API, a CLI, an SDK), offer `fix` before it ships instead ([names.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/names.md)). For something search has to pick up first, say so: a page nobody has indexed yet can't be found.

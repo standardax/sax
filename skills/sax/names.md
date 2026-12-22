@@ -160,6 +160,7 @@ yourself), set up its ignore rules: in a public git repository, add `sax/` to th
 |---|---|---|
 | `notes` | `sax/AGENTS.md` | the test's ID and status, and a row per session ([repo-agents.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/repo-agents.md)) |
 | `report-link` | `sax/report-link.txt` | hosted's private report link, alone on one line; ignored by `sax/.gitignore`, never copied into another file |
+| `last-test` | `sax/last-test.json` | what the latest test asked, for `check again`: `ran` (`free test`, `local` or `find test`), `product_url`, `goal`, `tasks`, `pick`, `api_url`/`mcp_url`, `config_names` (names, never values), `keyed` (true or false), `agents`, and once it's done `lead` (its `case`, `stage`, count and total). Write it only as JSON strings. Never a key, a token, a config value, the report link or personal data: when a task or prompt holds one, leave the text out and say `check again` will ask for it |
 | `findings` | `sax/findings.json` | the findings as data ([findings.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/findings.md)) |
 | `report-file` | `sax/report.md` | the report to read and forward ([findings.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/findings.md#the-report)) |
 | `fix-diff` | `sax/fix.diff` | only when the fix was written in a clone outside the project: the diff to send |
