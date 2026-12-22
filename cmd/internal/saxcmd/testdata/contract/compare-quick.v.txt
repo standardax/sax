@@ -118,8 +118,8 @@ result
     facts: 2 changed, 8 unchanged
   resolved means a deterministic check went fail → pass; it says nothing about whether agents find
     vellumtide.example more often
-  use: 0 up · 0 down · 2 no clear change (Newcombe-Wilson 95% intervals over each case's graded
-    attempts)
+  use: 0 up · 0 down · 2 no clear change (Fisher's exact test, Holm-adjusted over all 2 rows
+    compared; each case's graded attempts)
   evidence refs point into the newer run
 
 not tested  find: stale-pages (in the newer run, no deprecated phrases to look for) · find:

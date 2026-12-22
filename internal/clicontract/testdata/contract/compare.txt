@@ -26,7 +26,8 @@ build/send-offer      │ 0 → 1   │ 1 → 0 │ 0 → 0 │ 0 → 0      │
 result
   same config (7f3c2a1e), plan, sax revision, models, web search and probe targets
   find (33 checks): 2 resolved · 3 still fail · 25 pass both · 3 not tested both · 0 now fails
-  use: 0 up · 0 down · 3 no clear change (1 attempt a case a side; Newcombe-Wilson 95% intervals)
+  use: 0 up · 0 down · 3 no clear change (1 attempt a case a side; Fisher's exact test,
+    Holm-adjusted over all 3 rows compared)
   evidence refs point into the newer run
 
 not tested  find: mcp-oauth-metadata, mcp-oauth-pkce, offline_access (the MCP server takes a bearer

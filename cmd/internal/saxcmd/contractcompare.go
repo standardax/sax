@@ -10,9 +10,10 @@ package saxcmd
 //     observed states (pricing_text, openapi-findable, llms.txt), else their text.
 //   - pick: cells matched on study, prompt, harness, model, mode and web search; a prompt asked
 //     in other words in the two runs is refused (U-NOT-COMPARABLE). Each prompt and harness, and
-//     named and share, read up or down only when the Newcombe-Wilson 95% interval of the
-//     difference excludes 0; never resolved.
-//   - use: each case and harness, the same interval over its graded attempts.
+//     named and share, carry the difference's Newcombe-Wilson 95% interval and read up or down
+//     only when Fisher's exact test, Holm-adjusted over every row compared across the stages
+//     (clicontract.SettleReadings), holds at 5%; never resolved.
+//   - use: each case and harness, the same over its graded attempts.
 
 import (
 	"crypto/sha256"
@@ -299,6 +300,14 @@ func (c *comparer) output() (clicontract.Output, error) {
 		d.Stages = append(d.Stages, st...)
 		d.Cases = append(d.Cases, cases...)
 	}
+	// One family across the stages: a reader scans every row for an up or a down.
+	c.result.RowsCompared = clicontract.SettleReadings(d)
+	if pick != nil {
+		*c.result.Pick = readingsOf(d.Cases, "pick")
+	}
+	if c.both("use") {
+		*c.result.Use = readingsOf(d.Cases, "use")
+	}
 	c.stageNotTested()
 	c.comparable(stages, pick)
 	if c.a.quick || c.b.quick {
@@ -312,12 +321,12 @@ func (c *comparer) output() (clicontract.Output, error) {
 		c.lines = append(c.lines, c.findLines()...)
 	}
 	if pick != nil {
-		c.lines = append(c.lines, pick.lines...)
+		c.lines = append(c.lines, pick.pickLines(*c.result.Pick, c.result.RowsCompared)...)
 	}
 	if c.both("use") {
 		u := c.result.Use
-		c.lines = append(c.lines, fmt.Sprintf("use: %d up · %d down · %d no clear change (Newcombe-Wilson 95%% intervals over each case's graded attempts)",
-			u.Up, u.Down, u.NoClearChange))
+		c.lines = append(c.lines, fmt.Sprintf("use: %d up · %d down · %d no clear change (%s; each case's graded attempts)",
+			u.Up, u.Down, u.NoClearChange, clicontract.ComparedWords(c.result.RowsCompared)))
 	}
 	c.lines = append(c.lines, "evidence refs point into the newer run")
 	c.result.EvidenceIn = "newer"

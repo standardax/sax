@@ -58,7 +58,8 @@
                 0.4115
               ],
               "method": "Newcombe-Wilson",
-              "reading": "no_clear_change"
+              "reading": "no_clear_change",
+              "p_adjusted": 1
             },
             "facts": []
           }
@@ -138,7 +139,8 @@
                 0.39
               ],
               "method": "Newcombe-Wilson",
-              "reading": "no_clear_change"
+              "reading": "no_clear_change",
+              "p_adjusted": 1
             },
             "facts": []
           },
@@ -236,7 +238,8 @@
             0.39
           ],
           "method": "Newcombe-Wilson",
-          "reading": "no_clear_change"
+          "reading": "no_clear_change",
+          "p_adjusted": 1
         },
         "facts": [
           {
@@ -289,7 +292,8 @@
                 0.558
               ],
               "method": "Newcombe-Wilson",
-              "reading": "no_clear_change"
+              "reading": "no_clear_change",
+              "p_adjusted": 1
             },
             "facts": [
               {
@@ -342,7 +346,8 @@
                 0.4197
               ],
               "method": "Newcombe-Wilson",
-              "reading": "no_clear_change"
+              "reading": "no_clear_change",
+              "p_adjusted": 1
             },
             "facts": [
               {
@@ -398,7 +403,8 @@
             0.4158
           ],
           "method": "Newcombe-Wilson",
-          "reading": "no_clear_change"
+          "reading": "no_clear_change",
+          "p_adjusted": 1
         },
         "facts": [
           {
@@ -451,7 +457,8 @@
                 0.4418
               ],
               "method": "Newcombe-Wilson",
-              "reading": "no_clear_change"
+              "reading": "no_clear_change",
+              "p_adjusted": 1
             },
             "facts": [
               {
@@ -504,7 +511,8 @@
                 0.5585
               ],
               "method": "Newcombe-Wilson",
-              "reading": "no_clear_change"
+              "reading": "no_clear_change",
+              "p_adjusted": 1
             },
             "facts": [
               {
@@ -560,7 +568,8 @@
         "up": 0,
         "down": 0,
         "no_clear_change": 2
-      }
+      },
+      "rows_compared": 8
     },
     "not_tested": [
       {

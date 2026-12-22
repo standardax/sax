@@ -67,7 +67,7 @@ func intervalText(i *clicontract.Interval) string {
 }
 
 // readingWords is an interval's reading as the text says it.
-func readingWords(i *clicontract.Interval) string { return strings.ReplaceAll(i.Reading, "_", " ") }
+func readingWords(i *clicontract.Interval) string { return clicontract.ReadingWords(i.Reading) }
 
 // arrow is a value in both runs: once when it's the same.
 func arrow(o, n string) string {
@@ -106,11 +106,10 @@ func zipStage(o, n clicontract.StageRow) clicontract.StageRow {
 }
 
 // zipCases are the case rows both runs have, matched by case and each harness row by harness,
-// each with its interval over the graded and its reading as its change, and the cases' readings;
-// a row only one run has is said under not tested, as stage's.
-func (c *comparer) zipCases(stage string, o, n []clicontract.CaseRow) ([]clicontract.CaseRow, clicontract.Readings) {
+// each with its interval over the graded and its reading as its change (settled with every other
+// row's in output); a row only one run has is said under not tested, as stage's.
+func (c *comparer) zipCases(stage string, o, n []clicontract.CaseRow) []clicontract.CaseRow {
 	var out []clicontract.CaseRow
-	var rd clicontract.Readings
 	var only [2][]string
 	zip := func(x, y clicontract.CaseRow) clicontract.CaseRow {
 		iv := gradedInterval(x.Counts, y.Counts)
@@ -141,14 +140,6 @@ func (c *comparer) zipCases(stage string, o, n []clicontract.CaseRow) ([]clicont
 				only[0] = append(only[0], y.Case+" on "+xh.Harness)
 			}
 		}
-		switch row.Change {
-		case clicontract.ReadingUp:
-			rd.Up++
-		case clicontract.ReadingDown:
-			rd.Down++
-		default:
-			rd.NoClearChange++
-		}
 		out = append(out, row)
 	}
 	for _, x := range o {
@@ -161,7 +152,7 @@ func (c *comparer) zipCases(stage string, o, n []clicontract.CaseRow) ([]clicont
 			c.notTested = append(c.notTested, clicontract.NotTested{What: stage + ": " + strings.Join(rows, ", "), Why: "only " + sideName(i == 0) + " ran it"})
 		}
 	}
-	return out, rd
+	return out
 }
 
 // ---- use
@@ -175,8 +166,8 @@ func (c *comparer) compareUse() ([]clicontract.StageRow, []clicontract.CaseRow) 
 			stages = append(stages, zipStage(oa.Stages[i], ns))
 		}
 	}
-	cases, rd := c.zipCases("use", oa.Cases, ob.Cases)
-	c.result.Use = &rd
+	cases := c.zipCases("use", oa.Cases, ob.Cases)
+	c.result.Use = &clicontract.Readings{}             // counted once the readings are settled (output)
 	c.notTested = append(c.notTested, ob.NotTested...) // the newer run's: what it left out
 	return stages, cases
 }
@@ -199,7 +190,9 @@ type pickCompare struct {
 	named clicontract.StageRow
 	stage clicontract.StageRow
 	cases []clicontract.CaseRow
-	lines []string
+	// wordingLine is the first result line, nText the runs a side ("n = 12 a side"): the pick
+	// line is written once every row's reading is settled (pickLines).
+	wordingLine, nText string
 	// wording is each run's digest of its matched cells' prompts, "" when unknown; unknown how
 	// many of each run's matched cells don't record their wording.
 	wording [2]string
@@ -355,9 +348,8 @@ func (c *comparer) comparePick() (*pickCompare, error) {
 	}
 	pc.named = zipStage(oa.Data.Stages[0].Sub[0], ob.Data.Stages[0].Sub[0])
 	pc.stage = zipStage(oa.Data.Stages[1], ob.Data.Stages[1])
-	var rd clicontract.Readings
-	pc.cases, rd = c.zipCases("pick", oa.Data.Cases, ob.Data.Cases)
-	c.result.Pick = &rd
+	pc.cases = c.zipCases("pick", oa.Data.Cases, ob.Data.Cases)
+	c.result.Pick = &clicontract.Readings{} // counted once the readings are settled (output)
 	c.result.MatchedOn = []string{"study", "prompt", "harness", "model", "mode", "web search"}
 	wording := "prompt wording same (a changed prompt is refused)"
 	if u := max(pc.unknown[0], pc.unknown[1]); u > 0 {
@@ -376,8 +368,32 @@ func (c *comparer) comparePick() (*pickCompare, error) {
 			}
 		}
 	}
-	pc.lines = []string{"matched on study, prompt, harness, model, mode and web search · " + wording,
-		fmt.Sprintf("pick: %d up · %d down · %d no clear change (Newcombe-Wilson 95%% intervals, %s)", rd.Up, rd.Down, rd.NoClearChange, n),
-		"pick results are never marked resolved: search indexes and models move them too"}
+	pc.wordingLine, pc.nText = "matched on study, prompt, harness, model, mode and web search · "+wording, n
 	return pc, nil
+}
+
+// pickLines are pick's result lines, once its rows' readings are settled over n rows compared.
+func (pc *pickCompare) pickLines(rd clicontract.Readings, n int) []string {
+	return []string{pc.wordingLine,
+		fmt.Sprintf("pick: %d up · %d down · %d no clear change (%s; %s)", rd.Up, rd.Down, rd.NoClearChange, clicontract.ComparedWords(n), pc.nText),
+		"pick results are never marked resolved: search indexes and models move them too"}
+}
+
+// readingsOf counts a stage's case rows by their reading.
+func readingsOf(cases []clicontract.CaseRow, stage string) clicontract.Readings {
+	var rd clicontract.Readings
+	for _, r := range cases {
+		if r.Stage != stage || r.Interval == nil {
+			continue
+		}
+		switch r.Change {
+		case clicontract.ReadingUp:
+			rd.Up++
+		case clicontract.ReadingDown:
+			rd.Down++
+		default:
+			rd.NoClearChange++
+		}
+	}
+	return rd
 }

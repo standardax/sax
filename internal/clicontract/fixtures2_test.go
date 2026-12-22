@@ -130,9 +130,15 @@ func useCompare(c string, k1, n1, k2, n2 int, extra string) CaseRow {
 
 func same(what, v string) Comparison { return Comparison{What: what, Same: true, Older: v, Newer: v} }
 
+// settled is o with its rows read over every row compared (SettleReadings), as a compare prints it.
+func settled(o Output) Output {
+	o.Data.Result.RowsCompared = SettleReadings(o.Data)
+	return o
+}
+
 func fixtureCompare() Output {
 	a, b := "runs/20261218-1432-quick/", "runs/20261222-0915-quick/"
-	return Output{Schema: SchemaCompare, Command: "sax report --compare " + a + " " + b, Version: fixVersion,
+	return settled(Output{Schema: SchemaCompare, Command: "sax report --compare " + a + " " + b, Version: fixVersion,
 		Warnings: []string{"both runs are quick: one attempt a case can't show use moving; compare full runs for that"},
 		Data: &Data{Header: Header{Subject: a + " → " + b, Stages: []string{"find", "use"}, Harnesses: []string{"claude-code"}, Est: Free(), ElapsedS: 1},
 			Stages: []StageRow{
@@ -151,9 +157,9 @@ func fixtureCompare() Output {
 			NotTested: quickNT},
 		Text: TextOnly{Result: []string{"same config (7f3c2a1e), plan, sax revision, models, web search and probe targets",
 			"find (33 checks): 2 resolved · 3 still fail · 25 pass both · 3 not tested both · 0 now fails",
-			"use: 0 up · 0 down · 3 no clear change (1 attempt a case a side; Newcombe-Wilson 95% intervals)",
+			"use: 0 up · 0 down · 3 no clear change (1 attempt a case a side; Fisher's exact test, Holm-adjusted over all 3 rows compared)",
 			"evidence refs point into the newer run"}},
-		Next: []Next{fullRun, {Command: "sax report " + b + " --case <id>", What: "the full view of one case", Cost: Free()}}}
+		Next: []Next{fullRun, {Command: "sax report " + b + " --case <id>", What: "the full view of one case", Cost: Free()}}})
 }
 
 func fixtureRecheckFind() Output {
@@ -199,7 +205,7 @@ func pickCompare(c string, k1, k2 int, hs ...CaseRow) CaseRow {
 
 func fixtureRecheckPick() Output {
 	a, b := "runs/20261218-1510-pick/", "runs/20261222-1000-pick/"
-	return Output{Schema: SchemaCompare, Command: "sax report --compare " + a + " " + b, Version: fixVersion,
+	return settled(Output{Schema: SchemaCompare, Command: "sax report --compare " + a + " " + b, Version: fixVersion,
 		Warnings: []string{"sax revision differs: 0.3.0 → 0.3.1 (the classifier's prompt is unchanged; re-run both sides on one revision to rule it out)"},
 		Data: &Data{Header: Header{Subject: a + " → " + b, Stages: []string{"pick"}, Harnesses: []string{"claude-code", "codex"}, Est: Free(), ElapsedS: 1},
 			Stages: []StageRow{
@@ -223,8 +229,8 @@ func fixtureRecheckPick() Output {
 				MatchedOn: []string{"study", "prompt", "harness", "model", "mode", "web search"}, Pick: &Readings{NoClearChange: 2}},
 			NotTested: []NotTested{{What: "find: probe", Why: "these runs are pick only"}, {What: "use", Why: "these runs are pick only"}}},
 		Text: TextOnly{Result: []string{"matched on study, prompt, harness, model, mode and web search · prompt wording same (a changed prompt is refused)",
-			"pick: 0 up · 0 down · 2 no clear change (Newcombe-Wilson 95% intervals, n = 12 a side)",
+			"pick: 0 up · 0 down · 2 no clear change (Fisher's exact test, Holm-adjusted over all 8 rows compared; n = 12 a side)",
 			"pick results are never marked resolved: search indexes and models move them too"}},
 		Next: []Next{{Command: "sax test pick --full --harness claude-code,codex --out <dir> --max-usd <cap>", What: "another pick run, for more answers to compare", Cost: Est(4.76)},
-			{Command: "sax report " + b + " --case <id>", What: "the full view of one prompt: every answer and its quotes", Cost: Free()}}}
+			{Command: "sax report " + b + " --case <id>", What: "the full view of one prompt: every answer and its quotes", Cost: Free()}}})
 }

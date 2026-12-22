@@ -10,7 +10,8 @@ find                │ not tested: these runs are pick only           │ —  
 pick                │ 2 prompts: 1 open, 1 head-to-head              │ —     │ —     │ —          │ —
     opened Vellumtide's pages in 1 of 12 answers with a record
   └ open prompts    │ 12 answers                                     │ 2 → 7 │ 9 → 4 │ 1 → 1      │ 0 → 0
-  └ share           │ 2 of 11 → 7 of 11 classified open answers · up │ —     │ —     │ —          │ —
+  └ share           │ 2 of 11 → 7 of 11 classified open answers · no │ —     │ —     │ —          │ —
+                    │   clear change                                 │       │       │            │
   └ head-to-heads   │ 10 answers                                     │ 4 → 4 │ 6 → 6 │ 0 → 0      │ 2 → 2
   └ memory baseline │ 2 answers, reported apart: picked Vellumtide   │ —     │ —     │ —          │ —
                     │   in 0 of 2 classified                         │       │       │            │
@@ -18,14 +19,14 @@ pick                │ 2 prompts: 1 open, 1 head-to-head              │ —  
 cases
 case               │ pass  │ fail  │ not graded │ not tested │ change
 ───────────────────┼───────┼───────┼────────────┼────────────┼────────────────
-pick/esign-startup │ 2 → 7 │ 9 → 4 │ 1 → 1      │ 0 → 0      │ up
+pick/esign-startup │ 2 → 7 │ 9 → 4 │ 1 → 1      │ 0 → 0      │ no clear change
     2/11 → 7/11 · difference +45 pts, 95% CI +5 to +70
     open prompt · picked Vellumtide 7 · Inkwell Sign 2 · Quillstamp 1 · none 1
     of the 4 that picked another or none, sampled answers naming Vellumtide said: "Vellumtide
       publishes no price for live envelopes, so I can't budget it." (2)
     memory baseline (apart, not counted): picked Vellumtide in 0 of 2 classified
     evidence: pick_vellumtide/esign-startup/
-  └ claude-code    │ 1 → 6 │ 5 → 0 │ 0 → 0      │ 0 → 0      │ up
+  └ claude-code    │ 1 → 6 │ 5 → 0 │ 0 → 0      │ 0 → 0      │ no clear change
       1/6 → 6/6 · difference +83 pts, 95% CI +28 to +97
       picked Vellumtide 6
       evidence: pick_vellumtide/esign-startup/claude-code/search/
@@ -55,7 +56,8 @@ result
   same plan, models, web search and prompt wording · differs: sax revision (0.3.0 → 0.3.1)
   matched on study, prompt, harness, model, mode and web search · prompt wording same (a changed
     prompt is refused)
-  pick: 1 up · 0 down · 1 no clear change (Newcombe-Wilson 95% intervals, per prompt)
+  pick: 0 up · 0 down · 2 no clear change (Fisher's exact test, Holm-adjusted over all 8 rows
+    compared; per prompt)
   pick results are never marked resolved: search indexes and models move them too
   evidence refs point into the newer run
 

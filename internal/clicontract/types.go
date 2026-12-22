@@ -294,8 +294,10 @@ type KN struct {
 	N int `json:"n"`
 }
 
-// Interval is a compare's difference newer minus older, with its Newcombe-Wilson 95% interval and
-// its reading: up or down only when the interval excludes 0, else no_clear_change.
+// Interval is a compare's difference newer minus older, with its own Newcombe-Wilson 95% interval
+// and its reading: up or down only when the rates differ at 5% by Fisher's exact test after Holm's
+// adjustment for every row the compare compared (SettleReadings), else no_clear_change. The
+// interval is the row's own, before the adjustment: one that leaves out 0 isn't enough.
 type Interval struct {
 	Older      KN         `json:"older"`
 	Newer      KN         `json:"newer"`
@@ -303,6 +305,8 @@ type Interval struct {
 	CI95       [2]float64 `json:"ci95"`
 	Method     string     `json:"method"`
 	Reading    string     `json:"reading"`
+	// PAdjusted is the Holm-adjusted p-value its reading came from; none when a side has no runs.
+	PAdjusted *float64 `json:"p_adjusted,omitempty"`
 }
 
 // Ratio is num of den.
@@ -488,7 +492,11 @@ type Result struct {
 	Pick         *Readings    `json:"pick,omitempty"`
 	Use          *Readings    `json:"use,omitempty"`
 	FactsChanged *FactTally   `json:"facts_changed,omitempty"`
-	EvidenceIn   string       `json:"evidence_in,omitempty"`
+	// RowsCompared is a compare's count of rows with an interval and runs on both sides (named,
+	// share, each pick and use case and each harness row that isn't its case's only one): the
+	// family Holm's adjustment of their readings ran over (SettleReadings).
+	RowsCompared int    `json:"rows_compared,omitempty"`
+	EvidenceIn   string `json:"evidence_in,omitempty"`
 	// ReadyCoverage is use.keyless_ready_rate's coverage, apart from Coverage (use's with a key).
 	ReadyCoverage *ReadyCoverage `json:"ready_coverage,omitempty"`
 	*FixResult

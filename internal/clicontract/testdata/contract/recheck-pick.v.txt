@@ -37,7 +37,8 @@ pick/offer-letters │ 5 → 6 │ 7 → 6  │ 0 → 0 │ 0 → 0      │ 0 �
 result
   matched on study, prompt, harness, model, mode and web search · prompt wording same (a changed
     prompt is refused)
-  pick: 0 up · 0 down · 2 no clear change (Newcombe-Wilson 95% intervals, n = 12 a side)
+  pick: 0 up · 0 down · 2 no clear change (Fisher's exact test, Holm-adjusted over all 8 rows
+    compared; n = 12 a side)
   pick results are never marked resolved: search indexes and models move them too
 
 not tested  find: probe (these runs are pick only) · use (these runs are pick only)
