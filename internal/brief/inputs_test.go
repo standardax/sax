@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -201,5 +202,29 @@ func TestBriefGivenDocsAreGiven(t *testing.T) {
 		if in.How == HowDocsPath {
 			t.Errorf("looked for /docs with docs given: %+v", in)
 		}
+	}
+}
+
+// A spec file (-openapi <file>) is read once, before the probe, and the API its servers name on the product's own
+// host is the probe's: the API checks run, and the inputs say where each came from.
+func TestBriefSpecFileGivesTheAPI(t *testing.T) {
+	s := &issueSite{noSpec: true}
+	srv := s.serve(t)
+	file := t.TempDir() + "/openapi.json"
+	spec := fmt.Sprintf(`{"openapi":"3.0.3","info":{"title":"W","version":"1"},"servers":[{"url":"https://api.othercompany.example"},{"url":"%s/api"}],"paths":{"/widgets":{"get":{"responses":{"200":{"description":"ok"}}}}}}`, srv.URL)
+	if err := os.WriteFile(file, []byte(spec), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := NewClient(probe.Options{PerHost: time.Millisecond}, srv.URL[strings.LastIndex(srv.URL, ":")+1:])
+	b, rep := Run(context.Background(), c, Target{URL: srv.URL + "/", OpenAPIFile: file})
+	if b.API == nil || rep.Target.API != srv.URL+"/api" || rep.Target.APIFrom != probe.APIFromSpec {
+		t.Fatalf("api %+v, target %+v", b.API, rep.Target)
+	}
+	if r := statuses(rep)[checkcatalog.AuthErrorClarity]; r.Status == probe.NotChecked {
+		t.Errorf("auth-error-clarity not tested: %s", r.Summary)
+	}
+	want := []Input{{InputDocs, srv.URL + "/docs", HowDocsPath}, {InputOpenAPI, file, HowGiven}, {InputAPI, srv.URL + "/api", HowSpecServers}}
+	if fmt.Sprint(b.Inputs) != fmt.Sprint(want) {
+		t.Errorf("inputs %+v", b.Inputs)
 	}
 }
