@@ -470,7 +470,10 @@ func fixVoids(pairs []fixPair) (int, map[string]int) {
 // name). Read from the pairs, so a fix.json from before sax counted void pairs says none.
 type FixDrops struct {
 	Dropped, Of, Void int
-	Reasons           []FixVoidReason
+	// LiveVoid and ChangeVoid count the void pairs by the side whose run was void (both, when both
+	// were): a void run of your change is dropped too, so an imbalance is worth seeing.
+	LiveVoid, ChangeVoid int
+	Reasons              []FixVoidReason
 }
 
 // FixVoidReason is one reason pairs were void and how many.
@@ -483,13 +486,18 @@ type FixVoidReason struct {
 // counted for "not settled" to say anything about the change.
 func (d FixDrops) Most() bool { return d.Dropped > 0 && 2*d.Dropped >= d.Of }
 
-// ReasonsText is the void reasons in words: "3 rate limit, 1 guard".
+// ReasonsText is the void reasons in words, and the side when your change's runs were void too:
+// "3 rate limit, 1 guard; 3 live, 1 your change".
 func (d FixDrops) ReasonsText() string {
 	var parts []string
 	for _, r := range d.Reasons {
 		parts = append(parts, fmt.Sprintf("%d %s", r.Pairs, r.Reason))
 	}
-	return strings.Join(parts, ", ")
+	text := strings.Join(parts, ", ")
+	if d.ChangeVoid > 0 {
+		text += fmt.Sprintf("; %d live, %d your change", d.LiveVoid, d.ChangeVoid)
+	}
+	return text
 }
 
 // FixDropsOf is out's dropped pairs (FixDrops).
@@ -506,6 +514,14 @@ func FixDropsOf(out FixOutput) FixDrops {
 	}
 	n, why := fixVoids(out.Pairs)
 	d.Void = n
+	for _, p := range out.Pairs {
+		if p.Outcome == "dropped" && p.Baseline.Void != "" {
+			d.LiveVoid++
+		}
+		if p.Outcome == "dropped" && p.Candidate.Void != "" {
+			d.ChangeVoid++
+		}
+	}
 	for r, k := range why {
 		d.Reasons = append(d.Reasons, FixVoidReason{Reason: r, Pairs: k})
 	}

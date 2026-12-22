@@ -99,7 +99,11 @@ func TestFixVoidRunsDropTheirPair(t *testing.T) {
 				if out.Baseline.Pass.N != 0 || out.Cand.Pass.N != 0 {
 					t.Fatalf("rates over dropped pairs: %+v %+v", out.Baseline.Pass, out.Cand.Pass)
 				}
-				want := strconv.Itoa(n) + " dropped (" + strconv.Itoa(n) + " void: " + strconv.Itoa(n) + " " + sub + ")"
+				want := strconv.Itoa(n) + " dropped (" + strconv.Itoa(n) + " void: " + strconv.Itoa(n) + " " + sub
+				if side == "candidate" {
+					want += "; 0 live, " + strconv.Itoa(n) + " your change"
+				}
+				want += ")"
 				if flat := strings.Join(strings.Fields(text), " "); !strings.Contains(flat, want) || !strings.Contains(flat, "so not settled says nothing about the change") {
 					t.Fatalf("report: want %q and the dropped line:\n%s", want, text)
 				}
@@ -240,10 +244,10 @@ func TestFixDrops(t *testing.T) {
 		{Outcome: "tie"}, {Outcome: "win"}, {Outcome: "unpaired"},
 	}}
 	d := FixDropsOf(out)
-	if d.Dropped != 4 || d.Of != 6 || d.Void != 3 || d.ReasonsText() != "2 rate limit, 1 guard" || !d.Most() {
+	if d.Dropped != 4 || d.Of != 6 || d.Void != 3 || d.LiveVoid != 2 || d.ChangeVoid != 2 || d.ReasonsText() != "2 rate limit, 1 guard; 2 live, 2 your change" || !d.Most() {
 		t.Fatalf("%+v", d)
 	}
-	if l := FixDroppedLine(out); l != "4 of 6 pairs were dropped (3 void: 2 rate limit, 1 guard; 1 incomplete or not made), so not settled says nothing about the change: fix what dropped them and run it again" {
+	if l := FixDroppedLine(out); l != "4 of 6 pairs were dropped (3 void: 2 rate limit, 1 guard; 2 live, 2 your change; 1 incomplete or not made), so not settled says nothing about the change: fix what dropped them and run it again" {
 		t.Fatal(l)
 	}
 	out.Pairs = out.Pairs[3:] // 1 dropped of 3

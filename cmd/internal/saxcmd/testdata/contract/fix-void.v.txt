@@ -1,5 +1,5 @@
 build/status-script · use · claude-code · saved runs/fix1 · spent $9.60 (est $10.88–$13.44, cap $27.00) · 4 s
-warning: 7 of 10 pairs were dropped as void (7 rate limit): the test's own faults, not the agent's, so not settled says nothing about the change: fix what dropped them and run it again
+warning: 7 of 10 pairs were dropped as void (7 rate limit; 6 live, 1 your change): the test's own faults, not the agent's, so not settled says nothing about the change: fix what dropped them and run it again
 
 pairs
 pair │ live │ your change │ outcome       │ E
@@ -49,7 +49,8 @@ result
     pairs)
   your change passed 3 of 3 · live passed 1 of 3 · change better 2, live better 0
   every candidate run fetched the changed pages (3 of 3, through the proxy)
-  7 of 10 pairs dropped, 7 void (7 rate limit: the test's own faults); left out of the result
+  7 of 10 pairs dropped, 7 void (7 rate limit; 6 live, 1 your change: the test's own faults); left
+    out of the result
   sax can't tell from these pairs whether this change makes build/status-script pass more often
 
 not tested  find, pick (fix runs use only) · other cases (fix runs one case) · other harnesses (fix

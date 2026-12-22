@@ -223,7 +223,9 @@ func (v fixView) armWhy(arm string, i int, r runfiles.FixRun) string {
 		why = s.StateWhy
 	}
 	if r.Void != "" {
-		if !strings.HasPrefix(why, "void") {
+		// The verdict as its folder settles it alone may name the record's stop (a limit's stop that
+		// fix voided by a fault of the test's own): fix's reason then.
+		if !strings.Contains(why, "/"+r.Void+")") {
 			why = "void (" + r.Void + "): the test's own fault, so its pair is dropped"
 		}
 		return why

@@ -298,7 +298,7 @@
   },
   "error": null,
   "warnings": [
-    "7 of 10 pairs were dropped as void (7 rate limit): the test's own faults, not the agent's, so not settled says nothing about the change: fix what dropped them and run it again"
+    "7 of 10 pairs were dropped as void (7 rate limit; 6 live, 1 your change): the test's own faults, not the agent's, so not settled says nothing about the change: fix what dropped them and run it again"
   ],
   "next": [
     {
