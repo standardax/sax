@@ -580,6 +580,24 @@ type FixResult struct {
 	Discordant    Discordant     `json:"discordant"`
 	Change        FixChange      `json:"change"`
 	PagesExposure *PagesExposure `json:"pages_exposure,omitempty"`
+	// Dropped are the pairs left out of the result (a run errored, was incomplete or was void), of
+	// those run; nil when none was.
+	Dropped *FixDropped `json:"dropped,omitempty"`
+}
+
+// FixDropped are a fix's dropped pairs: how many of the pairs it ran (counted and dropped), how
+// many because a run was void (the test's own fault), and why, most first.
+type FixDropped struct {
+	Pairs       int          `json:"pairs"`
+	Of          int          `json:"of"`
+	Void        int          `json:"void"`
+	VoidReasons []VoidReason `json:"void_reasons"`
+}
+
+// VoidReason is why pairs were void, and how many.
+type VoidReason struct {
+	Reason string `json:"reason"`
+	Pairs  int    `json:"pairs"`
 }
 
 // PassOf is an arm's passes of its runs.

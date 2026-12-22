@@ -104,17 +104,47 @@ func Settle(v *Run, rf RecordFacts) {
 func legacy(v *Run) bool { return v.SchemaVersion != 0 && v.SchemaVersion < 5 }
 
 func settle(v *Run, rf RecordFacts, cut bool) (state, why string) {
+	state, why, _ = settleFault(v, rf, cut)
+	return state, why
+}
+
+// SettledVoid is the fault that makes v void as Settle settles it with rf (the one its StateWhy
+// names), ok false when v doesn't settle void. v is left as it is.
+func SettledVoid(v Run, rf RecordFacts) (Fault, bool) {
+	v.Faults = slices.DeleteFunc(slices.Clone(v.Faults), func(f Fault) bool { return f.Record })
+	cut := rf.Incomplete != "" && CutAfterPass(rf.Stopped, rf.Incomplete, rf.Unobserved, &v)
+	state, _, f := settleFault(&v, rf, cut)
+	return f, state == StateVoid
+}
+
+// FailureVoid is the fault that voids a failure that doesn't rest on a judgment a judge's outage
+// left undecided (Settle's step 6): the first of faults' void faults by VoidOrder, leaving out
+// the record's own (Fault.Record) and a judge's outage that didn't steer the run. A case limit's
+// stop is such a failure (sax fix counts it as one): ok false when nothing voids it.
+func FailureVoid(faults []Fault) (Fault, bool) {
+	return PrimaryVoid(slices.DeleteFunc(slices.Clone(faults), func(f Fault) bool {
+		return f.Record || f.Subkind == SubJudge && !f.Steered
+	}))
+}
+
+// settleFault is settle with the fault that made the run void (the zero Fault unless state is void).
+func settleFault(v *Run, rf RecordFacts, cut bool) (state, why string, void Fault) {
 	if legacy(v) {
-		return settleLegacy(v, rf, cut)
+		state, why = settleLegacy(v, rf, cut)
+		if state == StateVoid {
+			void = Fault{Kind: FaultInfra, Subkind: SubRecord, Effect: FaultVoid}
+		}
+		return state, why, void
 	}
 	// 1. A pick has no verdict: its classification is its result.
 	if v.Pick {
-		return StateNoVerdict, "a pick run: its classification is its result"
+		return StateNoVerdict, "a pick run: its classification is its result", void
 	}
 	// 2. A record that didn't capture the run is void, unless it was cut after it passed.
 	if rf.SaveFailed {
-		v.Faults = append(v.Faults, Fault{Kind: FaultInfra, Subkind: SubRecord, Effect: FaultVoid, Record: true, Note: "the run's files couldn't be saved"})
-		return StateVoid, "void (infra/record): the run's files couldn't be saved"
+		f := Fault{Kind: FaultInfra, Subkind: SubRecord, Effect: FaultVoid, Record: true, Note: "the run's files couldn't be saved"}
+		v.Faults = append(v.Faults, f)
+		return StateVoid, "void (infra/record): the run's files couldn't be saved", f
 	}
 	capped := rf.Incomplete != "" && RequestCapDecides(rf, v)
 	if rf.Incomplete != "" && !cut && !capped {
@@ -130,7 +160,7 @@ func settle(v *Run, rf RecordFacts, cut bool) (state, why string) {
 			f.Kind, f.Subkind = FaultSetup, SubModelCap
 		}
 		v.Faults = append(v.Faults, f)
-		return StateVoid, "void (" + f.Kind + "/" + f.Subkind + "): " + rf.Incomplete
+		return StateVoid, "void (" + f.Kind + "/" + f.Subkind + "): " + rf.Incomplete, f
 	}
 	// 3-5. The agent passed the attempt's request cap (a runaway loop, decided even when an agent
 	// limit then stopped the run: RequestCapDecides), something deciding failed, the agent never
@@ -158,42 +188,42 @@ func settle(v *Run, rf RecordFacts, cut bool) (state, why string) {
 			faults = slices.DeleteFunc(slices.Clone(faults), func(f Fault) bool { return f.Subkind == SubJudge && !f.Steered })
 		}
 		if f, ok := PrimaryVoid(faults); ok {
-			return StateVoid, "void (" + f.Kind + "/" + f.Subkind + "): " + failWhy + ", after " + f.Note
+			return StateVoid, "void (" + f.Kind + "/" + f.Subkind + "): " + failWhy + ", after " + f.Note, f
 		}
 		// 6a. A keyless run has no working key, so a requirement it missed isn't a finding: it is
 		// not graded. Only what it did fails it: a violated never (a key left in the workspace), a
 		// check that errored, or the request cap.
 		if v.Keyless {
 			if why, fails := keylessFailure(fl); fails {
-				return StateFail, why
+				return StateFail, why, void
 			}
-			return StateNotGraded, "a keyless run: not graded in this version (" + failWhy + ", which needs a working key)"
+			return StateNotGraded, "a keyless run: not graded in this version (" + failWhy + ", which needs a working key)", void
 		}
-		return failed, failWhy
+		return failed, failWhy, void
 	}
 	// 6b. Nothing failed, but sax's own side failed the exercise, a verify read or the evidence
 	// judge: the run is void, not merely ungraded. Other void faults (a guard, a stand-in key)
 	// void only a failure.
 	if f, ok := PrimaryVoid(slices.DeleteFunc(slices.Clone(v.Faults), func(f Fault) bool { return !voidsAlone(f.Subkind) })); ok {
-		return StateVoid, "void (" + f.Kind + "/" + f.Subkind + "): " + f.Note
+		return StateVoid, "void (" + f.Kind + "/" + f.Subkind + "): " + f.Note, f
 	}
 	// 7. Nothing failed, but nothing proved the task was done, or a deciding check wasn't judged.
 	if notJudged != "" {
-		return StateNotGraded, "a deciding check wasn't judged (no judge was available): " + notJudged
+		return StateNotGraded, "a deciding check wasn't judged (no judge was available): " + notJudged, void
 	}
 	if v.Keyless {
-		return StateNotGraded, "a keyless run: not graded in this version (its metrics stand)"
+		return StateNotGraded, "a keyless run: not graded in this version (its metrics stand)", void
 	}
 	if v.MissingEvidence != "" {
-		return StateNotGraded, v.MissingEvidence
+		return StateNotGraded, v.MissingEvidence, void
 	}
 	if v.Incomplete != "" {
-		return StateNotGraded, "no deciding check applied, so sax can't tell whether the task was done"
+		return StateNotGraded, "no deciding check applied, so sax can't tell whether the task was done", void
 	}
 	if !provedHeld(v) {
-		return StateNotGraded, NoProofWhy
+		return StateNotGraded, NoProofWhy, void
 	}
-	return StatePass, "a check that proves the task was done held, and nothing deciding failed"
+	return StatePass, "a check that proves the task was done held, and nothing deciding failed", void
 }
 
 // Failures are what fails a run, as Settle reads them (steps 3-5): the request cap, every applied deciding

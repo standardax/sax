@@ -190,10 +190,16 @@ record; the response gets the new status, body and headers, without `Content-Enc
    ask runs past a one-turn case). A run the spend limit stopped after every deciding requirement held keeps its
    verdict instead (`cut_after_pass`; [results](../run/results.md#a-runs-outcome-cost-and-stop)): a pass, or a
    failure when it broke a never check before the stop, so a pair whose arm passed before the stop counts that arm
-   as a pass. A pair with another incomplete side (stopped by "suite budget" or "vendor budget", a run sax
+   as a pass, unless a fault of the test's own (below) voids the stop as it voids any failure. A pair with another incomplete side (stopped by "suite budget" or "vendor budget", a run sax
    couldn't observe) or a failed-to-run side is dropped, both its runs left out of both arms' rates (so the arms compare the
    same pairs, on the same wordings); an incomplete live run's partner, your change's run, isn't run (the pair is dropped whatever it
-   would do); a run that can't be made stops fix, and so does a vendor spend ledger that can't be written (recorded in
+   would do). A run that settles **void** (the test's own fault, not the agent's: the vendor rate-limited the shared key,
+   a guard blocked a request, the stand-in key wasn't swapped, a stale replay, the vendor spend cap, the sandbox,
+   a killed process, sax itself or the config; [states](../check/output.md)) decides nothing either: its pair is
+   dropped the same way, and a void live run's partner isn't run. Each arm is counted as `sax test` counts it: a run
+   that settles `fail` is a failure even when its checks held (the agent asked for the key it was given, or never
+   made a call with it), while a run that's only `not_graded` (nothing proved the task) passes or fails on the case's
+   own checks, as both arms meet the same checks. A run that can't be made stops fix, and so does a vendor spend ledger that can't be written (recorded in
    `selection.json`'s stops, as a spend cap's). A live run whose
    partner never ran (a stop between them) is listed as `unpaired` and left out of both arms' rates. Making
    `<run-dir>/record` claims the folder, so a second fix started on it at once is refused. After each pair,
@@ -202,13 +208,16 @@ record; the response gets the new status, body and headers, without `Content-Enc
    E ≥ 20 keeps the false-positive rate at or under 5% however often it's checked (all wins stops at the 8th pair).
 5. **The report and `fix.json`** (0600; `report <fix-dir>` prints the report again, `-json` the file): both arms' pass rates over complete runs with Wilson 95% intervals (marked
    descriptive when fix stopped early), the difference (your change minus live) with a Newcombe-Wilson 95% interval,
-   the wins, losses, e-value and `p = min(1, 1/E)`, each assertion's rate and each metric by arm, every miss URL after
+   the wins, losses, e-value and `p = min(1, 1/E)`, the pairs dropped as void (`void_pairs`, and `void_reasons`: the
+   pairs by what made a run void, the live run's when both were; each void run's `void` in `pairs[]`), each assertion's rate and each metric by arm, every miss URL after
    the recording run, every pair's runs and outcome, the recording run's replay counts, the cost, and the manifest.
    The printed report starts with **What changed** (`changes` in `fix.json`, `measure.AssertionDelta`): Passed, then
    each assertion whose rate moved, live then your change, as `baseline k/n → candidate k/n` (the text prints no points or intervals;
    `fix.json` keeps the difference and its Newcombe-Wilson interval; no direction word: fix's verdict is its paired
    e-value, below), with a count of the unchanged; then a checklist like `report`'s (columns `Baseline`, live, and
-   `Candidate`, your change, the same sections, rows and short names), then the pairs' outcomes, the difference in passes
+   `Candidate`, your change, the same sections, rows and short names), then the pairs' outcomes (the dropped ones with
+   how many were void and why: `12 dropped (9 void: 6 rate limit, 3 guard)`; when fix didn't settle and at least half
+   the pairs it ran were dropped, a line says so: not settled then says nothing about the change), the difference in passes
    (`Difference: Passed 2/10 → 9/10`), the e-value, the misses, and the `Cost:` and `Sample:` footer. The manifest holds
    the cassette's folder, each overlay and skill with every file's SHA-256 (`pages`, `skills`), every shim whole, and
    each package (`packages`: `manager`, `name`, `version` or `file`, and a file's `sha256`), and each preview

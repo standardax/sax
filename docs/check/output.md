@@ -144,7 +144,8 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
     (`--max-usd <cap>`); and `sax report <newer> --case <id>` where `sax report` prints a case's view of that folder.
 - **`sax fix`** (`sax.fix.v1`), from the `fix.json` it wrote, else the `fix.partial.json` it saved before it stopped:
   - `pairs[]`: each pair in order, `live` and `your_change` (`pass`, `fail`, `void` for a run that couldn't be made
-    or observed, `not_tested` for one never run), `outcome` (`change_better`, `live_better`, `both_pass`,
+    or observed or that the test's own fault voided (a rate limit, a guard …), `not_tested` for one never run: a void
+    live run's partner isn't run), `outcome` (`change_better`, `live_better`, `both_pass`,
     `both_fail`, `unpaired`: the fix stopped before your change's run; `dropped`: a run was void), `e` (the e-value
     after the pair), `basis` (JSON only: the passes by what decided them, null without one); on `-v` a fact says why
     each run that didn't pass ended as it did, and the evidence is the pair's folders (`baseline/<i>/`,
@@ -153,8 +154,11 @@ its `--format json` is the `result` wrapper there. The old command forms keep th
     e-value reached 20), `not_testable` (no candidate run fetched a pages-only change's pages through sax's proxy,
     whatever the e-value), `partial` (read from `fix.partial.json`), `pairs` (the counted ones), `e`,
     `settles_at` (20), `max_pairs` (`-n`), `statistic`, each arm's passes, the discordant pairs, `change` (`pages`,
-    `from`, and `differs`: the paths the change's pages serve in place of live ones) and `pages_exposure`
-    (`{fetched, runs, web_tools, hosts}`). The text names the direction in words and never says "settled" without
+    `from`, and `differs`: the paths the change's pages serve in place of live ones), `pages_exposure`
+    (`{fetched, runs, web_tools, hosts}`) and, when a pair was dropped, `dropped` (`{pairs, of, void, void_reasons:
+    [{reason, pairs}]}`: the dropped pairs of those run, how many because a run was void, and why, most first); its
+    text line says them. When the fix didn't settle and at least half the pairs it ran were dropped, a `warnings` entry
+    says not settled says nothing about the change. The text names the direction in words and never says "settled" without
     it; when not testable, its line says no candidate run fetched the pages, and the exposure warning (`not
     testable: …`, worded as fix's report says it) is a `warnings` entry and a line under the header.
   - The header names the case, `use`, the harness, the run folder, what the runs spent, the estimate (the

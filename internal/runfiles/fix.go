@@ -60,10 +60,15 @@ type FixOutput struct {
 	// Changes are what changed, Passed then each assertion: the baseline's and the candidate's
 	// rates, the difference and its direction (the report's "What changed").
 	Changes []AssertionDelta `json:"changes,omitempty"`
-	Wins    int              `json:"wins"`    // pairs only the candidate passed
-	Losses  int              `json:"losses"`  // pairs only the baseline passed
-	EValue  float64          `json:"e_value"` // the paired e-value of the wins and losses (measure.PairedEValue); 1 with none
-	P       float64          `json:"p"`       // min(1, 1/E): anytime-valid
+	// VoidPairs are the pairs dropped because a run was void (FixRun.Void): the test's own faults,
+	// which decide nothing.
+	VoidPairs int `json:"void_pairs,omitempty"`
+	// VoidReasons are the void pairs by what made a run void (the live run's when both were).
+	VoidReasons map[string]int `json:"void_reasons,omitempty"`
+	Wins        int            `json:"wins"`    // pairs only the candidate passed
+	Losses      int            `json:"losses"`  // pairs only the baseline passed
+	EValue      float64        `json:"e_value"` // the paired e-value of the wins and losses (measure.PairedEValue); 1 with none
+	P           float64        `json:"p"`       // min(1, 1/E): anytime-valid
 	// Misses are the URLs the cassette didn't have, after the recording pass: fetched live and
 	// added (or 504s with Strict).
 	Misses  []string `json:"misses,omitempty"`
@@ -199,6 +204,11 @@ type FixRun struct {
 	// touched the candidate pages' hosts (a site: operator, a result or a fetch on them, or a result
 	// whose label names their domain), up to 5, each as `search "<query>"` or `fetch <url>`.
 	WebTools []string `json:"web_tools,omitempty"`
+	// Void says why the run is void (what made it so: "rate limit", "guard", "stand-in key", …): the
+	// test's own fault, not the agent's, so it decides nothing and its pair is dropped. "" for a run
+	// that isn't void, one that errored or was incomplete (dropped for that), and in a fix.json from
+	// before sax dropped void runs.
+	Void string `json:"void,omitempty"`
 }
 
 // FixPair is a baseline run and its candidate run.
@@ -207,8 +217,8 @@ type FixPair struct {
 	Baseline  FixRun `json:"baseline"`  // the baseline's run
 	Candidate FixRun `json:"candidate"` // the candidate's run
 	// Outcome is "tie", "win" (only the candidate passed), "loss" (only the baseline passed) or
-	// "dropped" (a run errored or was incomplete) or "unpaired" (fix stopped before the candidate
-	// ran; left out of the arms' rates).
+	// "dropped" (a run errored, was incomplete or was void: FixRun.Void) or "unpaired" (fix stopped
+	// before the candidate ran; left out of the arms' rates).
 	Outcome string `json:"outcome"`
 }
 

@@ -26,8 +26,9 @@ const (
 	fixFrom   = "../docs-site/out"
 )
 
-// fixFixture is a fix the stub writes: its pairs (live, your change: "p" pass, "f" fail, "v" void,
-// "-" not run), how many candidate runs fetched the pages, -n, and whether it's partial (only
+// fixFixture is a fix the stub writes: its pairs (live, your change: "p" pass, "f" fail, "v" void
+// (incomplete), "x" void by the test's own fault (a rate limit; a live one's partner isn't run:
+// "x."), "-" not run), how many candidate runs fetched the pages, -n, and whether it's partial (only
 // fix.partial.json).
 type fixFixture struct {
 	seq     string
@@ -43,6 +44,7 @@ var (
 	fixUnsettled   = fixFixture{seq: "pp fp ff pf fp pp fp ff pp pf fp pp ff fp pp pf ff pp fp ff", fetched: -1, n: 20}
 	fixNotTestable = fixFixture{seq: "fp ff fp pp fp ff", fetched: 0, n: 6}
 	fixPartial     = fixFixture{seq: "fp fp pp f-", fetched: -1, n: 20, partial: true}
+	fixVoid        = fixFixture{seq: "x. fp x. fx x. pp x. x. fp x.", fetched: -1, n: 10}
 )
 
 // writeFixRun writes one arm's run: record.json and verdict.json (a pass, or a fail whose check
@@ -61,6 +63,10 @@ func writeFixRun(t *testing.T, dir string, state byte, usd float64) {
 	if state == 'v' {
 		r.Incomplete = "the exercise's start was killed (exit 137)"
 		files = map[string]any{"record.json": r}
+	}
+	if state == 'x' {
+		v.Faults = []verdict.Fault{{Kind: verdict.FaultSetup, Subkind: verdict.SubRateLimit, Effect: verdict.FaultVoid, Note: "the vendor answered 429 to the shared key"}}
+		files["verdict.json"] = v
 	}
 	for name, x := range files {
 		b, _ := json.Marshal(x)
@@ -92,6 +98,14 @@ func writeFixFolder(t *testing.T, dir string, f fixFixture) {
 		if b == 'v' {
 			p.Baseline.Incomplete = "the exercise's start was killed (exit 137)"
 		}
+		if b == 'x' {
+			p.Baseline.Void = verdict.SubRateLimit
+		}
+		if c == '.' {
+			p.Outcome = "dropped"
+			out.Pairs = append(out.Pairs, p)
+			continue
+		}
 		if c == '-' {
 			p.Outcome = "unpaired"
 			out.Pairs = append(out.Pairs, p)
@@ -101,8 +115,11 @@ func writeFixFolder(t *testing.T, dir string, f fixFixture) {
 		writeFixRun(t, cd, c, perRun)
 		out.CostUSD += perRun
 		p.Candidate = runfiles.FixRun{Dir: cd, Passed: c == 'p', CostUSD: perRun, Replay: map[string]int{"hit": 4}}
+		if c == 'x' {
+			p.Candidate.Void = verdict.SubRateLimit
+		}
 		switch {
-		case b == 'v' || c == 'v':
+		case b == 'v' || c == 'v' || b == 'x' || c == 'x':
 			p.Outcome = "dropped"
 		case b == c:
 			p.Outcome = "tie"
@@ -146,6 +163,14 @@ func writeFixFolder(t *testing.T, dir string, f fixFixture) {
 		out.Pages.NotTestable = fmt.Sprintf("no candidate run fetched a candidate page through sax's proxy (0 of %d on Claude Code)", counted)
 	}
 	out.Direction = measure.FixDirection(out)
+	d := measure.FixDropsOf(out)
+	out.VoidPairs = d.Void
+	for _, r := range d.Reasons {
+		if out.VoidReasons == nil {
+			out.VoidReasons = map[string]int{}
+		}
+		out.VoidReasons[r.Reason] = r.Pairs
+	}
 	name := "fix.json"
 	if f.partial {
 		name = "fix.partial.json"
@@ -204,6 +229,8 @@ func TestFixContractGolden(t *testing.T) {
 		{"fix-unsettled", fixLine, fixUnsettled, false},
 		{"fix-not-testable", fixLine, fixNotTestable, false},
 		{"fix-partial", fixLine, fixPartial, false},
+		{"fix-void", fixLine, fixVoid, false},
+		{"report-fix-void-pair", []string{"report", "runs/fix1", "--pair", "4"}, fixVoid, true},
 		{"report-fix", []string{"report", "runs/fix1"}, fixUnsettled, true},
 		{"report-fix-partial", []string{"report", "runs/fix1"}, fixPartial, true},
 		{"report-fix-pair", []string{"report", "runs/fix1", "--pair", "4"}, fixUnsettled, true},
@@ -266,7 +293,7 @@ func checkFixEnvelope(t *testing.T, name string, f fixFixture, env clicontract.E
 	if r == nil || r.FixResult == nil {
 		t.Fatalf("no fix result: %+v", env.Data)
 	}
-	want := map[*fixFixture]string{&fixBetter: "better", &fixWorse: "worse", &fixUnsettled: "not_settled", &fixNotTestable: "not_testable", &fixPartial: "not_settled"}
+	want := map[*fixFixture]string{&fixBetter: "better", &fixWorse: "worse", &fixUnsettled: "not_settled", &fixNotTestable: "not_testable", &fixPartial: "not_settled", &fixVoid: "not_settled"}
 	for k, d := range want {
 		if k.seq == f.seq && r.Direction != d {
 			t.Errorf("direction %q, want %q", r.Direction, d)
@@ -277,6 +304,18 @@ func checkFixEnvelope(t *testing.T, name string, f fixFixture, env clicontract.E
 	}
 	if len(env.Data.Pairs) != len(strings.Fields(f.seq)) {
 		t.Errorf("%d pairs", len(env.Data.Pairs))
+	}
+	if f.seq == fixVoid.seq {
+		d := r.Dropped
+		if d == nil || d.Pairs != 7 || d.Of != 10 || d.Void != 7 || len(d.VoidReasons) != 1 || d.VoidReasons[0] != (clicontract.VoidReason{Reason: "rate limit", Pairs: 7}) ||
+			!slices.ContainsFunc(env.Warnings, func(w string) bool { return strings.HasPrefix(w, "7 of 10 pairs were dropped as void (7 rate limit)") }) {
+			t.Errorf("dropped %+v, warnings %q", d, env.Warnings)
+		}
+		if env.Data.Pairs[0].Live != "void" || env.Data.Pairs[0].YourChange != "not_tested" || env.Data.Pairs[3].YourChange != "void" {
+			t.Errorf("pairs %+v", env.Data.Pairs[:4])
+		}
+	} else if r.Dropped != nil {
+		t.Errorf("dropped %+v", r.Dropped)
 	}
 	exposed := slices.ContainsFunc(env.Warnings, func(w string) bool {
 		return strings.HasPrefix(w, "not testable: no candidate run fetched a candidate page through sax's proxy")

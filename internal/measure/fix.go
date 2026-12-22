@@ -15,6 +15,7 @@ package measure
 // stopping once E ≥ 20 keeps the false-positive rate at or under 5% however often it's checked.
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -257,8 +258,8 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 				rr.Unpriced = true
 			}
 			rr = onChecks(armRun(arm, rr, r))
-			fr = fixRun{Dir: dir, Passed: rr.ChecksPassed, Error: rr.Error, Incomplete: rr.Incomplete, Stopped: rr.Stopped,
-				CutAfterPass: rr.CutAfterPass, CostUSD: rr.CostUSD}
+			fr = fixRun{Dir: dir, Passed: rr.Passed, Error: rr.Error, Incomplete: rr.Incomplete, Stopped: rr.Stopped,
+				CutAfterPass: rr.CutAfterPass, CostUSD: rr.CostUSD, Void: fixVoid(rr)}
 			if r != nil {
 				fr.Replay, fr.Misses = replayCounts(r.Requests)
 				fr.WebTools = candidateWebTools(arm, r, pageHosts)
@@ -318,7 +319,7 @@ func Fix(ctx context.Context, w io.Writer, cfg FixConfig, run RunFunc) (FixOutpu
 			}
 			reports[arm+"/"+strconv.Itoa(i)] = rr
 			records[arm+"/"+strconv.Itoa(i)] = &fr
-			if arm == "baseline" && rr.Incomplete != "" {
+			if arm == "baseline" && (rr.Incomplete != "" || fr.Void != "") {
 				// Its pair is dropped whatever the candidate does: the candidate isn't run.
 				src.skipCandidate()
 				skipped[i] = true
@@ -426,6 +427,7 @@ func fixResult(out FixOutput, cfg FixConfig, pageHosts []string, t fixTally, sto
 			armRuns[arm] = append(armRuns[arm], t.reports[arm+"/"+strconv.Itoa(p.I)])
 		}
 	}
+	r.VoidPairs, r.VoidReasons = fixVoids(r.Pairs)
 	r.Stopped = stopped
 	if r.EValue == 0 {
 		r.EValue = 1
@@ -440,6 +442,99 @@ func fixResult(out FixOutput, cfg FixConfig, pageHosts []string, t fixTally, sto
 	r.Misses = append([]string(nil), t.misses...)
 	r.SchemaVersion = verdict.SchemaVersion
 	return r
+}
+
+// fixVoids counts the dropped pairs with a void run, by why it was void (the live run's when both
+// were); nil reasons with none.
+func fixVoids(pairs []fixPair) (int, map[string]int) {
+	n, why := 0, map[string]int(nil)
+	for _, p := range pairs {
+		if p.Outcome != "dropped" {
+			continue
+		}
+		v := cmp.Or(p.Baseline.Void, p.Candidate.Void)
+		if v == "" {
+			continue
+		}
+		if why == nil {
+			why = map[string]int{}
+		}
+		n++
+		why[v]++
+	}
+	return n, why
+}
+
+// FixDrops are a fix's dropped pairs: how many of the pairs it ran (Of: those counted and those
+// dropped, never an unpaired live run), how many of them were void, and why, most first (then by
+// name). Read from the pairs, so a fix.json from before sax counted void pairs says none.
+type FixDrops struct {
+	Dropped, Of, Void int
+	Reasons           []FixVoidReason
+}
+
+// FixVoidReason is one reason pairs were void and how many.
+type FixVoidReason struct {
+	Reason string
+	Pairs  int
+}
+
+// Most reports whether at least half the pairs fix ran were dropped (and some were): too few
+// counted for "not settled" to say anything about the change.
+func (d FixDrops) Most() bool { return d.Dropped > 0 && 2*d.Dropped >= d.Of }
+
+// ReasonsText is the void reasons in words: "3 rate limit, 1 guard".
+func (d FixDrops) ReasonsText() string {
+	var parts []string
+	for _, r := range d.Reasons {
+		parts = append(parts, fmt.Sprintf("%d %s", r.Pairs, r.Reason))
+	}
+	return strings.Join(parts, ", ")
+}
+
+// FixDropsOf is out's dropped pairs (FixDrops).
+func FixDropsOf(out FixOutput) FixDrops {
+	var d FixDrops
+	for _, p := range out.Pairs {
+		switch p.Outcome {
+		case "dropped":
+			d.Dropped++
+			d.Of++
+		case "win", "loss", "tie":
+			d.Of++
+		}
+	}
+	n, why := fixVoids(out.Pairs)
+	d.Void = n
+	for r, k := range why {
+		d.Reasons = append(d.Reasons, FixVoidReason{Reason: r, Pairs: k})
+	}
+	sort.Slice(d.Reasons, func(a, b int) bool {
+		if d.Reasons[a].Pairs != d.Reasons[b].Pairs {
+			return d.Reasons[a].Pairs > d.Reasons[b].Pairs
+		}
+		return d.Reasons[a].Reason < d.Reasons[b].Reason
+	})
+	return d
+}
+
+// FixDroppedLine says, when at least half the pairs fix ran were dropped, that "not settled" says
+// nothing about the change, and why they were dropped; "" otherwise.
+func FixDroppedLine(out FixOutput) string {
+	d := FixDropsOf(out)
+	if !d.Most() || FixDirection(out) != "not_settled" {
+		return ""
+	}
+	line := fmt.Sprintf("%d of %d pairs were dropped", d.Dropped, d.Of)
+	switch {
+	case d.Void == d.Dropped:
+		line += " as void (" + d.ReasonsText() + "): the test's own faults, not the agent's"
+	case d.Void > 0:
+		line += fmt.Sprintf(" (%d void: %s; %d incomplete or not made)", d.Void, d.ReasonsText(), d.Dropped-d.Void)
+	default:
+		line += " (incomplete or not made)"
+	}
+	return line + ", so not settled says nothing about the change: fix what dropped them and run it again"
 }
 
 // fixDirection is fix's verdict in a word (FixOutput.Direction): "not_testable" when the
@@ -474,9 +569,11 @@ func fixChanges(out FixOutput) []AssertionDelta {
 		withRoles(assertionReports(out.Cand.Deciding), assertionReports(out.Cand.Advising)))
 }
 
+// pairOutcome is a pair's outcome: dropped when a run errored, was incomplete or was void (the
+// test's own fault: it decides nothing, for either side), else which side passed.
 func pairOutcome(b, c fixRun) string {
 	switch {
-	case b.Error != "" || c.Error != "" || b.Incomplete != "" || c.Incomplete != "":
+	case b.Error != "" || c.Error != "" || b.Incomplete != "" || c.Incomplete != "" || b.Void != "" || c.Void != "":
 		return "dropped"
 	case c.Passed && !b.Passed:
 		return "win"
@@ -749,22 +846,41 @@ func printFixPlan(w io.Writer, cfg FixConfig, out FixOutput) {
 
 func fixLine(arm string, i int, r reportRun) string {
 	line := strings.Replace(repeatLine(r, i), r.Case+"  "+r.Harness, arm+" "+r.Case, 1)
-	if r.Incomplete == "" && r.Stopped != "" && !r.CutAfterPass { // repeatLine notes a cut after a pass
+	if r.Incomplete == "" && r.Stopped != "" && !r.CutAfterPass && r.State != verdict.StateVoid { // repeatLine notes a cut after a pass
 		line += "  (stopped by its " + r.Stopped + ": a failure)"
 	}
 	return line
 }
 
 // onChecks is a counted fix run graded on the case's own checks, proof or not: both arms meet the
-// same checks, so fix compares them on those (a limit stop a failure: limitFails).
+// same checks, so fix compares them on those (a limit stop a failure: limitFails), and a run sax
+// test counts as not graded (nothing proved the task) passes when its checks held. A run that
+// settled fail fails, its checks held or not (the agent asked for the key it had, or never made a
+// call with it), and a run that settled void (the test's own fault: a rate limit, a guard, a
+// stand-in key …) passes nothing and drops its pair (fixVoid, pairOutcome).
 func onChecks(rr reportRun) reportRun {
-	if rr.Incomplete == "" && rr.Error == "" {
-		rr.Passed, rr.State = rr.ChecksPassed, verdict.StateFail
-		if rr.Passed {
-			rr.State = verdict.StatePass
-		}
+	if rr.Incomplete != "" || rr.Error != "" {
+		return rr
+	}
+	switch rr.State {
+	case verdict.StateVoid, verdict.StateFail:
+		rr.Passed, rr.ChecksPassed = false, false
+		return rr
+	}
+	rr.Passed, rr.State = rr.ChecksPassed, verdict.StateFail
+	if rr.Passed {
+		rr.State = verdict.StatePass
 	}
 	return rr
+}
+
+// fixVoid is why a counted fix run is void (its VoidKind: "rate limit", "guard", …), "" when it
+// isn't: one that errored or was incomplete is dropped for that, not as void.
+func fixVoid(rr reportRun) string {
+	if rr.Error != "" || rr.Incomplete != "" || rr.State != verdict.StateVoid {
+		return ""
+	}
+	return cmp.Or(rr.VoidKind, "void")
 }
 
 // armRun is a fix run as its arm counts it: a recording run any limit stopped is incomplete whatever
@@ -791,8 +907,24 @@ func limitFails(r reportRun) reportRun {
 	}
 	switch r.Stopped {
 	case "turn limit", "timeout", "usd limit":
-		if r.Error == "" {
-			r.Incomplete, r.Passed, r.ChecksPassed = "", false, false
+		if r.Error != "" {
+			return r
+		}
+		if r.Incomplete == "" {
+			// Settled on the whole record (the request cap decided it): a failure, or void as it settled.
+			r.Passed, r.ChecksPassed = false, false
+			if r.State != verdict.StateVoid {
+				r.State = verdict.StateFail
+			}
+			return r
+		}
+		// Settled void for the stop (the record incomplete): the stop is a failure, which a fault of
+		// the test's own voids as it voids any other (verdict.FailureVoid).
+		r.Incomplete, r.Passed, r.ChecksPassed, r.State, r.VoidKind = "", false, false, verdict.StateFail, ""
+		r.StateWhy = "stopped by its " + r.Stopped
+		if f, ok := verdict.FailureVoid(r.Faults); ok {
+			r.State, r.VoidKind = verdict.StateVoid, cmp.Or(f.Subkind, "void")
+			r.StateWhy = "void (" + f.Kind + "/" + f.Subkind + "): stopped by its " + r.Stopped + ", after " + f.Note
 		}
 	}
 	return r

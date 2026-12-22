@@ -1,0 +1,40 @@
+build/status-script · use · claude-code · saved runs/fix1 · spent $9.60 (est $10.88–$13.44, cap $27.00) · 4 s
+warning: 7 of 10 pairs were dropped as void (7 rate limit): the test's own faults, not the agent's, so not settled says nothing about the change: fix what dropped them and run it again
+
+pairs
+pair │ live │ your change │ outcome       │ E
+─────┼──────┼─────────────┼───────────────┼─────
+1    │ void │ not tested  │ dropped       │ 1.00
+2    │ fail │ pass        │ change better │ 1.00
+3    │ void │ not tested  │ dropped       │ 1.00
+4    │ fail │ void        │ dropped       │ 1.00
+5    │ void │ not tested  │ dropped       │ 1.00
+6    │ pass │ pass        │ both pass     │ 1.00
+7    │ void │ not tested  │ dropped       │ 1.00
+8    │ void │ not tested  │ dropped       │ 1.00
+9    │ fail │ pass        │ change better │ 1.33
+10   │ void │ not tested  │ dropped       │ 1.33
+
+result
+  change: --pages https://docs.acme-mail.example/ from ../docs-site/out (serves: /docs/status.html,
+    /docs/webhooks.html, /llms.txt)
+  not settled after 3 pairs (-n 10): E = 1.33 < 20 (paired Beta-Binomial e-value over discordant
+    pairs)
+  your change passed 3 of 3 · live passed 1 of 3 · change better 2, live better 0
+  every candidate run fetched the changed pages (3 of 3, through the proxy)
+  7 of 10 pairs dropped, 7 void (7 rate limit: the test's own faults); left out of the result
+  sax can't tell from these pairs whether this change makes build/status-script pass more often
+
+not tested  find, pick (fix runs use only) · other cases (fix runs one case) · other harnesses (fix
+            runs one: claude-code)
+
+next (available actions, with cost)
+command                                                   │ what                                           │ cost
+──────────────────────────────────────────────────────────┼────────────────────────────────────────────────┼──────────────
+sax report runs/fix1 --pair <n>                           │ one pair's two runs: why each ended as it did, │ free
+                                                          │   their folders                                │
+sax fix build/status-script --harness claude-code --pages │ the same, up to 40 pairs ($1.28 a pair)        │ $10.88–$51.84
+  https://docs.acme-mail.example/=../docs-site/out -n 40  │                                                │
+  --max-usd <cap>                                         │                                                │
+compact view: -v adds facts and evidence; --format json has everything
+exit 0
