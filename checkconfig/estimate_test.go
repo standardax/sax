@@ -168,7 +168,7 @@ func TestTaskEstimateByHarness(t *testing.T) {
 	}
 }
 
-// agy's pick runs are priced at its pick model (Hydrogen) unless a model is asked for (-model or
+// agy's pick runs are priced at its pick model (Helium) unless a model is asked for (-model or
 // sax.lock's), its line naming the pick model only when it differs; earlier runs of the task model
 // don't price them.
 func TestPickEstimateAtPickModel(t *testing.T) {
@@ -182,28 +182,28 @@ func TestPickEstimateAtPickModel(t *testing.T) {
 		return k * measure.PickRunTypicalUSD(measure.PickPrice("agy", price.Default()[model]), "search", false, c.Pick.Repo != "")
 	}
 	e := est(c, []string{"agy"}, 1, nil, true, History{}, nil)
-	if want := typical("gemini-4-hydrogen-medium"); math.Abs(e.PickAgents-want) > 1e-9 || e.PickAgents >= typical("gemini-4-neon-medium") {
-		t.Errorf("default: $%.4f, want $%.4f (Hydrogen's)", e.PickAgents, want)
+	if want := typical("gemini-helium-medium"); math.Abs(e.PickAgents-want) > 1e-9 || e.PickAgents >= typical("gemini-4-neon-medium") {
+		t.Errorf("default: $%.4f, want $%.4f (Helium's)", e.PickAgents, want)
 	}
-	if l := e.Lines[0]; l.Model != "gemini-4-neon-medium" || l.PickModel != "gemini-4-hydrogen-medium" {
+	if l := e.Lines[0]; l.Model != "gemini-4-neon-medium" || l.PickModel != "gemini-helium-medium" {
 		t.Errorf("line: model %q, pick model %q", l.Model, l.PickModel)
 	}
 	chosen := est(c, []string{"agy"}, 1, nil, true, History{}, map[string]string{"agy": "gemini-4-neon-medium"})
 	if want := typical("gemini-4-neon-medium"); math.Abs(chosen.PickAgents-want) > 1e-9 || chosen.Lines[0].PickModel != "" {
 		t.Errorf("asked for Neon: $%.4f, want $%.4f; pick model %q", chosen.PickAgents, want, chosen.Lines[0].PickModel)
 	}
-	// A pick-only line is priced as its pick model is: a table without Hydrogen leaves it unpriced.
+	// A pick-only line is priced as its pick model is: a table without Helium leaves it unpriced.
 	unpriced := c.Estimate(EstimateInput{Harnesses: []string{"agy"}, Runs: 1, Pick: true,
 		Prices: map[string]Price{"gemini-4-neon-medium": {Input: 3, Output: 15}}})
 	if unpriced.Lines[0].Priced || !e.Lines[0].Priced {
-		t.Errorf("priced: %v without Hydrogen's price, %v with it", unpriced.Lines[0].Priced, e.Lines[0].Priced)
+		t.Errorf("priced: %v without Helium's price, %v with it", unpriced.Lines[0].Priced, e.Lines[0].Priced)
 	}
 	if cc := est(c, []string{"claude-code"}, 1, nil, true, History{}, nil); cc.Lines[0].PickModel != "" {
 		t.Errorf("claude-code's pick model %q", cc.Lines[0].PickModel)
 	}
 	neon := History{pick: map[string][]spent{pickKey("agy", "search", c.Pick.Followup): {{"gemini-4-neon-medium", 9}}}}
-	if h := est(c, []string{"agy"}, 1, nil, true, neon, nil); h.PickHistory != 0 || math.Abs(h.PickAgents-typical("gemini-4-hydrogen-medium")) > 1e-9 {
-		t.Errorf("Neon's pick history priced a Hydrogen run: %+v", h)
+	if h := est(c, []string{"agy"}, 1, nil, true, neon, nil); h.PickHistory != 0 || math.Abs(h.PickAgents-typical("gemini-helium-medium")) > 1e-9 {
+		t.Errorf("Neon's pick history priced a Helium run: %+v", h)
 	}
 }
 

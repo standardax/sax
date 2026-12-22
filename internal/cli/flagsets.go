@@ -121,7 +121,7 @@ func (f *pickFlags) register(fs *flag.FlagSet) {
 	fs.StringVar(&f.o.RunDir, "run-dir", "", "folder for the runs and pick.json")
 	fs.StringVar(&f.o.SuiteDir, "suite-dir", ".", "the suite's package directory")
 	f.harnesses = fs.String("harness", harness.Default, "the agents, comma-separated: "+harness.AgentList())
-	f.model = fs.String("model", "", "the model, or harness=model,... (default: sax.lock's, else the harness's: agy's pick runs use gemini-4-hydrogen-medium)")
+	f.model = fs.String("model", "", "the model, or harness=model,... (default: sax.lock's, else the harness's: agy's pick runs use gemini-helium-medium)")
 	f.runners = fs.String("runners", "", "harness and model pairs, harness=model,..., in place of -harness and -model: each pair runs at its model, whatever sax.lock's, a harness with several models in cells of their own")
 	f.image = fs.String("image", "", "the agent image, or harness=image,...")
 	f.keyEnv = fs.String("harness-key-env", "", "the harness key variable, or harness=variable,... (also the memory baseline's key)")

@@ -557,7 +557,7 @@ rows read Not configured.
   `research` for it, or leave it out of `-harness` (a mixed run's `modes` apply to every harness; with `runners`, to
   the harnesses its pairs name).
 - `runners` lists the pick runs' harness and model pairs, to compare models or pin each harness's pick model:
-  `"runners": [{"harness": "claude-code", "model": "claude-sonnet-5-5"}, {"harness": "agy", "model": "gemini-4-hydrogen-medium"}, {"harness": "agy", "model": "gemini-4-neon-medium"}]`.
+  `"runners": [{"harness": "claude-code", "model": "claude-sonnet-5-5"}, {"harness": "agy", "model": "gemini-helium-medium"}, {"harness": "agy", "model": "gemini-4-neon-medium"}]`.
   A harness may appear with several models; each pair is its own cells and `pick-share` rows ("agy on
   gemini-4-neon-medium", `runner_model` in `report.json`'s `pick` and in `pick.json`), while each check's per-harness
   counts pool a harness's pairs. A pair runs when its harness is among the run's (`-harness`, else the defaults whose
@@ -568,7 +568,7 @@ rows read Not configured.
   (letters, digits and `. _ / @ -`; opencode's and pi's `provider/model`), listed once; env-precheck fails a model
   the price table lacks unless its harness reports its own cost (Claude Code). The estimate gives each pair a `pick`
   line ([spend](spend.md#the-estimate)). Without `runners`, each harness runs at its own pick model (agy's
-  `gemini-4-hydrogen-medium`; `-model` or `sax.lock`'s when they name one).
+  `gemini-helium-medium`; `-model` or `sax.lock`'s when they name one).
 - Without `pick`, a run that spends (not `sax test find`) warns in the estimate and the report; `-no-pick` skips the
   study on purpose, without the warning.
 - `repo` is an optional starter folder, relative to `vendor.json`'s folder (`/` between folders, no `..`, as for a task's `repo`): a

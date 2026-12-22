@@ -132,7 +132,7 @@ Usage of test pick:
   -mode string
     	only these modes, comma-separated: plain, search, research, memory (default: every mode each study enables)
   -model string
-    	the model, or harness=model,... (default: sax.lock's, else the harness's: agy's pick runs use gemini-4-hydrogen-medium)
+    	the model, or harness=model,... (default: sax.lock's, else the harness's: agy's pick runs use gemini-helium-medium)
   -parallel int
     	runs at once (default 1)
   -plan string

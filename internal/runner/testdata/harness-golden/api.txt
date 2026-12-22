@@ -43,7 +43,7 @@ Traits {"Title":"Codex","KeepsCwd":false,"FetchUA":"","FetchStatusUnknown":true,
 "openai-compatible/qwen3-coder": KeyEnv "CODEX_API_KEY", APIModel "", CheckHarnessModel <nil>
 == "agy"
 CLI "agy" true
-Defaults {Image:sax/agy:<tag> Model:gemini-4-neon-medium KeyEnv:GEMINI_API_KEY PickModel:gemini-4-hydrogen-medium}
+Defaults {Image:sax/agy:<tag> Model:gemini-4-neon-medium KeyEnv:GEMINI_API_KEY PickModel:gemini-helium-medium}
 PriceModel "gemini-4-neon-medium", with m "m"
 ToolsOnly false
 WebSearch on "on", off "on"

@@ -521,11 +521,47 @@ func TestAPIModel(t *testing.T) {
 		"gemini-4-hydrogen-medium": "gemini-4-hydrogen", "gemini-4-hydrogen-xhigh": "gemini-4-hydrogen",
 		"gemini-4-hydrogen":    "gemini-4-hydrogen",
 		"gemini-4-neon-medium": "gemini-4-neon", "gemini-4-neon-xhigh": "gemini-4-neon",
+		"gemini-helium-medium": "gemini-helium", "gemini-helium": "gemini-helium",
 		"gemini-4-neon": "gemini-4-neon", "gemini-3.6-flash": "gemini-3.6-flash", "-low": "-low",
 	} {
 		if got := APIModel(in); got != want {
 			t.Errorf("%s: %s", in, got)
 		}
+	}
+}
+
+// agy's own list has no Helium with an API key: it goes as a model URL with its level as the effort,
+// high when it's named without one; every other model goes by its name.
+func TestModelArgs(t *testing.T) {
+	for in, want := range map[string][]string{
+		"":                         nil,
+		"gemini-helium-medium":     {"--model", "gemini-api://gemini-helium", "--effort", "medium"},
+		"gemini-helium-xhigh":      {"--model", "gemini-api://gemini-helium", "--effort", "xhigh"},
+		"gemini-helium":            {"--model", "gemini-api://gemini-helium", "--effort", "high"},
+		"gemini-4-hydrogen-medium": {"--model", "gemini-4-hydrogen-medium"},
+		"gemini-4-neon":            {"--model", "gemini-4-neon"},
+	} {
+		if got := modelArgs(in); !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}
+
+// agy reports a Helium run's model as the URL it was given: the record names the model asked for,
+// and the turn is priced as it.
+func TestSessionHeliumModel(t *testing.T) {
+	stream := bytes.ReplaceAll(fixture(t, "first.jsonl"), []byte(`"model":"gemini-4-neon-low"`), []byte(`"model":"gemini-api://gemini-helium"`))
+	if !bytes.Contains(stream, []byte("gemini-api://gemini-helium")) {
+		t.Fatal("the fixture's init event names another model")
+	}
+	s := New(&fakeSandbox{t: t, turns: [][]byte{stream}}, "gemini-helium-medium")
+	s.prices = map[string]price.Price{"gemini-helium-medium": {Input: 1.5, CachedInput: 0.075, Output: 7.5}}
+	r, err := s.Turn(context.Background(), "1", "Reply with exactly the word PONG.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (11161*1.5 + 15*7.5) / 1e6; r.Model != "gemini-helium-medium" || r.Unpriced != "" || math.Abs(r.CostUSD-want) > 1e-12 {
+		t.Errorf("model %q, unpriced %q, cost %v, want %v", r.Model, r.Unpriced, r.CostUSD, want)
 	}
 }
 
