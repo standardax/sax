@@ -239,6 +239,14 @@ func TestPrintedLinesHideAPastedConfig(t *testing.T) {
 			}
 		}
 	}
+	for _, l := range [][]string{
+		{"test", "--harness-key-env", "--config", "PASTEDKEYVALUE1234567890abcdef"},
+		{"test", "--api-token", "--config", "PASTEDKEYVALUE1234567890abcdef"},
+	} {
+		if got := shownLine(l) + configFlag(l) + withConfig("sax validate", l); strings.Contains(got, "PASTEDKEYVALUE") {
+			t.Errorf("%q shown as %q", l, got)
+		}
+	}
 	got := shownLineAs("sax", []string{"test", "use", "--out", "a$(id)", "--config", "it's/sax.yaml"})
 	if want := `sax test use --out 'a$(id)' --config 'it'\''s/sax.yaml'`; got != want {
 		t.Errorf("got %s, want %s", got, want)

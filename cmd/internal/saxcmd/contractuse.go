@@ -650,6 +650,11 @@ func withConfig(cmd string, shown []string) string {
 // configFlag is " --config <path>" when the line named its config, else "": the path as a command line shows it
 // (shownConfig), so a key or a URL's credentials pasted there is never printed.
 func configFlag(shown []string) string {
+	for i, a := range shown {
+		if (a == "-config" || a == "--config") && secretValueAt(shown, i) {
+			return "" // a sensitive flag's value, never a config: what follows it may be a key
+		}
+	}
 	if c := argValue(shown, "config"); c != "" {
 		return " --config " + shownConfig(c, false)
 	}

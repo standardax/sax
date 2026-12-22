@@ -780,6 +780,10 @@ func shownLineWith(name string, args []string, short bool) string {
 			keyCmd = true
 		}
 		switch n, v, hasV, ok := flagName(a); {
+		case i > 0 && (args[i-1] == "-config" || args[i-1] == "--config") && secretValueAt(args, i-1):
+			// "--config" was a sensitive flag's value (--api-token --config <x>): x is no config, and could be the
+			// key the flag was meant to take.
+			a = fmt.Sprintf("(a value of %d characters, not shown)", len(a))
 		case i > 0 && (args[i-1] == "-config" || args[i-1] == "--config"):
 			out = append(out, shownConfig(a, short))
 			continue
@@ -798,6 +802,15 @@ func shownLineWith(name string, args []string, short bool) string {
 		out = append(out, quotedWord(a, short))
 	}
 	return strings.Join(out, " ")
+}
+
+// secretValueAt reports whether args[i] is the value of a sensitive or masked flag (or --url) given without one.
+func secretValueAt(args []string, i int) bool {
+	if i == 0 {
+		return false
+	}
+	prev, _, hasV, ok := flagName(args[i-1])
+	return ok && !hasV && (sensitiveFlag(prev) || maskedFlag(prev) || strings.EqualFold(prev, "url"))
 }
 
 // quotedWord is a shown word as a command line prints it: shell-quoted (shellWord) on a line to run, so the
