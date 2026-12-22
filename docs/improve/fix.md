@@ -38,7 +38,10 @@ against the vendor cap; a miss fetched live is.
   undecodable response goes to the agent live and isn't stored, and so does a stream (server-sent events, NDJSON, or a
 response of unknown length that isn't a document: text, JSON, XML or JavaScript), as it streams. Writes take the folder's
   `.lock` (`flock`, shared by every proxy on the same cassette) and the first entry stored for a key wins: a later
-  run's miss of the same key is served the stored one, so both arms see the same page. The agent gets the miss as
+  run's miss of the same key is served the stored one, so both arms see the same page. An entry is linked into place,
+  never renamed over another, so the first stays even where the lock doesn't reach every proxy (a pair's two runs at
+  once in two gVisor sandboxes): two runs that miss the same page at once both fetch it live, and each is served the
+  entry stored first. The agent gets the miss as
   replay would serve it, the stored copy redacted like the record (a docs page's example password reads
   `[redacted …]` in a fix run, on the miss as on every hit, so both arms see one page); if the cassette can't be written, it gets the live response as it came (logged), and a later
   run misses again.
@@ -198,11 +201,25 @@ record; the response gets the new status, body and headers, without `Content-Enc
    `-max-usd` also stops the runs once they've spent it.
 3. **The recording pass:** one live run (`<run-dir>/record/0`), misses allowed, fills the cassette. A recording run
    that can't be made, or is incomplete (its cassette may lack what it didn't reach), stops fix with an error.
-4. **Pairs:** live (`baseline/<i>`) then your change (`candidate/<i>`), one run at a time under the scheduler's spend gate (the suite's
-   `Budget`, each run's `Limits.USD`), the same wording for both runs of a pair (`-wording`, else rotated by `i`).
-   Under a budget, a run is expected to cost the estimate until fix has made a complete, priced run, then the
-   average of those; a live run starts only when what's left covers twice that (your change's run must follow), else fix
-   stops (`a pair of runs (baseline and candidate) is expected to cost …`) rather than start a pair it would drop.
+4. **Pairs:** live (`baseline/<i>`) and your change (`candidate/<i>`) **at the same time**, so neither goes first
+   (what a first run leaves behind, a warm cache, objects in the test account, a rate limit used up, would otherwise
+   count for or against your change), and a fix takes about half as long; one pair at a time, the next only once both runs of
+   the last have ended, under the scheduler's spend gate (the suite's `Budget`, each run's `Limits.USD`), the same
+   wording for both runs of a pair (`-wording`, else rotated by `i`). The two runs share the test account and the
+   product's key while they run: a case whose runs can't (its `Reset` empties the account, or sweeps what other runs
+   made: [per-run vendor state](../author/vendor-state.md)) names its resources `Exclusive`. A case whose runs never
+   overlap (it names `Exclusive` resources, or uses a stored MCP OAuth token: the runner's locks), and any fix given
+   `-serial-pairs` (which a config's `limits.parallel` of 1 passes), runs each pair's two runs one after the other
+   instead, the first chosen at random for each pair, so neither side goes first by rule either; the plan
+   line says which (`each pair's baseline and candidate at once`, or `… one at a time in a random order (…)`), and
+   `fix.json` records it (`pairs_ran`: `together` or `one_at_a_time`; each pair's `ran`: `together`, `live_first` or
+   `change_first`). Under a budget, a run is expected to cost the estimate until fix has made a complete, priced run,
+   then the average of those; a pair starts only when what's left covers twice that, else fix stops (`a pair of runs
+   (baseline and candidate) is expected to cost …`) rather than start a pair it would drop; under a vendor budget,
+   likewise, only when what's left of it covers twice what its runs have spent on the product on average. Run at once, each of a
+   pair's runs is capped at half of what the pair was given (at most its `Limits.USD`), and so is its share of a
+   vendor budget, and the spend of both counts; run one at a time, the second gets what's left after the first, as
+   any run does.
    A run a case limit stopped (`Stopped` "turn limit", "timeout" or "usd limit") counts as a failure, not an
    incomplete run: the agent needed more than the case allows, which your change may change (an agent that stops to
    ask runs past a one-turn case). A run the spend limit stopped after every deciding requirement held keeps its
@@ -210,16 +227,17 @@ record; the response gets the new status, body and headers, without `Content-Enc
    failure when it broke a never check before the stop, so a pair whose arm passed before the stop counts that arm
    as a pass, unless a fault of the test's own (below) voids the stop as it voids any failure. A pair with another incomplete side (stopped by "suite budget" or "vendor budget", a run sax
    couldn't observe) or a failed-to-run side is dropped, both its runs left out of both arms' rates (so the arms compare the
-   same pairs, on the same wordings); an incomplete live run's partner, your change's run, isn't run (the pair is dropped whatever it
-   would do). A run that settles **void** (the test's own fault, not the agent's: the vendor rate-limited the shared key,
+   same pairs, on the same wordings); run at once, both runs are made either way; run one at a time, an incomplete first run's partner
+   isn't run (the pair is dropped whatever it would do), whichever side went first. A run that settles **void** (the test's own fault, not the agent's: the vendor rate-limited the shared key,
    a guard blocked a request, the stand-in key wasn't swapped, a stale replay, the vendor spend cap, the sandbox,
    a killed process, sax itself or the config; [states](../check/output.md)) decides nothing either: its pair is
-   dropped the same way, and a void live run's partner isn't run. Each arm is counted as `sax test` counts it: a run
+   dropped the same way (run one at a time, a void first run's partner isn't run). Each arm is counted as `sax test` counts it: a run
    that settles `fail` is a failure even when its checks held (the agent asked for the key it was given, or never
    made a call with it), while a run that's only `not_graded` (nothing proved the task) passes or fails on the case's
    own checks, as both arms meet the same checks. A run that can't be made stops fix, and so does a vendor spend ledger that can't be written (recorded in
-   `selection.json`'s stops, as a spend cap's). A live run whose
-   partner never ran (a stop between them) is listed as `unpaired` and left out of both arms' rates. Making
+   `selection.json`'s stops, as a spend cap's). A run whose
+   partner never ran (a stop between a pair's runs made one at a time; the partner listed without its folder) is
+   listed as `unpaired` and left out of both arms' rates. Making
    `<run-dir>/record` claims the folder, so a second fix started on it at once is refused. After each pair,
    the paired Beta-Binomial mixture e-value on discordant pairs, `E = 2^m / ((m+1) · C(m, W))` (W pairs only your
    change passed, L only live, m = W + L), decides: fix stops once E ≥ 20, or after `-n` pairs. Stopping at
@@ -228,7 +246,8 @@ record; the response gets the new status, body and headers, without `Content-Enc
    descriptive when fix stopped early), the difference (your change minus live) with a Newcombe-Wilson 95% interval,
    the wins, losses, e-value and `p = min(1, 1/E)`, the pairs dropped as void (`void_pairs`, and `void_reasons`: the
    pairs by what made a run void, the live run's when both were; each void run's `void` in `pairs[]`), each assertion's rate and each metric by arm, every miss URL after
-   the recording run, every pair's runs and outcome, the recording run's replay counts, the cost, and the manifest.
+   the recording run, every pair's runs, outcome and how it ran (`ran`; `pairs_ran` for the fix), the recording run's
+   replay counts, the cost, and the manifest.
    The printed report starts with **What changed** (`changes` in `fix.json`, `measure.AssertionDelta`): Passed, then
    each assertion whose rate moved, live then your change, as `baseline k/n → candidate k/n` (the text prints no points or intervals;
    `fix.json` keeps the difference and its Newcombe-Wilson interval, and `settled` and `p_adjusted`: Fisher's exact
@@ -245,9 +264,10 @@ record; the response gets the new status, body and headers, without `Content-Enc
    (`page_urls`). Your change's arm's records list its inputs (`candidates`), so `accept` refuses them.
    `direction` says fix's verdict in a word: `better` or `worse` once the e-value reached 20 (by the wins against
    the losses), `not_testable` when `candidate_pages.not_testable` is set (whatever the e-value), else `not_settled`.
-6. **Partial saves.** After the recording run and after every run of either arm, fix saves `fix.partial.json` beside
+6. **Partial saves.** After the recording run and after every pair (every run, when a pair's runs are made one at a
+   time), fix saves `fix.partial.json` beside
    where `fix.json` will be (written whole: a file beside it, then a rename): what `fix.json` would hold so far, with
-   `"partial": true`, the pairs finished, each live run whose partner hasn't run listed as `unpaired`, the wins,
+   `"partial": true`, the pairs finished, each run whose partner hasn't run listed as `unpaired`, the wins,
    losses, e-value, both arms, the difference, `candidate_pages`, `direction` and the stop, if any (`stopped` is empty
    while none has). `fix.json` is written only once fix ends (its presence says the fix finished, a cap's or an
    interruption's stop included), and `fix.partial.json` is removed then. A fix killed before it ends leaves

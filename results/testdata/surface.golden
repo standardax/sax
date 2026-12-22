@@ -381,6 +381,7 @@ type Fix (not comparable) struct
 	Estimate FixEstimate `json:"estimate"`
 	Record *FixRun `json:"record_run,omitempty"`
 	Pairs []FixPair `json:"pairs"`
+	PairsRan string `json:"pairs_ran,omitempty"`
 	Stopped string `json:"stopped"`
 	Early bool `json:"stopped_early"`
 	Baseline FixArmReport `json:"baseline"`
@@ -482,6 +483,7 @@ type FixPair (not comparable) struct
 	Baseline FixRun `json:"baseline"`
 	Candidate FixRun `json:"candidate"`
 	Outcome string `json:"outcome"`
+	Ran string `json:"ran,omitempty"`
 type FixRun (not comparable) struct
 	Dir string `json:"dir"`
 	Passed bool `json:"passed"`

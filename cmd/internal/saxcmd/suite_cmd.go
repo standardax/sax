@@ -871,9 +871,19 @@ func casesForward(c *saxconfig.Config, l cmdLine, cfgDir string) ([]string, erro
 }
 
 // configParallel is the -parallel a config's limits.parallel gives run when the command
-// gives none (an explicit -parallel stands as given); nothing otherwise.
+// gives none (an explicit -parallel stands as given), and for fix, -serial-pairs when it's 1 (a
+// pair's two runs would be two at once); nothing otherwise.
 func configParallel(c *saxconfig.Config, l cmdLine) []string {
-	if l.name != "run" || c.Vendor == nil || c.Vendor.Limits == nil || c.Vendor.Limits.Parallel <= 0 {
+	if c.Vendor == nil || c.Vendor.Limits == nil || c.Vendor.Limits.Parallel <= 0 {
+		return nil
+	}
+	if l.name == "fix" {
+		if c.Vendor.Limits.Parallel == 1 && !l.given("serial-pairs") {
+			return []string{"-serial-pairs"}
+		}
+		return nil
+	}
+	if l.name != "run" {
 		return nil
 	}
 	if l.given("parallel") {

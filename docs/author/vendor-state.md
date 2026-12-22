@@ -17,7 +17,9 @@ one run of many. Give each run its own view of the account, in this order of pre
 3. **Clean up what each run made, and hide the rest.** When nothing may be emptied (the account holds a grader's
    file, or other people's work), name what a run creates after `s.RunID()`, delete the run's own objects in
    `Cleanup` (found in the record: `r.Requests().Method("POST").To(upload).OK().RespAll("id")`), and sweep in
-   `Reset` what an interrupted run left (its name carries a run ID that isn't this one). Then hide whatever remains:
+   `Reset` what an interrupted run left (its name carries a run ID that isn't this one, and it's older than the
+   case's time limit: runs of a case can overlap, with `sax test -parallel`, hosted's parallel runs, and a `sax fix`
+   pair's two runs, so a newer one is another run's, still running; or declare `Exclusive` and sweep them all). Then hide whatever remains:
    `Reset` lists its IDs with `s.SetList(key, ids...)`, and a guard refuses the agent any request naming one, with
    `sax.InState(key)`, which the proxy evaluates:
 

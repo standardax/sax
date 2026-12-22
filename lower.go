@@ -57,6 +57,12 @@ func caseInfo(c Case) suite.CaseInfo {
 		Reference: c.Reference, Live: liveCredentials(c),
 		Credentials: credSpecs(worldCredentials(c.World)), Person: personSpec(c.World)}
 	ci.CredScopes = credScopes(c.World)
+	switch {
+	case len(c.Exclusive) > 0:
+		ci.Serial = "the case names Exclusive resources"
+	case len(runner.LockNames(nil, worldCredSpecs(c.World))) > 0:
+		ci.Serial = "the case uses a stored MCP OAuth token"
+	}
 	for _, sk := range c.World.Skills {
 		ci.Skills = append(ci.Skills, sk.Name)
 	}

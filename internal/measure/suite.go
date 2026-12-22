@@ -55,6 +55,10 @@ type CaseMeta struct {
 	// budgets; VendorUSD is its CaseVendorUSD (0 for none).
 	Charged   bool
 	VendorUSD float64
+	// Serial says why the case's runs never overlap ("" when they may): it names Exclusive
+	// resources, or uses a stored MCP OAuth token, which the runner holds as locks. fix then runs
+	// each pair's two runs one after the other, in a random order, not both at once.
+	Serial string
 }
 
 // Labels are the cases' labels by case ID.

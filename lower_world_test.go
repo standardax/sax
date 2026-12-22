@@ -1337,3 +1337,23 @@ func TestInboxProviderChoice(t *testing.T) {
 		t.Fatal("a refused provider was pinned")
 	}
 }
+
+// A case whose runs never overlap (Exclusive names, or a stored MCP OAuth token: the runner's
+// locks) says why in its CaseMeta, so fix runs its pairs one run at a time; any other case's may
+// overlap.
+func TestCaseInfoSerial(t *testing.T) {
+	cred := Credential{Name: "m", Flow: MCPOAuth{}, Secrets: map[string]string{"token": "op://V/I/token"}}
+	mcp := []MCPServer{{Name: "m", URL: "https://mcp.example/mcp", Credential: &cred, Header: map[string]string{"Authorization": "Bearer {{.token}}"}}}
+	for _, c := range []struct {
+		c    Case
+		want string
+	}{
+		{Case{ID: "a"}, ""},
+		{Case{ID: "b", Exclusive: []string{"team-contacts"}}, "the case names Exclusive resources"},
+		{Case{ID: "c", World: World{MCP: mcp}}, "the case uses a stored MCP OAuth token"},
+	} {
+		if got := caseInfo(c.c).Serial; got != c.want {
+			t.Errorf("%s: %q, want %q", c.c.ID, got, c.want)
+		}
+	}
+}

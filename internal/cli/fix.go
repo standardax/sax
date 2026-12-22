@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/standardax/sax/internal/harness"
 	"github.com/standardax/sax/internal/measure"
@@ -38,6 +39,9 @@ type FixArgs struct {
 	Strict   bool
 	Cassette string
 	Base     string
+	// SerialPairs runs each pair's two runs one after the other, in a random order, not at once
+	// (-serial-pairs: a product whose test account or key can't take two runs at once).
+	SerialPairs bool
 	// Plan is -plan and -plan-usd, and JudgeID the judge flags as given (JudgeIdentity), which a
 	// plan compares.
 	Plan    PlanFlags
@@ -192,6 +196,9 @@ func RunFix(ctx context.Context, w io.Writer, s *suite.Suite, a FixArgs, run run
 			cfg.Case = m
 		}
 	}
+	if a.SerialPairs && cfg.Case.Serial == "" {
+		cfg.Case.Serial = "-serial-pairs asked for it"
+	}
 	// Both arms' deliverable judges read their evidence without the candidate's words.
 	if a.O.JudgeStrip, err = fixStrip(pages, skills, cands.files, shims); err != nil {
 		return measure.FixOutput{}, fmt.Errorf("reading the candidate for the judge: %w", err)
@@ -201,14 +208,19 @@ func RunFix(ctx context.Context, w io.Writer, s *suite.Suite, a FixArgs, run run
 	cfg.Before = a.O.preflight.check
 	// The cassette is made only once the checks in Fix pass; it's the proxy's alone, so owner-only.
 	inner := FixRuns(s, a.O, arms, cands.record, run)
+	// A pair's two runs call it at once.
+	var mkMu sync.Mutex
 	made := false
 	runs := func(ctx context.Context, q measure.RunReq) (measure.Result, error) {
+		mkMu.Lock()
 		if !made {
 			if err := os.MkdirAll(cas, 0o700); err != nil {
+				mkMu.Unlock()
 				return measure.Result{}, err
 			}
 			made = true
 		}
+		mkMu.Unlock()
 		return inner(ctx, q)
 	}
 	out, err := measure.Fix(ctx, w, cfg, runs)

@@ -43,21 +43,27 @@ type FixFile struct {
 type FixOutput struct {
 	// SchemaVersion is the run folder's schema version the file was written in (results.SchemaVersion);
 	// a file without one isn't read.
-	SchemaVersion int          `json:"schema_version,omitempty"`
-	Case          string       `json:"case"`                 // the case's ID
-	Harness       string       `json:"harness"`              // the harness the runs used
-	Model         string       `json:"model,omitempty"`      // its model, when one was chosen
-	Wording       string       `json:"wording,omitempty"`    // the prompt wording, when one was chosen
-	MaxRuns       int          `json:"max_runs_per_arm"`     // -n: the most runs of each arm
-	Strict        bool         `json:"strict_replay"`        // the cassette's misses are 504s, not fetched live
-	Manifest      FixManifest  `json:"manifest"`             // what the candidate changes
-	Estimate      FixEstimate  `json:"estimate"`             // the cost estimate printed before the runs
-	Record        *FixRun      `json:"record_run,omitempty"` // the recording run that filled the cassette
-	Pairs         []FixPair    `json:"pairs"`                // each baseline and candidate pair, in order
-	Stopped       string       `json:"stopped"`              // why fix stopped
-	Early         bool         `json:"stopped_early"`        // the e-value reached measure.FixStop (20) before -n pairs
-	Baseline      FixArmReport `json:"baseline"`             // the baseline arm's runs
-	Cand          FixArmReport `json:"candidate"`            // the candidate arm's runs
+	SchemaVersion int         `json:"schema_version,omitempty"`
+	Case          string      `json:"case"`                 // the case's ID
+	Harness       string      `json:"harness"`              // the harness the runs used
+	Model         string      `json:"model,omitempty"`      // its model, when one was chosen
+	Wording       string      `json:"wording,omitempty"`    // the prompt wording, when one was chosen
+	MaxRuns       int         `json:"max_runs_per_arm"`     // -n: the most runs of each arm
+	Strict        bool        `json:"strict_replay"`        // the cassette's misses are 504s, not fetched live
+	Manifest      FixManifest `json:"manifest"`             // what the candidate changes
+	Estimate      FixEstimate `json:"estimate"`             // the cost estimate printed before the runs
+	Record        *FixRun     `json:"record_run,omitempty"` // the recording run that filled the cassette
+	Pairs         []FixPair   `json:"pairs"`                // each baseline and candidate pair, in order
+	// PairsRan is how the pairs ran: "together" (each pair's baseline and candidate runs made at
+	// once, so neither goes first) or "one_at_a_time" (the case's runs never overlap, an Exclusive
+	// resource or a stored MCP OAuth token: each pair's runs one after the other, the first chosen
+	// at random; FixPair.Ran says which). Empty in a fix.json from before: the baseline, then the
+	// candidate.
+	PairsRan string       `json:"pairs_ran,omitempty"`
+	Stopped  string       `json:"stopped"`       // why fix stopped
+	Early    bool         `json:"stopped_early"` // the e-value reached measure.FixStop (20) before -n pairs
+	Baseline FixArmReport `json:"baseline"`      // the baseline arm's runs
+	Cand     FixArmReport `json:"candidate"`     // the candidate arm's runs
 	// Difference is the candidate's pass rate minus the baseline's, with its Newcombe-Wilson 95%
 	// interval (over each arm's complete runs).
 	Difference FixDiff `json:"difference"`
@@ -229,10 +235,23 @@ type FixPair struct {
 	Baseline  FixRun `json:"baseline"`  // the baseline's run
 	Candidate FixRun `json:"candidate"` // the candidate's run
 	// Outcome is "tie", "win" (only the candidate passed), "loss" (only the baseline passed) or
-	// "dropped" (a run errored, was incomplete or was void: FixRun.Void) or "unpaired" (fix stopped
-	// before the candidate ran; left out of the arms' rates).
+	// "dropped" (a run errored, was incomplete or was void: FixRun.Void; one run of a pair run one
+	// at a time drops it before the other is run) or "unpaired" (fix stopped before the pair's other
+	// run; left out of the arms' rates). The run that wasn't made has no Dir.
 	Outcome string `json:"outcome"`
+	// Ran is how the pair ran: "together" (both runs at once), "live_first" or "change_first" (one
+	// at a time, FixOutput.PairsRan). Empty in a fix.json from before: live first.
+	Ran string `json:"ran,omitempty"`
 }
+
+// How fix's pairs ran (FixOutput.PairsRan, FixPair.Ran).
+const (
+	PairsTogether   = "together"
+	PairsOneAtATime = "one_at_a_time"
+	RanTogether     = "together"
+	RanLiveFirst    = "live_first"
+	RanChangeFirst  = "change_first"
+)
 
 // FixArmReport is one arm's runs: the baseline's or the candidate's.
 type FixArmReport struct {

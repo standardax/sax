@@ -134,12 +134,17 @@ func TestVendorBudgetInSelectionsAndFix(t *testing.T) {
 	ff := &vendorRun{vendor: 0.3}
 	out, err := Fix(context.Background(), &bytes.Buffer{}, cfg, ff.run)
 	wantRunFailed(t, err) // a run that wasn't made or a cap's stop: exit 1, the output still written
-	// $0.30 a run: the recording run and a pair ($0.90), then the next baseline gets $0.10 and
-	// spends $0.30; the budget is spent, so its candidate never runs.
-	if len(ff.reqs) != 4 || !strings.Contains(out.Stopped, "vendor budget is spent") || out.VendorUSD < 1.1999 || out.VendorUSD > 1.2001 {
+	// $0.30 a run: the recording run and a pair ($0.90, each of its runs capped at half the $0.70
+	// left); the $0.10 left is less than a pair spends on the product ($0.60 at what its runs
+	// spent), so no pair starts that the budget would stop and drop.
+	if len(ff.reqs) != 3 || !strings.Contains(out.Stopped, "vendor budget has $0.10 left, less than a pair of runs (baseline and candidate) is expected to spend on the product ($0.60") ||
+		out.VendorUSD < 0.8999 || out.VendorUSD > 0.9001 {
 		t.Errorf("fix: %d runs, stopped %q, vendor %v", len(ff.reqs), out.Stopped, out.VendorUSD)
 	}
-	if l, _ := loadLedger(cfg.Dir); l.Cases["use/quote"] < 1.1999 {
+	if r := ff.reqs[1]; !r.VendorSet || r.VendorLeft < 0.3499 || r.VendorLeft > 0.3501 {
+		t.Errorf("pair 0's vendor cap: %+v", r)
+	}
+	if l, _ := loadLedger(cfg.Dir); l.Cases["use/quote"] < 0.8999 {
 		t.Errorf("fix's ledger %+v", l)
 	}
 }

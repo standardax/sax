@@ -19,8 +19,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"mime"
 	"net"
 	"net/http"
@@ -32,6 +34,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/standardax/sax/internal/pattern"
@@ -152,6 +155,14 @@ type fixer struct {
 
 	seenMu sync.Mutex
 	seen   map[string]bool // the cassette keys this run was served (a hit, or a miss stored)
+
+	beforeLink func()                           // tests: another proxy's store between the read and the link
+	lock       func(dir string) (func(), error) // tests: nil for lockDir
+	link       func(old, new string) error      // tests: nil for os.Link
+
+	// noLink is set once the cassette's file system refused a hard link: entries are then renamed
+	// into place, and the proxy says so once (noLinkSaid).
+	noLink, noLinkSaid atomic.Bool
 }
 
 type overlay struct {
@@ -587,11 +598,18 @@ func (f *fixer) read(key string) (*cassetteEntry, bool) {
 }
 
 // store adds ent to the cassette under key (stored as its digest), under a lock, unless another
-// run stored the key first: then that entry is returned, so every run serves the same page.
+// run stored the key first: then that entry is returned, so every run serves the same page. The
+// file is linked into place, never renamed over one, so the first entry stored stays even when the
+// lock doesn't reach another run's proxy (two sandboxes whose file locks don't meet: a fix pair's
+// two runs at once under gVisor).
 func (f *fixer) store(key string, ent *cassetteEntry) (*cassetteEntry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	unlock, err := lockDir(f.cfg.Cassette)
+	lock := f.lock
+	if lock == nil {
+		lock = lockDir
+	}
+	unlock, err := lock(f.cfg.Cassette)
 	if err != nil {
 		return ent, err
 	}
@@ -611,6 +629,30 @@ func (f *fixer) store(key string, ent *cassetteEntry) (*cassetteEntry, error) {
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return ent, err
 	}
+	if f.beforeLink != nil {
+		f.beforeLink()
+	}
+	link := f.link
+	if link == nil {
+		link = os.Link
+	}
+	err = link(tmp, dst)
+	switch {
+	case err == nil:
+		_ = os.Remove(tmp)
+		return ent, nil
+	case errors.Is(err, fs.ErrExist):
+		// Another run stored it between the read and now: serve its entry, as every run does.
+		if got, ok := f.read(key); ok {
+			_ = os.Remove(tmp)
+			return got, nil
+		}
+		// What's there can't be read as this key's entry: replaced whole, as before.
+	}
+	if !errors.Is(err, fs.ErrExist) {
+		f.noLink.Store(true)
+	}
+	// Replaced whole: a file there that isn't this key's entry, or a file system without hard links.
 	if err := os.Rename(tmp, dst); err != nil {
 		_ = os.Remove(tmp)
 		return ent, err
@@ -786,6 +828,9 @@ func (p *Proxy) recordMiss(resp *http.Response, e *entry, r *http.Request) {
 	ent := &cassetteEntry{Status: st, Header: h, Body: vals.Bytes(dec), Length: length,
 		Vary: strings.Join(h.Values("Vary"), ", "), Recorded: time.Now().UTC()}
 	got, err := p.fix.store(e.missKey, ent)
+	if p.fix.noLink.Load() && p.fix.noLinkSaid.CompareAndSwap(false, true) {
+		p.logf("the cassette's file system has no hard links: entries are renamed into place, so two runs storing one page at once (a fix pair's) may each be served their own")
+	}
 	if err != nil {
 		// Not stored: the agent gets the live response as it came, and a later run misses again.
 		p.logf("writing the cassette: %v", err)
