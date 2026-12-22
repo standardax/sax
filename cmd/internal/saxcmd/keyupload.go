@@ -22,6 +22,10 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/standardax/sax/internal/detect"
+	"github.com/standardax/sax/internal/redact"
+	"github.com/standardax/sax/internal/secrets"
 )
 
 // sax key upload sends a test key to a hosted free test's one-time upload link, from this machine's environment, so
@@ -55,6 +59,45 @@ var (
 	// live_…, …-prod-…), case-insensitive.
 	liveKeyRE = regexp.MustCompile(`(?i)(^|[_.-])(live|prod|production)([_.-]|$)`)
 )
+
+// keyShapedEnv reports an --env that looks like a key rather than a variable's name (S3-SA3-2): a key's known
+// shape (sax's redaction pattern, a known format), a part between underscores over 16 characters (in a name that isn't
+// all upper case: CLOUDFLAREAPITOKEN_X is a name), or one of 12 or more mixing letters and digits. Such a value is
+// refused without being printed.
+func keyShapedEnv(env string) bool {
+	if redact.KeyShapedRE.MatchString(env) || len(detect.Builtin().Detect(env, detect.Position{Where: detect.Text})) > 0 {
+		return true
+	}
+	for _, part := range strings.Split(env, "_") {
+		digits := strings.ContainsFunc(part, unicode.IsDigit)
+		letters := strings.ContainsFunc(part, unicode.IsLetter)
+		if (len(part) > 16 && env != strings.ToUpper(env)) || (len(part) >= 12 && digits && letters) {
+			return true
+		}
+	}
+	return false
+}
+
+// shownEnv is how a message names --env: "$NAME" for a variable's name as people write one (secrets.Shown keeps it),
+// else only its length, so a pasted key that passes keyShapedEnv is never printed either.
+func shownEnv(env string) string {
+	if !keyShapedEnv(env) && secrets.Shown(env) == env {
+		return "$" + env
+	}
+	return fmt.Sprintf("--env (%d characters, not shown)", len(env))
+}
+
+// parseFlagErrRE is the one flag error printed as it is: a known flag without its value. Any other (an unknown flag, a
+// value in a bool flag) carries what was typed, which could be a key: described, never printed.
+var parseFlagErrRE = regexp.MustCompile(`^flag needs an argument: -(test|env|url|class|via-proxy)$`)
+
+// parseError is fs.Parse's error as key upload prints it: its text when parseFlagErrRE allows it, else a fixed line.
+func parseError(err error) string {
+	if parseFlagErrRE.MatchString(err.Error()) {
+		return err.Error()
+	}
+	return "a flag key upload doesn't take, or a value its flag doesn't take (not shown: it could hold the key); its flags are --test, --env, --url, --class and --via-proxy"
+}
 
 // liveShaped reports a key shaped like a live (production) key.
 func liveShaped(v string) bool {
@@ -183,7 +226,8 @@ func runKeyCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		return 0
 	}
 	if args[0] != "upload" {
-		fmt.Fprintf(stderr, "key %s: no such command\n%s\n", shownName(args[0]), keyUsage)
+		// Never printed: it could be a key pasted in the command's place.
+		fmt.Fprintf(stderr, "key: no such command (not shown); the only one is upload\n%s\n", keyUsage)
 		return 2
 	}
 	fs := flag.NewFlagSet("key upload", flag.ContinueOnError)
@@ -198,7 +242,7 @@ func runKeyCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 			fmt.Fprintln(stdout, keyUsage)
 			return 0
 		}
-		fmt.Fprintf(stderr, "key upload: %v\n%s\n", err, keyUsage)
+		fmt.Fprintf(stderr, "key upload: %s\n%s\n", parseError(err), keyUsage)
 		return 2
 	}
 	if fs.NArg() > 0 {
@@ -222,6 +266,9 @@ func keyUpload(ctx context.Context, test, env, rawURL, class string, viaProxy bo
 		return 2
 	case !keyEnvRE.MatchString(env):
 		fmt.Fprintln(stderr, "key upload: --env is the name of the variable the key is in (letters, digits and underscores), never the key")
+		return 2
+	case keyShapedEnv(env):
+		fmt.Fprintf(stderr, "key upload: --env looks like a key, not a variable's name (%d characters, not shown): pass the name of the variable the key is in\n", len(env))
 		return 2
 	case class != "test":
 		fmt.Fprintln(stderr, "key upload: free tests take only test keys (--class test)")
@@ -258,17 +305,17 @@ func keyUpload(ctx context.Context, test, env, rawURL, class string, viaProxy bo
 	value := getenv(env)
 	switch {
 	case value == "":
-		fmt.Fprintf(stderr, "key upload: $%s is empty or unset in this shell\n", env)
+		fmt.Fprintf(stderr, "key upload: %s is empty or unset in this shell\n", shownEnv(env))
 		return 2
 	case len(value) < keyUploadMin || len(value) > keyUploadMax:
-		fmt.Fprintf(stderr, "key upload: $%s isn't a key's length (%d to %d bytes)\n", env, keyUploadMin, keyUploadMax)
+		fmt.Fprintf(stderr, "key upload: %s isn't a key's length (%d to %d bytes)\n", shownEnv(env), keyUploadMin, keyUploadMax)
 		return 2
 	case !utf8.ValidString(value) || strings.TrimSpace(value) != value ||
 		strings.ContainsFunc(value, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }):
-		fmt.Fprintf(stderr, "key upload: $%s holds spaces at its ends, a control character or bytes that aren't text\n", env)
+		fmt.Fprintf(stderr, "key upload: %s holds spaces at its ends, a control character or bytes that aren't text\n", shownEnv(env))
 		return 2
 	case liveShaped(value):
-		fmt.Fprintf(stderr, "key upload: $%s looks like a live (production) key; free tests take only test keys\n", env)
+		fmt.Fprintf(stderr, "key upload: %s looks like a live (production) key; free tests take only test keys\n", shownEnv(env))
 		return 2
 	}
 	body, err := json.Marshal(map[string]string{"class": class, "value": value})
@@ -322,7 +369,7 @@ func keyUpload(ctx context.Context, test, env, rawURL, class string, viaProxy bo
 				hosts = append(hosts, h)
 			}
 		}
-		fmt.Fprintf(stdout, "sealed: the test key from $%s for test %s; it goes only to %s\n", env, test, strings.Join(hosts, ", "))
+		fmt.Fprintf(stdout, "sealed: the test key from %s for test %s; it goes only to %s\n", shownEnv(env), test, strings.Join(hosts, ", "))
 		return 0
 	}
 	if out.Error != nil && !holdsPart(out.Error.Code+" "+out.Error.Message, value) {

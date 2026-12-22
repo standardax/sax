@@ -761,10 +761,21 @@ func shownLine(args []string) string { return shownLineAs(invokedAs, args) }
 // shownLineAs is shownLine under the command name name.
 func shownLineAs(name string, args []string) string {
 	out := []string{name}
+	keyCmd := false // past `key`: its arguments are where a key gets pasted (S3-SA3-2)
 	for i, a := range args {
 		prev, _, prevHasV, prevOK := "", "", false, false
 		if i > 0 {
 			prev, _, prevHasV, prevOK = flagName(args[i-1])
+		}
+		if keyCmd {
+			if a = shownKeyArg(prevKeyFlag(args, i), a); strings.ContainsAny(a, " \t\"'") {
+				a = strconv.Quote(a)
+			}
+			out = append(out, a)
+			continue
+		}
+		if a == "key" && !(prevOK && !prevHasV) {
+			keyCmd = true
 		}
 		switch n, v, hasV, ok := flagName(a); {
 		case i > 0 && (args[i-1] == "-config" || args[i-1] == "--config"):
@@ -786,6 +797,57 @@ func shownLineAs(name string, args []string) string {
 		out = append(out, a)
 	}
 	return strings.Join(out, " ")
+}
+
+// shownKeyArg is a word after `key` as a command line shows it: the subcommand and key upload's own flag names as they
+// are, --env's value as secrets.Shown shows it, and every other word (a flag's value, an unknown flag, a positional)
+// by its length: any of them could be a key pasted in the wrong place. prev is the key upload flag a has to be the
+// value of ("" for none).
+func shownKeyArg(prev, a string) string {
+	hidden := func(v string) string { return fmt.Sprintf("(a value of %d characters, not shown)", len(v)) }
+	switch {
+	case prev == "env":
+		return shownEnvName(a)
+	case prev != "":
+		return hidden(a)
+	case a == "upload":
+		return a
+	}
+	if n, v, hasV, ok := flagName(a); ok && slices.Contains(keyUploadFlags, n) {
+		switch {
+		case !hasV:
+			return a
+		case n == "env":
+			return strings.SplitN(a, "=", 2)[0] + "=" + shownEnvName(v)
+		}
+		return strings.SplitN(a, "=", 2)[0] + "=" + hidden(v)
+	}
+	return hidden(a)
+}
+
+// shownEnvName is --env's value on a command line: as it is only when secrets.Shown keeps it and keyShapedEnv doesn't
+// refuse it, else by its length.
+func shownEnvName(v string) string {
+	if !keyShapedEnv(v) && secrets.Shown(v) == v {
+		return v
+	}
+	return fmt.Sprintf("(a value of %d characters, not shown)", len(v))
+}
+
+// keyUploadFlags are key upload's flags.
+var keyUploadFlags = []string{"test", "env", "url", "class", "via-proxy"}
+
+// prevKeyFlag is the key upload flag args[i] is the value of: the one before it, given without its value and not a
+// bool ("" otherwise).
+func prevKeyFlag(args []string, i int) string {
+	if i == 0 {
+		return ""
+	}
+	n, _, hasV, ok := flagName(args[i-1])
+	if !ok || hasV || n == "via-proxy" || !slices.Contains(keyUploadFlags, n) {
+		return ""
+	}
+	return n
 }
 
 // binaryNote is what a command line run as sax-check says when its form is unchanged: the binary's
