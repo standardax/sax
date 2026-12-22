@@ -52,7 +52,7 @@ type job struct {
 	// pair: twice its runs' average so far): it starts only when what's left of each vendor budget
 	// it counts toward covers that.
 	vexpect float64
-	run        func(capUSD float64, capSet bool) (cost float64, unpriced string)
+	run     func(capUSD float64, capSet bool) (cost float64, unpriced string)
 	// after, if set, runs once run has returned, holding the scheduler's lock, before the source
 	// hears the job finished: where a run's result updates what next reads.
 	after func()
