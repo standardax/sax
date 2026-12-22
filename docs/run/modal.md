@@ -66,7 +66,9 @@ A release is two commits, because the backend's `go.sum` must hold the lines of 
    `go mod edit -require=github.com/standardax/sax@vX.Y.Z` and `GOWORK=off go mod tidy` (which fetches sax vX.Y.Z
    and writes its `go.sum` lines; for a private fork, set `GOPRIVATE` to its module path), checks
    the result, commits `backends/modal/go.mod` and `go.sum`, and tags that commit `backends/modal/vX.Y.Z`. Push
-   both: `git push origin HEAD:main backends/modal/vX.Y.Z` (the tagged commit must be main's: never squash it). If
+   the commit to `release/backends/modal/vX.Y.Z` first and wait for its `merge-gate` (main takes a commit only once
+   that check passed on it), then both: `git push origin HEAD:main backends/modal/vX.Y.Z` (the tagged commit must
+   be main's: never squash it). If
    the tidy or the check fails, `go.mod` and `go.sum` are put back as they were.
 
 The root module's zip leaves out the nested `backends/modal`, so both commits hold the same sax vX.Y.Z; the tool

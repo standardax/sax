@@ -39,21 +39,23 @@ go vet ./...
 go test ./...         # offline: no Docker, no keys, no network
 ```
 
-`.github/workflows/ci.yml` runs on every pull request, on main and nightly, in two tiers. The **fast** jobs (the
-`fast` check is the one a merge waits for; about two minutes) run gofmt, `go vet` with and without the docker tag,
+`.github/workflows/ci.yml` runs on every pull request, on main and nightly, in two tiers. The **fast** jobs (about two
+minutes) run gofmt, `go vet` with and without the docker tag,
 the API golden, actionlint and `go test -short ./...` in parallel shards. A test may skip under `-short` only for
 waiting out real time, saying so in its skip; a test `docs/guarantees.md` names never does
 (`TestGuaranteeTestsDontSkipShort`). The **full** jobs run every test under the race detector, govulncheck for
 both modules and the Modal backend's module's tests, and build every image to run the Docker tests (failing if
 one skips for a missing image).
 
-A merge waits for `fast` on the pull request's exact head. A pull request that changes a security-sensitive path
-also waits for every full job (`full-test`, `full-docker` and `full-docker-runsc`) to pass on that head. The
+A merge waits for `merge-gate` on the pull request's exact head, the check `main` requires. It passes once `fast`
+has and, when the pull request changes a security-sensitive path, every full job (`full-test`, `full-docker` and
+`full-docker-runsc`) has too: on a pull request the full jobs run only then (the `changes` job decides), and they run
+on every push to `main`, nightly and before a release. The
 security-sensitive paths are the root `go.mod` and `go.sum`, and these directories with everything under them:
 `images/`, `backends/`, `.github/workflows/`, `internal/proxy/`, `internal/proxyenv/`, `internal/sandbox/`,
 `internal/secrets/`, `internal/redact/`, `internal/netguard/`, `internal/hostnet/`, `internal/mcpauth/`,
-`internal/gcp/`, `internal/proctrace/` and `internal/nocall/`. Any other pull request merges on `fast`, and a full
-job's failure after the merge is a bug to fix all the same.
+`internal/gcp/`, `internal/proctrace/` and `internal/nocall/`. A full job's failure on `main` is a bug to fix all the
+same.
 
 The Docker tests carry the `docker` build tag. Run them one package at a time and one test at a time, since each
 starts containers:
@@ -120,8 +122,10 @@ A release is a tag on a commit of `main` whose CI (both jobs) passed, and which 
    worktree of the commit, adds their sums to `skills/sax-setup/release-sums` (`<tag> <sha256> <binary>`) and pins
    every `SAX_REF` of the CI example to the commit, and builds again there with fresh caches. Only when both builds
    give the same sums (the build is reproducible, and neither file is in the binary) does it write the two files
-   and commit them. Push that commit to main as it is, a fast-forward (`git push origin HEAD:main`; never squash or
-   rebase it). If main moved first, start again on its new head.
+   and commit them. Push that commit to a `release/` branch first (`git push origin HEAD:release/vX.Y.Z`) and wait
+   for its `merge-gate`: main takes a commit pushed to it only once that check passed on it. Then push it to main as
+   it is, a fast-forward (`git push origin HEAD:main`; never squash or rebase it). If main moved first, start again
+   on its new head.
 2. Tag sax `vX.Y.Z` on that commit and the Modal backend `backends/modal/vX.Y.Z` with `go run ./tools/release`, which
    pushes nothing. `root` refuses a commit whose `release-sums` doesn't pin `vX.Y.Z`'s eight binaries as the highest
    release (at or above its `min`), or whose files changed since the commit `SAX_REF` pins other than those two. It
