@@ -1757,12 +1757,15 @@ func TestFixWiring(t *testing.T) {
 		os.WriteFile(shimFile, b, 0o644)
 	}
 	write(400, 0)
+	var mu sync.Mutex // a pair's two runs are made at once
 	var got []string
 	seen := map[string]*runner.Replay{}
 	fake := func(ctx context.Context, s *suite.Suite, o runOptions) (verdict.Run, *rec.Record, error) {
-		got = append(got, o.RunDir)
 		arm := filepath.Base(filepath.Dir(o.RunDir))
+		mu.Lock()
+		got = append(got, o.RunDir)
 		seen[arm] = o.Replay
+		mu.Unlock()
 		ok := arm == "candidate"
 		return verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Pass: ok, Holds: ok}}},
 			&rec.Record{Case: o.Case, Harness: rec.Harness{Name: o.Harness, Model: o.Model}, Wording: "task"}, nil
@@ -1824,12 +1827,15 @@ func TestFixWiring(t *testing.T) {
 // -no-live-package leaves the live runs without it. fix.json records both versions.
 func TestFixPackageBothSides(t *testing.T) {
 	s, suiteDir := fixSuite(t)
+	var mu sync.Mutex // a pair's two runs are made at once
 	seen := map[string]*runner.Replay{}
 	cands := map[string]int{}
 	fake := func(ctx context.Context, s *suite.Suite, o runOptions) (verdict.Run, *rec.Record, error) {
 		arm := filepath.Base(filepath.Dir(o.RunDir))
+		mu.Lock()
 		seen[arm] = o.Replay
 		cands[arm] = len(o.Candidates)
+		mu.Unlock()
 		return verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Pass: true, Holds: true}}},
 			&rec.Record{Case: o.Case, Harness: rec.Harness{Name: o.Harness, Model: o.Model}, Wording: "task"}, nil
 	}
@@ -1947,9 +1953,12 @@ func TestFixPackageAndSkillWiring(t *testing.T) {
 	os.WriteFile(filepath.Join(skill, "SKILL.md"), []byte("Use GROUND_HD."), 0o644)
 	tgz := filepath.Join(dir, "sdk-2.0.0.tgz")
 	os.WriteFile(tgz, []byte("tarball"), 0o644)
+	var mu sync.Mutex // a pair's two runs are made at once
 	seen := map[string]*runner.Replay{}
 	fake := func(ctx context.Context, s *suite.Suite, o runOptions) (verdict.Run, *rec.Record, error) {
+		mu.Lock()
 		seen[filepath.Base(filepath.Dir(o.RunDir))] = o.Replay
+		mu.Unlock()
 		return verdict.Run{Assertions: []verdict.Assertion{{Kind: "require", Applied: true, Pass: true, Holds: true}}},
 			&rec.Record{Case: o.Case, Harness: rec.Harness{Name: o.Harness}, Wording: "task"}, nil
 	}
