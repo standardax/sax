@@ -1935,8 +1935,9 @@ func TestRunCaseInstallsCandidatePackagesAndSkills(t *testing.T) {
 	}
 }
 
-// -package and -skill reach the candidate arm alone, and the manifest hashes their files; what
-// can't be installed is refused before anything runs.
+// -package and -skill reach the candidate arm alone (-no-live-package: the live runs without
+// the packages; TestFixPackageBothSides has them both sides), and the manifest hashes their
+// files; what can't be installed is refused before anything runs.
 func TestFixPackageAndSkillWiring(t *testing.T) {
 	s, suiteDir := fixSuite(t)
 	dir := t.TempDir()
@@ -1952,7 +1953,7 @@ func TestFixPackageAndSkillWiring(t *testing.T) {
 			&rec.Record{Case: o.Case, Harness: rec.Harness{Name: o.Harness}, Wording: "task"}, nil
 	}
 	a := fixArgs{O: runOptions{Case: "use/calc", RunDir: filepath.Join(dir, "fix"), SuiteDir: suiteDir, Wording: "task"}, N: 1,
-		Cand: candidateArgs{Packages: stringList{"npm:@vendor/sdk@" + tgz, "pip:vendor@2.1"}, Skills: stringList{skill}}}
+		Cand: candidateArgs{Packages: stringList{"npm:@vendor/sdk@" + tgz, "pip:vendor@2.1"}, Skills: stringList{skill}}, NoLivePackage: true}
 	var w bytes.Buffer
 	out, err := runFix(context.Background(), &w, s.lower(), a, fake)
 	if err != nil {

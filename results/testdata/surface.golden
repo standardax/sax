@@ -444,6 +444,7 @@ type FixManifest (not comparable) struct
 	Packages []FixManifestPackage `json:"packages,omitempty"`
 	Skills []FixManifestSkill `json:"skills,omitempty"`
 	Files []FixManifestFiles `json:"files,omitempty"`
+	NoLivePackage bool `json:"no_live_package,omitempty"`
 type FixManifestFiles (not comparable) struct
 	embedded FixFile FixFiles
 	Files map[string]string `json:"files"`
@@ -461,6 +462,7 @@ type FixPackage (comparable) struct
 	Name string `json:"name"`
 	Version string `json:"version,omitempty"`
 	File string `json:"file,omitempty"`
+	Released string `json:"released,omitempty"`
 type FixPage (comparable) struct
 	Prefix string `json:"prefix"`
 	Dir string `json:"dir"`
