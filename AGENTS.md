@@ -29,7 +29,7 @@ files before editing:
   - No plan/phase/note numbers, finding codes, review rounds, or internal review tool/persona names; record design
     trade-offs and rejected review suggestions by their technical substance.
   - No unpublished third-party run results, secrets, real run IDs or local home-directory paths.
-- Merge once `fast` passes on your exact head. A pull request that changes a security-sensitive path waits for every
-  full job too: the paths and jobs are in [Test](CONTRIBUTING.md#test).
+- Merge once `fast` passes on your exact head; a pull request that changes a security-sensitive path also waits for
+  every full job (paths and jobs: [Test](CONTRIBUTING.md#test)).
 - Update docs, [docs/architecture.md](docs/architecture.md), and [docs/guarantees.md](docs/guarantees.md) in the same PR as
   behavior changes (`TestDocs` and `TestGuaranteesNameRealTests` enforce links, API names, word budgets and tests).

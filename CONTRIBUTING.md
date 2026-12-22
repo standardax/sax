@@ -48,10 +48,12 @@ both modules and the Modal backend's module's tests, and build every image to ru
 one skips for a missing image).
 
 A merge waits for `fast` on the pull request's exact head. A pull request that changes a security-sensitive path
-also waits for every full job (`full-test`, `full-docker` and `full-docker-runsc`) to pass on that head: `go.mod`,
-`go.sum`, `images/`, `backends/`, `.github/workflows/`, or `internal/` `proxy`, `proxyenv`, `sandbox`, `secrets`,
-`redact`, `netguard`, `hostnet`, `mcpauth`, `gcp`, `proctrace` or `nocall` (each with its subpackages). Any other
-pull request merges on `fast`, and a full job's failure after the merge is a bug to fix all the same.
+also waits for every full job (`full-test`, `full-docker` and `full-docker-runsc`) to pass on that head. The
+security-sensitive paths are the root `go.mod` and `go.sum`, and these directories with everything under them:
+`images/`, `backends/`, `.github/workflows/`, `internal/proxy/`, `internal/proxyenv/`, `internal/sandbox/`,
+`internal/secrets/`, `internal/redact/`, `internal/netguard/`, `internal/hostnet/`, `internal/mcpauth/`,
+`internal/gcp/`, `internal/proctrace/` and `internal/nocall/`. Any other pull request merges on `fast`, and a full
+job's failure after the merge is a bug to fix all the same.
 
 The Docker tests carry the `docker` build tag. Run them one package at a time and one test at a time, since each
 starts containers:
