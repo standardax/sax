@@ -1,6 +1,7 @@
 package repocheck
 
 import (
+	"encoding/json"
 	"os"
 	"regexp"
 	"strings"
@@ -22,9 +23,24 @@ func TestDocClaimsMatchCode(t *testing.T) {
 
 	// sax.yaml has no key for an attached MCP server, inboxes, services, a browser or a person, so
 	// the docs send those jobs to a v1 vendor.json.
-	schema := read("internal/configv2/schema.go")
+	// The JSON Schema is generated from internal/configv2 and kept in step by its TestSchema.
+	var schema struct {
+		Properties map[string]any `json:"properties"`
+		Defs       map[string]struct {
+			Properties map[string]any `json:"properties"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal([]byte(read("docs/check/config.v2.schema.json")), &schema); err != nil {
+		t.Fatal(err)
+	}
+	caseDef, ok := schema.Defs["case"]
+	if len(schema.Properties) == 0 || !ok || len(caseDef.Properties) == 0 {
+		t.Fatal("docs/check/config.v2.schema.json: no config or case properties found")
+	}
 	for _, key := range []string{"mcp", "inboxes", "services", "browser", "person", "world"} {
-		if strings.Contains(schema, `{"`+key+`",`) {
+		_, top := schema.Properties[key]
+		_, inCase := caseDef.Properties[key]
+		if top || inCase {
 			t.Errorf("sax.yaml now has a %q key: update docs/README.md (When to graduate), docs/check/README.md and docs/check/fix.md, which say it hasn't", key)
 		}
 	}
