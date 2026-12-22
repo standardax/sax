@@ -266,6 +266,49 @@ func (c *Client) finder() *Client {
 	return &Client{Client: probe.New(c.opts), cap: c.cap, local: c.local, opts: c.opts, port: c.port}
 }
 
+// beforeProbe is what the brief found before the probe, and the probe's target built from it.
+type beforeProbe struct {
+	// d is discovery, reading through the probe's client from here on (its cap carries on).
+	d *discovery
+	// hosts are the guessed docs hosts that answered with a page; docsPath /docs on the site where it landed ("").
+	found    []string
+	docsPath string
+	// fileAPI is a spec file's API, read once here; target is the probe's target; finder the finder client.
+	fileAPI *API
+	target  probe.Target
+	finder  *Client
+}
+
+// findInputs looks, before the probe, for what the person didn't give, where agents look (discover.go): the docs
+// hosts they guess, /docs on the site, and a spec on api.<domain>; a spec file is read here (the probe can't read
+// one) for the API its servers name. A finder client of its own reads, so probe.json holds only the probe's
+// requests; c then keeps the finder's per-host pace, and discovery reads through c.
+func findInputs(ctx context.Context, c *Client, t Target, domains []string, notes *[]string) beforeProbe {
+	f := c.finder()
+	d := newDiscovery(ctx, f, domains, t.URL, t.Docs...)
+	out := beforeProbe{d: d, finder: f, found: d.hosts(t)}
+	probeDocs := t.Docs
+	if len(t.Docs) == 0 {
+		out.docsPath = d.docsPath(t.URL)
+		probeDocs = rootsOnce(append([]string{out.docsPath}, out.found...), 2)
+	}
+	out.target = probe.Target{Main: t.URL, Docs: probeDocs, Domains: domains, OpenAPI: t.OpenAPI, MCP: t.MCP, FindInputs: true}
+	switch {
+	case t.OpenAPIFile != "":
+		if out.fileAPI = readAPI(ctx, c, t, nil, notes); out.fileAPI != nil {
+			own := func(h string) bool { return ownHost("https://"+h, domains) }
+			if out.target.API = probe.APIFromServers(out.fileAPI.Servers, "", c.local, c.port, own); out.target.API != "" {
+				out.target.APIFrom = probe.APIFromSpec
+			}
+		}
+	case t.OpenAPI == "":
+		out.target.FoundOpenAPI = d.guessSpec()
+	}
+	c.KeepPace(f.Client)
+	d.c = c
+	return out
+}
+
 // Run reads t and returns its brief, and the static probe's report it read with (probe.json's
 // content, which the brief quotes only in part). ctx bounds the whole read.
 func Run(ctx context.Context, c *Client, t Target) (*Brief, *probe.Report) {
@@ -277,35 +320,8 @@ func Run(ctx context.Context, c *Client, t Target) (*Brief, *probe.Report) {
 			domains = []string{strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")}
 		}
 	}
-	// Before the probe, what the person didn't give, where agents look (discover.go): the docs hosts they guess,
-	// /docs on the site, and a spec on api.<domain>. Read by a finder of its own, so probe.json holds only the
-	// probe's requests; the probe keeps its pace per host.
-	f := c.finder()
-	d := newDiscovery(ctx, f, domains, t.URL, t.Docs...)
-	found := d.hosts(t)
-	var docsPath string // /docs on the site, where it landed, when it's a public page
-	probeDocs := t.Docs
-	if len(t.Docs) == 0 {
-		docsPath = d.docsPath(t.URL)
-		probeDocs = rootsOnce(append([]string{docsPath}, found...), 2)
-	}
-	var fileAPI *API
-	pt := probe.Target{Main: t.URL, Docs: probeDocs, Domains: domains, OpenAPI: t.OpenAPI, MCP: t.MCP, FindInputs: true}
-	switch {
-	case t.OpenAPIFile != "":
-		// The probe can't read a file: the brief reads it once, and gives the probe the API its servers name.
-		fileAPI = readAPI(ctx, c, t, nil, &b.Notes)
-		if fileAPI != nil {
-			own := func(h string) bool { return ownHost("https://"+h, domains) }
-			if pt.API = probe.APIFromServers(fileAPI.Servers, "", c.local, c.port, own); pt.API != "" {
-				pt.APIFrom = probe.APIFromSpec
-			}
-		}
-	case t.OpenAPI == "":
-		pt.FoundOpenAPI = d.guessSpec()
-	}
-	c.KeepPace(f.Client)
-	d.c = c // the rest reads what the probe read, through its client
+	in := findInputs(ctx, c, t, domains, &b.Notes)
+	d, found, docsPath, fileAPI, pt := in.d, in.found, in.docsPath, in.fileAPI, in.target
 	rep := probe.Run(ctx, c.Client, pt)
 	for _, r := range rep.Results {
 		b.Probe = append(b.Probe, ProbeCheck{ID: r.ID, Stage: r.Stage, Status: r.Status, Summary: clip(r.Summary, 400)})
@@ -366,7 +382,7 @@ func Run(ctx context.Context, c *Client, t Target) (*Brief, *probe.Report) {
 		b.Found.Tools = len(b.MCP.Tools)
 	}
 	derive(b)
-	b.Found.Requests = len(c.Exchanges()) + len(f.Exchanges())
+	b.Found.Requests = len(c.Exchanges()) + len(in.finder.Exchanges())
 	return b, rep
 }
 
