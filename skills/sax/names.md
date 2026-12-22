@@ -156,6 +156,9 @@ yourself), set up its ignore rules: in a public git repository, add `sax/` to th
 (`git rev-parse --git-path info/exclude`) unless told otherwise; then make sure `sax/.gitignore` lists
 `report-link.txt` and `runs/` (add the lines it lacks; never replace the file).
 
+A report link is shown once, so a new test never writes over the last one: before saving the new link, add the old one,
+with its test's ID, as a line at the end of `sax/runs/earlier-reports.txt` (mode 0600, out of git like the rest of `runs/`).
+
 | Key | Path | What |
 |---|---|---|
 | `notes` | `sax/AGENTS.md` | the test's ID and status, and a row per session ([repo-agents.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/repo-agents.md)) |
@@ -165,4 +168,4 @@ yourself), set up its ignore rules: in a public git repository, add `sax/` to th
 | `report-file` | `sax/report.md` | the report to read and forward ([findings.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/findings.md#the-report)) |
 | `fix-diff` | `sax/fix.diff` | only when the fix was written in a clone outside the project: the diff to send |
 | `config` | `sax/sax.yaml` (with `sax/reference/`, `sax/repo/`, `sax/samples/`) and `sax/pick.yaml` | only when running sax yourself (written through [sax-author](https://raw.githubusercontent.com/standardax/sax/main/skills/sax-author/SKILL.md)) |
-| `runs` | `sax/runs/`, ignored by `sax/.gitignore` | only when running sax yourself; raw runs, never committed |
+| `runs` | `sax/runs/`, ignored by `sax/.gitignore` | raw runs, when running sax yourself, and `earlier-reports.txt`, the report links of earlier tests; never committed |

@@ -253,7 +253,7 @@ func TestSkillPlanBeforeConsent(t *testing.T) {
 	}
 	glance := skillLayout(t, "## Ready to test <product>")
 	for _, want := range []string{"**Goal:**", "**Compared with:**", "**Agents may:**", "**We receive:**", "your consent", "the sources and file paths they rest on",
-		"totals from the analytics", "your test key, sealed", "Anyone with the report link", "**I'll write:**", "install sax outside this project",
+		"totals from the analytics", "your test key, sealed", "Anyone with the report link", "**I'll write:**", "**Test key:**",
 		"**Please check**", "- `go`:", "- `everything`:", "- `change`:", "- `stop`:"} {
 		if !strings.Contains(glance, want) {
 			t.Errorf("skills/sax/messages.md's plan at a glance leaves out %q", want)
@@ -261,6 +261,17 @@ func TestSkillPlanBeforeConsent(t *testing.T) {
 	}
 	if n := strings.Count(glance, "\n"); n > 34 {
 		t.Errorf("skills/sax/messages.md's plan at a glance is %d lines, want one screen (34 with its blank lines)", n)
+	}
+	find := skillLayout(t, "## Ready to check <product>'s public pages")
+	for _, want := range []string{"**Nothing goes to Standard AX,**", "isn't tested:**", "install sax outside this project", "- `go`:", "- `everything`:", "- `change`:", "- `stop`:"} {
+		if !strings.Contains(find, want) {
+			t.Errorf("skills/sax/messages.md's plan for the find test alone leaves out %q", want)
+		}
+	}
+	for _, not := range []string{"**Agents may:**", "**We receive:**", "minutes", "own the product"} {
+		if strings.Contains(find, not) {
+			t.Errorf("skills/sax/messages.md's plan for the find test alone says %q, which isn't true of it", not)
+		}
 	}
 }
 
@@ -331,6 +342,24 @@ func TestSkillClosingMessage(t *testing.T) {
 	}
 	if !strings.Contains(skill, "first in every other \"Hosted ran\" row") {
 		t.Error("skills/sax/SKILL.md doesn't offer a keyed test first after a keyless one with no top fix")
+	}
+}
+
+// TestSkillFitsEveryProduct: a product without an API still gets tasks when agents can run it, a result with no agents
+// behind it never reads as one, and nobody is offered a next step they can't take.
+func TestSkillFitsEveryProduct(t *testing.T) {
+	chdirRoot(t)
+	for _, c := range []struct{ file, want string }{
+		{"skills/sax/SKILL.md", "use tasks need something an agent can call or run: an API, a CLI, an SDK or an MCP server"},
+		{"skills/sax/SKILL.md", "never offer it to someone who doesn't work in a terminal"},
+		{"skills/sax/SKILL.md", "the person hasn't said they can't get a test key"},
+		{"skills/sax/findings.md", "Your API workflow goal wasn't tested: no agents ran."},
+		{"skills/sax/messages.md", "When agents had no key, it's never an all-clear"},
+		{"skills/sax/names.md", "a new test never writes over the last one"},
+	} {
+		if !strings.Contains(skillText(t, c.file), c.want) {
+			t.Errorf("%s doesn't say %q", c.file, c.want)
+		}
 	}
 }
 
