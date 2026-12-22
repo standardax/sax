@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/standardax/sax/internal/llm"
+	"github.com/standardax/sax/internal/runfiles"
 )
 
 // A classifier model that answered with no text (its output limit spent reasoning) leaves that
@@ -100,4 +103,97 @@ func TestReclassifyNoAnswerGoesOn(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, PrevClassificationFile)); err != nil {
 		t.Errorf("the earlier classification wasn't kept: %v", err)
 	}
+}
+
+// A memory baseline whose model gave no text, or an answer cut off before its end, is saved
+// incomplete with why and its spend, never classified nor counted as a pick (a part of an answer
+// may stop before its pick), and pick doesn't fail: the call was made. -reclassify leaves it so.
+func TestMemoryBaselineNoWholeAnswer(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-api03-"+strings.Repeat("k", 40))
+	const part = "Inkhaus is the cheapest, but for reach"
+	anthropic := func(text, stop string) map[string]any {
+		content := []any{map[string]any{"type": "thinking", "thinking": ""}}
+		if text != "" {
+			content = append(content, map[string]any{"type": "text", "text": text})
+		}
+		return map[string]any{"content": content, "stop_reason": stop, "usage": map[string]any{"input_tokens": 50, "output_tokens": 4096}}
+	}
+	for _, c := range []struct{ name, text, stop, incomplete, pick string }{
+		{"no text", "", "max_tokens", "the model stopped before answering (stop reason max_tokens", "no_answer"},
+		{"cut off", part, "max_tokens", "the answer was cut off (stop reason max_tokens", "unclassified"},
+		{"blank", " \n", "end_turn", "the model stopped before answering (stop reason end_turn", "no_answer"},
+		{"whole", part, "end_turn", "", "peer:Inkhaus"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_ = json.NewEncoder(w).Encode(anthropic(c.text, c.stop))
+			}))
+			defer srv.Close()
+			st := Study{ID: "s", Peers: acmePeers, MinRuns: 2, MaxRuns: 2, MemoryBaseline: true, Prompts: []Prompt{{ID: "p", Text: "Which print API?"}}}
+			root := t.TempDir()
+			o := PickConfig{RunDir: root, Harnesses: []string{"claude-code"}, Defaults: harnessDefaults, Product: acmeish, Studies: []Study{st},
+				Modes: []string{modeMemory}, Parallel: 1, Classify: stubPickClassifier, Agent: (&fakePickAgent{calls: map[string]int{}}).run,
+				Memory: memoryAPI{anthropicURL: srv.URL}.call}
+			out, err := RunPicks(context.Background(), io.Discard, o)
+			if err != nil {
+				t.Fatalf("pick failed: %v", err)
+			}
+			const note = "2 memory-baseline calls gave no answer or one cut off"
+			whole := c.incomplete == ""
+			cell := out.Cells[0]
+			if cell.Runs != 2 || cell.Classified != 2*b2i(whole) || cell.NoAnswer != 2*b2i(!whole) || len(cell.Picks) != b2i(whole) {
+				t.Errorf("cell: %d runs, %d classified, %d without an answer, picks %v", cell.Runs, cell.Classified, cell.NoAnswer, cell.Picks)
+			}
+			if got := strings.Contains(strings.Join(out.Notes, "\n"), note); got == whole {
+				t.Errorf("notes %q", out.Notes)
+			}
+			read := func() (pr pickRun) {
+				bs, err := os.ReadFile(filepath.Join(root, "s", "p", "claude-code", modeMemory, "0", "classification.json"))
+				if err != nil || json.Unmarshal(bs, &pr) != nil {
+					t.Fatalf("classification.json: %v", err)
+				}
+				return pr
+			}
+			pr := read()
+			if !strings.Contains(pr.Incomplete, c.incomplete) || whole != (pr.Incomplete == "") || pr.Classified != whole || pr.Answer != c.text ||
+				runfiles.PickOf(pr) != c.pick || pr.AgentUSD <= 0 || pr.Tokens == nil || pr.Tokens.Output != 4096 {
+				t.Errorf("run: incomplete %q, classified %v, answer %q, pick %q, $%v, tokens %+v", pr.Incomplete, pr.Classified, pr.Answer, runfiles.PickOf(pr), pr.AgentUSD, pr.Tokens)
+			}
+			// Beside a whole run, -reclassify classifies that one alone and keeps the note.
+			if c.name != "cut off" {
+				return
+			}
+			good := pr
+			good.Incomplete, good.Run, good.Answer = "", 2, "Inkhaus."
+			dir := filepath.Join(root, "s", "p", "claude-code", modeMemory, "2")
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := writeJSON(filepath.Join(dir, "classification.json"), good); err != nil {
+				t.Fatal(err)
+			}
+			re, err := Reclassify(context.Background(), io.Discard, o)
+			if err != nil {
+				t.Fatalf("reclassify: %v", err)
+			}
+			if notes := strings.Join(re.Notes, "\n"); !strings.Contains(notes, "reclassified 1 of 1") || !strings.Contains(notes, note) || read().Classified {
+				t.Errorf("reclassified: notes %q, the cut-off run %+v", re.Notes, read())
+			}
+		})
+	}
+}
+
+// textClassifier reads a reply cut off at its limit as it is: whole JSON is taken, JSON cut short
+// is an unreadable reply (asked again, then unclassified), never a classifier that couldn't be reached.
+func TestTextClassifierReadsACutReply(t *testing.T) {
+	text, u, err := textClassifier(context.Background(), cutTextModel{})("system", "user")
+	if err != nil || text != `{"picked": nu` || u.OutputTokens != 4096 {
+		t.Errorf("a cut reply: %q, usage %+v, err %v", text, u, err)
+	}
+}
+
+type cutTextModel struct{ failingTextModel }
+
+func (cutTextModel) Complete(context.Context, string, string, int) (string, llm.Tokens, error) {
+	return `{"picked": nu`, llm.Tokens{Input: 10, Output: 4096}, &llm.CutOffError{Why: "the answer was cut off"}
 }

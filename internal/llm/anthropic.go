@@ -2,6 +2,7 @@ package llm
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -170,15 +171,23 @@ type anthropicText struct{ conn }
 
 func (a *anthropicText) Name() string { return Anthropic }
 
+// Complete makes one Messages API call from the host. A thinking model's thinking counts toward
+// maxTokens, so it can stop with no text (a NoAnswerError) or partway (a CutOffError).
 func (a *anthropicText) Complete(ctx context.Context, system, user string, maxTokens int) (string, Tokens, error) {
 	if err := a.key.Check(); err != nil {
 		return "", Tokens{}, err
 	}
-	text, tok, _, err := messages(ctx, a.client, a.endpoint, a.key.value, a.model, system, user, maxTokens)
+	text, tok, stop, err := messages(ctx, a.client, a.endpoint, a.key.value, a.model, system, user, maxTokens)
 	if err != nil {
 		return "", Tokens{}, ScrubErr(err, a.key.value)
 	}
 	ReportUsage(ctx, Anthropic, a.model, tok)
+	switch {
+	case strings.TrimSpace(text) == "":
+		return text, tok, &NoAnswerError{Why: fmt.Sprintf("the model stopped before answering (stop reason %s; %d output tokens, its thinking included)", cmp.Or(stop, "not given"), tok.Output)}
+	case stop == "max_tokens" || stop == "model_context_window_exceeded" || stop == "refusal":
+		return text, tok, &CutOffError{Why: fmt.Sprintf("the answer was cut off (stop reason %s; %d output tokens, its thinking included)", stop, tok.Output)}
+	}
 	return text, tok, nil
 }
 

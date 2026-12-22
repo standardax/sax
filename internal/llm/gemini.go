@@ -1,6 +1,7 @@
 package llm
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -37,10 +38,17 @@ func (g *geminiText) Name() string { return Gemini }
 const geminiThinkingRoom = 16384
 
 // Complete asks for an answer of at most maxTokens, with room for thinking besides
-// (geminiThinkingRoom). An answer stopped with no text (its output limit, a safety block, a
-// recitation) is an error naming why.
+// (geminiThinkingRoom). An answer with no text is a NoAnswerError, and one stopped partway (its
+// output limit, a safety block, a recitation) a CutOffError, each naming why.
 func (g *geminiText) Complete(ctx context.Context, system, user string, maxTokens int) (string, Tokens, error) {
-	text, tok, _, err := g.complete(ctx, system, user, maxTokens)
+	text, tok, finish, err := g.complete(ctx, system, user, maxTokens)
+	switch {
+	case err != nil:
+	case strings.TrimSpace(text) == "":
+		err = &NoAnswerError{Why: fmt.Sprintf("the model stopped with no answer (finish reason %s)", cmp.Or(finish, "STOP, or not given"))}
+	case finish != "":
+		err = &CutOffError{Why: fmt.Sprintf("the answer was cut off (finish reason %s; %d of its output tokens were thinking)", finish, tok.Reasoning)}
+	}
 	return text, tok, err
 }
 

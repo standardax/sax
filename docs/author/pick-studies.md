@@ -106,7 +106,10 @@ harness runs (`measure.CheckRunner`); a pair given twice, or two sharing a folde
   printed, and errors are scrubbed of the key and of anything shaped like a key. A call is priced from the price table
   (built in, `-prices` over it) when it has the model; otherwise, under the study's `MaxUSD` or the suite's budget,
   it isn't made (the run is incomplete, "no price for model X"), and without a cap it counts as $0 (one bounded
-  call, `max_tokens` 4096) and the output says how many weren't priced.
+  call, `max_tokens` 4096) and the output says how many weren't priced. A model that stops with no text (its output
+  spent thinking, a refusal), or partway through its answer (its output limit, a safety stop), gave no whole answer:
+  the run is saved incomplete with why and its spend, never classified, since a part of an answer may stop before its
+  pick. `pick.json`'s notes count such calls, and `pick` doesn't fail for them.
 - **The products an answer may name** (`pickCatalog`): the product (name, aliases, domains, and its `Vendor`'s name),
   its `Siblings`, the study's peers, and the built-in peer `General LLM API` (`LLMPeerName`) unless the study sets
   `NoLLMPeer`: calling a general-purpose LLM directly, one pick whichever model ("Claude API", "Claude Messages API",

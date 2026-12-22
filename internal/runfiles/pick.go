@@ -216,7 +216,7 @@ type PickOutput struct {
 	// ClassifierModel is the classifier's model this pick or -reclassify classified with (each
 	// classification.json names its own); empty in files from before it was recorded.
 	ClassifierModel string   `json:"classifier_model,omitempty"`
-	Notes           []string `json:"notes,omitempty"` // what pick noted: unknown spend, refused memory-baseline calls
+	Notes           []string `json:"notes,omitempty"` // what pick noted: unknown spend, memory-baseline calls refused or without a whole answer
 	// EstimateUSD is the estimate pick printed and checked its cap against before its runs
 	// started; nil when part of it was unknown, for a -reclassify, and in files from before it.
 	EstimateUSD *float64 `json:"estimate_usd,omitempty"`
