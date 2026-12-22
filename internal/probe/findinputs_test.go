@@ -118,6 +118,17 @@ func TestFindInputsNeverReadsAnotherCompanysServer(t *testing.T) {
 	}
 }
 
+// A docs root given on a shared host (another company's) doesn't make that host's API the vendor's: the API comes
+// only from the vendor's domains or the main site's own host.
+func TestFindInputsDocsHostIsntTheVendorsAPI(t *testing.T) {
+	srv, hits := specSite(t, `[{"url":"http://api.shared.test/api"}]`)
+	rep := Run(context.Background(), testClient(srv), Target{Main: "http://vendor.test/", Docs: []string{"http://shared.test/docs"},
+		Domains: []string{"vendor.test"}, FindInputs: true})
+	if rep.Target.API != "" || hits["api.shared.test"] > 0 {
+		t.Errorf("api %q, hits %v", rep.Target.API, hits)
+	}
+}
+
 // A found spec (FoundOpenAPI) is read as a usual path, never as the configured spec; a peer's probe
 // (FindChooseOnly) tries no spec path on the main site.
 func TestFoundOpenAPIIsntConfigured(t *testing.T) {

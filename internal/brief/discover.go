@@ -331,10 +331,15 @@ func (d *discovery) docsPath(target string) string {
 	if r == nil || !r.OK() || r.Status != 200 || !probe.LooksHTML(r.Body, r.Header["content-type"]) || probe.BehindSignIn(r) {
 		return ""
 	}
+	final := at
 	if r.FinalURL != "" {
-		return d.ownURL(r.FinalURL)
+		final = d.ownURL(r.FinalURL)
 	}
-	return at
+	// A /docs that lands on a site's root (a redirect home, a catch-all) is the home page, not a docs root.
+	if p, err := url.Parse(final); err != nil || final == "" || strings.Trim(p.Path, "/") == "" {
+		return ""
+	}
+	return final
 }
 
 // guessSpec tries the spec paths agents try (probe.SpecPaths) on api.<domain>, the one place the probe doesn't

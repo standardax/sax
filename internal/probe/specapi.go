@@ -1,6 +1,7 @@
 package probe
 
 import (
+	"net"
 	"net/url"
 	"strings"
 )
@@ -57,7 +58,25 @@ func (r *run) specAPI(s *Spec) string {
 	if r.c.o.LoopbackOnly {
 		port = r.c.o.LoopbackPort
 	}
-	return APIFromServers(s.Servers, s.URL, loopback, port, r.vendorHost)
+	return APIFromServers(s.Servers, s.URL, loopback, port, r.domainHost)
+}
+
+// domainHost reports whether host is on one of the vendor's Domains (or a subdomain), or is the
+// main site's own host: never a docs host merely given (a docs page on a shared host isn't the
+// vendor's API).
+func (r *run) domainHost(host string) bool {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	if r.main != nil && strings.EqualFold(host, r.main.Hostname()) {
+		return true
+	}
+	for _, d := range r.t.Domains {
+		if d = strings.TrimSpace(d); d != "" && onDomain(host, d) {
+			return true
+		}
+	}
+	return false
 }
 
 // What a check with no input says under FindInputs: nothing was given, and sax looked.

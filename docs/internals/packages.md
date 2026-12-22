@@ -399,7 +399,7 @@ needs its row in the table, by hand.
 
 - `internal/authoring`: 330 lines; imports nothing from the module.
 
-- `internal/brief`: 2.2k lines; imports mcptool, probe, sandbox.
+- `internal/brief`: 2.2k lines; imports checkcatalog, mcptool, probe, sandbox.
 
 - `internal/bundle`: 3.1k lines; imports detect, llm, proctrace, rec, redact.
 

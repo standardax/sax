@@ -22,6 +22,7 @@ import (
 // noDocs and noSpec take the docs page and the spec away.
 type issueSite struct {
 	llms, noDocs, noSpec bool
+	docsHome             bool // /docs redirects to the home page
 	servers              string
 	mu                   sync.Mutex
 	paths                []string
@@ -42,6 +43,8 @@ func (s *issueSite) serve(t *testing.T) *httptest.Server {
 			fmt.Fprint(w, "User-agent: *\nAllow: /\n")
 		case p == "/":
 			fmt.Fprint(w, page("Widgets", "Widgets for developers."))
+		case p == "/docs" && s.docsHome:
+			http.Redirect(w, r, "/", http.StatusFound)
 		case p == "/docs" && !s.noDocs:
 			fmt.Fprint(w, page("Docs", strings.Repeat("Create widgets with the widget API and a bearer token. ", 20)))
 		case p == "/pricing":
@@ -226,5 +229,18 @@ func TestBriefSpecFileGivesTheAPI(t *testing.T) {
 	want := []Input{{InputDocs, srv.URL + "/docs", HowDocsPath}, {InputOpenAPI, file, HowGiven}, {InputAPI, srv.URL + "/api", HowSpecServers}}
 	if fmt.Sprint(b.Inputs) != fmt.Sprint(want) {
 		t.Errorf("inputs %+v", b.Inputs)
+	}
+}
+
+// A /docs that redirects to the home page isn't a docs root: the docs checks say none was found.
+func TestBriefDocsHomeIsntADocsRoot(t *testing.T) {
+	b, rep, _, _ := runIssueSite(t, &issueSite{docsHome: true}, Target{})
+	if r := statuses(rep)[checkcatalog.DocsSignIn]; r.Status != probe.NotChecked || r.Summary != "no docs root given or found" {
+		t.Errorf("docs-sign-in: %+v", r)
+	}
+	for _, in := range b.Inputs {
+		if in.Kind == InputDocs {
+			t.Errorf("a docs input: %+v", in)
+		}
 	}
 }
