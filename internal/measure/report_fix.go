@@ -37,13 +37,20 @@ func printFixReport(w io.Writer, out FixOutput, plain bool) {
 	line := fmt.Sprintf("%s: %d tied, %d candidate only, %d baseline only", textfmt.Plural(len(out.Pairs), "pair"),
 		outcomes["tie"], outcomes["win"], outcomes["loss"])
 	if n := outcomes["dropped"] + outcomes["unpaired"]; n > 0 {
-		line += fmt.Sprintf(" %s not counted: %d dropped, %d unpaired", g.Sep, outcomes["dropped"], outcomes["unpaired"])
+		dropped := fmt.Sprintf("%d dropped", outcomes["dropped"])
+		if d := FixDropsOf(out); d.Void > 0 {
+			dropped += fmt.Sprintf(" (%d void: %s)", d.Void, d.ReasonsText())
+		}
+		line += fmt.Sprintf(" %s not counted: %s, %d unpaired", g.Sep, dropped, outcomes["unpaired"])
 	}
 	stopped := out.Stopped
 	if stopped == "" && out.Partial {
 		stopped = "not yet"
 	}
 	say(w, line+" "+g.Sep+" stopped: "+stopped)
+	if l := FixDroppedLine(out); l != "" {
+		say(w, l+".")
+	}
 	pr := out.Pages
 	if pr != nil && pr.NotTestable != "" {
 		say(w, "Not testable: "+pr.NotTestable+".")

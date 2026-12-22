@@ -385,6 +385,8 @@ type Fix (not comparable) struct
 	Cand FixArmReport `json:"candidate"`
 	Difference FixDiff `json:"difference"`
 	Changes []AssertionDelta `json:"changes,omitempty"`
+	VoidPairs int `json:"void_pairs,omitempty"`
+	VoidReasons map[string]int `json:"void_reasons,omitempty"`
 	Wins int `json:"wins"`
 	Losses int `json:"losses"`
 	EValue float64 `json:"e_value"`
@@ -486,6 +488,7 @@ type FixRun (not comparable) struct
 	Replay map[string]int `json:"replay,omitempty"`
 	Misses []string `json:"misses,omitempty"`
 	WebTools []string `json:"web_tools,omitempty"`
+	Void string `json:"void,omitempty"`
 type FixSkill (comparable) struct
 	Name string `json:"name"`
 	Dir string `json:"dir"`

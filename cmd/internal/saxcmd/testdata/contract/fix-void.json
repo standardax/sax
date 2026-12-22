@@ -1,0 +1,321 @@
+{
+  "schema": "sax.fix.v1",
+  "command": "sax fix build/status-script --harness claude-code --pages https://docs.acme-mail.example/=../docs-site/out --out runs/fix1 --max-usd 27",
+  "sax_version": "(masked)",
+  "ok": true,
+  "exit": 0,
+  "data": {
+    "header": {
+      "subject": "build/status-script",
+      "stages": [
+        "use"
+      ],
+      "harnesses": [
+        "claude-code"
+      ],
+      "saved": "runs/fix1",
+      "spent_usd": 9.6,
+      "est": {
+        "kind": "range",
+        "min_usd": 10.88,
+        "max_usd": 13.44
+      },
+      "cap_usd": 27,
+      "elapsed_s": 4
+    },
+    "pairs": [
+      {
+        "pair": 1,
+        "live": "void",
+        "your_change": "not_tested",
+        "outcome": "dropped",
+        "e": 1,
+        "basis": null,
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: void (setup/rate limit): a deciding check failed: the script printed the email's status, after the vendor answered 429 to the shared key",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/0/"
+        ]
+      },
+      {
+        "pair": 2,
+        "live": "fail",
+        "your_change": "pass",
+        "outcome": "change_better",
+        "e": 1,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: a deciding check failed: the script printed the email's status",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/1/",
+          "candidate/1/"
+        ]
+      },
+      {
+        "pair": 3,
+        "live": "void",
+        "your_change": "not_tested",
+        "outcome": "dropped",
+        "e": 1,
+        "basis": null,
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: void (setup/rate limit): a deciding check failed: the script printed the email's status, after the vendor answered 429 to the shared key",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/2/"
+        ]
+      },
+      {
+        "pair": 4,
+        "live": "fail",
+        "your_change": "void",
+        "outcome": "dropped",
+        "e": 1,
+        "basis": null,
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: a deciding check failed: the script printed the email's status",
+            "observed_state": null,
+            "evidence": []
+          },
+          {
+            "id": "your_change",
+            "text": "your change: void (setup/rate limit): a deciding check failed: the script printed the email's status, after the vendor answered 429 to the shared key",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/3/",
+          "candidate/3/"
+        ]
+      },
+      {
+        "pair": 5,
+        "live": "void",
+        "your_change": "not_tested",
+        "outcome": "dropped",
+        "e": 1,
+        "basis": null,
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: void (setup/rate limit): a deciding check failed: the script printed the email's status, after the vendor answered 429 to the shared key",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/4/"
+        ]
+      },
+      {
+        "pair": 6,
+        "live": "pass",
+        "your_change": "pass",
+        "outcome": "both_pass",
+        "e": 1,
+        "basis": {
+          "fact": 2,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [],
+        "evidence": [
+          "baseline/5/",
+          "candidate/5/"
+        ]
+      },
+      {
+        "pair": 7,
+        "live": "void",
+        "your_change": "not_tested",
+        "outcome": "dropped",
+        "e": 1,
+        "basis": null,
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: void (setup/rate limit): a deciding check failed: the script printed the email's status, after the vendor answered 429 to the shared key",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/6/"
+        ]
+      },
+      {
+        "pair": 8,
+        "live": "void",
+        "your_change": "not_tested",
+        "outcome": "dropped",
+        "e": 1,
+        "basis": null,
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: void (setup/rate limit): a deciding check failed: the script printed the email's status, after the vendor answered 429 to the shared key",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/7/"
+        ]
+      },
+      {
+        "pair": 9,
+        "live": "fail",
+        "your_change": "pass",
+        "outcome": "change_better",
+        "e": 1.33,
+        "basis": {
+          "fact": 1,
+          "judge_dependent": 0,
+          "judge_only": 0
+        },
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: a deciding check failed: the script printed the email's status",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/8/",
+          "candidate/8/"
+        ]
+      },
+      {
+        "pair": 10,
+        "live": "void",
+        "your_change": "not_tested",
+        "outcome": "dropped",
+        "e": 1.33,
+        "basis": null,
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: void (setup/rate limit): a deciding check failed: the script printed the email's status, after the vendor answered 429 to the shared key",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/9/"
+        ]
+      }
+    ],
+    "result": {
+      "direction": "not_settled",
+      "settled": false,
+      "not_testable": false,
+      "partial": false,
+      "pairs": 3,
+      "e": 1.33,
+      "settles_at": 20,
+      "max_pairs": 10,
+      "statistic": "paired Beta-Binomial e-value",
+      "your_change": {
+        "pass": 3,
+        "of": 3
+      },
+      "live": {
+        "pass": 1,
+        "of": 3
+      },
+      "discordant": {
+        "change_better": 2,
+        "live_better": 0
+      },
+      "change": {
+        "pages": "https://docs.acme-mail.example/",
+        "from": "../docs-site/out",
+        "differs": [
+          "/docs/status.html",
+          "/docs/webhooks.html",
+          "/llms.txt"
+        ]
+      },
+      "pages_exposure": {
+        "fetched": 3,
+        "runs": 3,
+        "web_tools": false,
+        "hosts": [
+          "docs.acme-mail.example"
+        ]
+      },
+      "dropped": {
+        "pairs": 7,
+        "of": 10,
+        "void": 7,
+        "void_reasons": [
+          {
+            "reason": "rate limit",
+            "pairs": 7
+          }
+        ]
+      }
+    },
+    "not_tested": [
+      {
+        "what": "find, pick",
+        "why": "fix runs use only"
+      },
+      {
+        "what": "other cases",
+        "why": "fix runs one case"
+      },
+      {
+        "what": "other harnesses",
+        "why": "fix runs one: claude-code"
+      }
+    ]
+  },
+  "error": null,
+  "warnings": [
+    "7 of 10 pairs were dropped as void (7 rate limit; 6 live, 1 your change): the test's own faults, not the agent's, so not settled says nothing about the change: fix what dropped them and run it again"
+  ],
+  "next": [
+    {
+      "command": "sax report runs/fix1 --pair <n>",
+      "what": "one pair's two runs: why each ended as it did, their folders",
+      "cost": {
+        "kind": "free"
+      }
+    },
+    {
+      "command": "sax fix build/status-script --harness claude-code --pages https://docs.acme-mail.example/=../docs-site/out -n 40 --max-usd <cap>",
+      "what": "the same, up to 40 pairs ($1.28 a pair)",
+      "cost": {
+        "kind": "range",
+        "min_usd": 10.88,
+        "max_usd": 51.84
+      }
+    }
+  ]
+}

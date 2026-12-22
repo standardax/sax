@@ -149,12 +149,12 @@ func (v fixView) pairs() []runfiles.FixPair {
 }
 
 // armState is an arm's run as a pair row says it: pass or fail as fix counted it, void when the
-// run couldn't be made or observed, not_tested when it never ran.
+// run couldn't be made or observed or the test's own fault voided it, not_tested when it never ran.
 func armState(r runfiles.FixRun, ran bool) string {
 	switch {
 	case !ran:
 		return "not_tested"
-	case r.Error != "" || r.Incomplete != "":
+	case r.Error != "" || r.Incomplete != "" || r.Void != "":
 		return verdict.StateVoid
 	case r.Passed:
 		return verdict.StatePass
@@ -221,6 +221,14 @@ func (v fixView) armWhy(arm string, i int, r runfiles.FixRun) string {
 	why := ""
 	if _, s, ok := v.armRun(arm, i); ok && s != nil {
 		why = s.StateWhy
+	}
+	if r.Void != "" {
+		// The verdict as its folder settles it alone may name the record's stop (a limit's stop that
+		// fix voided by a fault of the test's own): fix's reason then.
+		if !strings.Contains(why, "/"+r.Void+")") {
+			why = "void (" + r.Void + "): the test's own fault, so its pair is dropped"
+		}
+		return why
 	}
 	if r.Stopped != "" && !r.CutAfterPass {
 		stop := "stopped by its " + r.Stopped + " (a failure)"
@@ -314,6 +322,12 @@ func (v fixView) result() *clicontract.FixResult {
 		PairsRun: counted, E: round2(e), SettlesAt: measure.FixStop, MaxPairs: f.MaxRuns, Statistic: fixStatistic,
 		YourChange: clicontract.PassOf{Pass: f.Cand.Pass.K, Of: f.Cand.Pass.N}, Live: clicontract.PassOf{Pass: f.Baseline.Pass.K, Of: f.Baseline.Pass.N},
 		Discordant: clicontract.Discordant{ChangeBetter: f.Wins, LiveBetter: f.Losses}, Change: fixChangeOf(f)}
+	if d := measure.FixDropsOf(*f); d.Dropped > 0 {
+		r.Dropped = &clicontract.FixDropped{Pairs: d.Dropped, Of: d.Of, Void: d.Void, VoidReasons: []clicontract.VoidReason{}}
+		for _, x := range d.Reasons {
+			r.Dropped.VoidReasons = append(r.Dropped.VoidReasons, clicontract.VoidReason{Reason: x.Reason, Pairs: x.Pairs})
+		}
+	}
 	if pr := f.Pages; pr != nil {
 		r.PagesExposure = &clicontract.PagesExposure{Fetched: pr.Fetched, Runs: pr.Runs, WebTools: pr.WebTools > 0, Hosts: slices.Clone(pr.Hosts)}
 		if r.PagesExposure.Hosts == nil {
@@ -433,6 +447,13 @@ func (v fixView) resultLines(r *clicontract.FixResult) []string {
 		}
 		lines = append(lines, l)
 	}
+	if d := r.Dropped; d != nil {
+		l := fmt.Sprintf("%d of %d pairs dropped", d.Pairs, d.Of)
+		if d.Void > 0 {
+			l += fmt.Sprintf(", %d void (%s: the test's own faults)", d.Void, measure.FixDropsOf(*f).ReasonsText())
+		}
+		lines = append(lines, l+"; left out of the result")
+	}
 	if r.Direction == "not_settled" {
 		lines = append(lines, "sax can't tell from these pairs whether this change makes "+f.Case+" pass more often")
 	}
@@ -442,12 +463,16 @@ func (v fixView) resultLines(r *clicontract.FixResult) []string {
 	return lines
 }
 
-// warnings are what the reader must know before the result: the candidate pages' exposure when no
+// warnings are what the reader must know before the result: that at least half the pairs were
+// dropped when the fix didn't settle (measure.FixDroppedLine), the candidate pages' exposure when no
 // candidate run fetched them (worded as fix's report says it), fix's notes, and the cassette's
 // misses.
 func (v fixView) warnings() []string {
 	f := v.out
 	var out []string
+	if l := measure.FixDroppedLine(*f); l != "" {
+		out = append(out, l)
+	}
 	if pr := f.Pages; pr != nil {
 		if pr.NotTestable != "" {
 			out = append(out, "not testable: "+pr.NotTestable)

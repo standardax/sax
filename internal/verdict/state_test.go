@@ -147,3 +147,34 @@ func TestReferencePass(t *testing.T) {
 		}
 	}
 }
+
+// SettledVoid names the fault Settle voids by, after its filtering: a judge's outage that didn't
+// steer the run doesn't void a failure a check proved, so a rate limit beside it is the reason.
+func TestSettledVoidMatchesSettle(t *testing.T) {
+	v := Run{Assertions: []Assertion{{Kind: "require", Proves: true, Applied: true, Description: "made"}},
+		Faults: []Fault{{Kind: FaultInfra, Subkind: SubJudge, Effect: FaultVoid, Note: "judge down"},
+			{Kind: FaultSetup, Subkind: SubRateLimit, Effect: FaultVoid, Note: "429s"}}}
+	f, ok := SettledVoid(v, RecordFacts{})
+	sv := v
+	Settle(&sv, RecordFacts{})
+	if !ok || f.Subkind != SubRateLimit || sv.State != StateVoid || !strings.Contains(sv.StateWhy, SubRateLimit) {
+		t.Fatalf("%+v %v; settled %s %q", f, ok, sv.State, sv.StateWhy)
+	}
+	if len(v.Faults) != 2 {
+		t.Fatal("SettledVoid changed its argument")
+	}
+	v.Assertions[0].Holds, v.Assertions[0].Pass = true, true
+	v.Faults = v.Faults[1:] // a rate limit voids only a failure
+	if _, ok := SettledVoid(v, RecordFacts{}); ok {
+		t.Fatal("a pass isn't void")
+	}
+	if f, ok := SettledVoid(Run{}, RecordFacts{Incomplete: "lost"}); !ok || f.Subkind != SubRecord {
+		t.Fatalf("an incomplete record: %+v %v", f, ok)
+	}
+	if f, ok := FailureVoid([]Fault{{Subkind: SubJudge, Effect: FaultVoid}, {Subkind: SubRecord, Effect: FaultVoid, Record: true}}); ok {
+		t.Fatalf("judge outage and record fault void no limit stop: %+v", f)
+	}
+	if f, ok := FailureVoid([]Fault{{Subkind: SubJudge, Effect: FaultVoid, Steered: true}}); !ok || f.Subkind != SubJudge {
+		t.Fatal("a judge outage that steered the run voids it")
+	}
+}

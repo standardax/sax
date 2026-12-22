@@ -1551,12 +1551,12 @@ candidate pages: https://docs.golden.example/ from $TMP/pages (1 files)
 cassette: $TMP/fix/cassette
 estimated cost per run: $0.13 (a typical run at claude-sonnet-5-5's price, with no like runs in the history)
 expected: $0.67 if all 5 runs are made (fix stops sooner once the e-value reaches 20)
-PASSED     record golden/pass #0  wording plain  $0.00  $TMP/fix/record/0
-PASSED     baseline golden/pass #0  wording plain  $0.00  $TMP/fix/baseline/0
-PASSED     candidate golden/pass #0  wording plain  $0.00  $TMP/fix/candidate/0
+FAILED     record golden/pass #0  wording plain  $0.00  $TMP/fix/record/0
+FAILED     baseline golden/pass #0  wording plain  $0.00  $TMP/fix/baseline/0
+FAILED     candidate golden/pass #0  wording plain  $0.00  $TMP/fix/candidate/0
   pair 0: tie; 0 wins, 0 losses, e-value 1.00
-PASSED     baseline golden/pass #1  wording terse  $0.00  $TMP/fix/baseline/1
-PASSED     candidate golden/pass #1  wording terse  $0.00  $TMP/fix/candidate/1
+FAILED     baseline golden/pass #1  wording terse  $0.00  $TMP/fix/baseline/1
+FAILED     candidate golden/pass #1  wording terse  $0.00  $TMP/fix/candidate/1
   pair 1: tie; 0 wins, 0 losses, e-value 1.00
 
 fix golden/pass on Claude Code (Sonnet 5.5)
@@ -1564,11 +1564,11 @@ fix golden/pass on Claude Code (Sonnet 5.5)
 Not testable: no candidate run fetched a candidate page through sax's proxy (0 of 2 on Claude Code).
 
 What changed (baseline -> candidate):
-  Passed: 2/2 -> 2/2
+  Passed: 0/2 -> 0/2
   2 assertions unchanged
 
                                                                Baseline   Candidate
-Passed                                                         ok 2/2     ok 2/2
+Passed                                                         !! 0/2     !! 0/2
 
 Requirements (decide pass/fail)
   a reply with text containing "done" happened                 ok 2/2     ok 2/2
@@ -1577,7 +1577,7 @@ Requirements (decide pass/fail)
 Metrics (mean per run, or k/n)
   replies                                                      2          2
 
-Difference: Passed 2/2 -> 2/2
+Difference: Passed 0/2 -> 0/2
 E-value 1.00, p = 1 (anytime-valid; fix stops early once it reaches 20; not about the candidate pages, which no candidate run fetched)
 Candidate pages (docs.golden.example) fetched through sax's proxy: 0 of 2 candidate runs on Claude
   Code
@@ -1641,11 +1641,11 @@ Sample: 2 runs per arm (4 complete) | detail: report -runs
       }
     ],
     "pass": {
-      "hi": 1,
-      "k": 2,
-      "lo": 0.34238022750665303,
+      "hi": 0.6576197724933468,
+      "k": 0,
+      "lo": 0,
       "n": 2,
-      "rate": 1,
+      "rate": 0,
       "too_few": true
     },
     "runs": 2
@@ -1701,11 +1701,11 @@ Sample: 2 runs per arm (4 complete) | detail: report -runs
       }
     ],
     "pass": {
-      "hi": 1,
-      "k": 2,
-      "lo": 0.34238022750665303,
+      "hi": 0.6576197724933468,
+      "k": 0,
+      "lo": 0,
       "n": 2,
-      "rate": 1,
+      "rate": 0,
       "too_few": true
     },
     "runs": 2
@@ -1730,25 +1730,25 @@ Sample: 2 runs per arm (4 complete) | detail: report -runs
   "changes": [
     {
       "base": {
-        "hi": 1,
-        "k": 2,
-        "lo": 0.34238022750665303,
+        "hi": 0.6576197724933468,
+        "k": 0,
+        "lo": 0,
         "n": 2,
-        "rate": 1,
+        "rate": 0,
         "too_few": true
       },
       "candidate": {
-        "hi": 1,
-        "k": 2,
-        "lo": 0.34238022750665303,
+        "hi": 0.6576197724933468,
+        "k": 0,
+        "lo": 0,
         "n": 2,
-        "rate": 1,
+        "rate": 0,
         "too_few": true
       },
       "delta": {
         "estimate": 0,
-        "hi": 0.657619772493347,
-        "lo": -0.657619772493347
+        "hi": 0.6576197724933468,
+        "lo": -0.6576197724933468
       },
       "description": "the run passed",
       "direction": "same",
@@ -1814,8 +1814,8 @@ Sample: 2 runs per arm (4 complete) | detail: report -runs
   "cost_usd": 0,
   "difference": {
     "estimate": 0,
-    "hi": 0.657619772493347,
-    "lo": -0.657619772493347
+    "hi": 0.6576197724933468,
+    "lo": -0.6576197724933468
   },
   "direction": "not_testable",
   "e_value": 1,
@@ -1852,12 +1852,12 @@ Sample: 2 runs per arm (4 complete) | detail: report -runs
       "baseline": {
         "cost_usd": 0,
         "dir": "$TMP/fix/baseline/0",
-        "passed": true
+        "passed": false
       },
       "candidate": {
         "cost_usd": 0,
         "dir": "$TMP/fix/candidate/0",
-        "passed": true
+        "passed": false
       },
       "i": 0,
       "outcome": "tie"
@@ -1866,12 +1866,12 @@ Sample: 2 runs per arm (4 complete) | detail: report -runs
       "baseline": {
         "cost_usd": 0,
         "dir": "$TMP/fix/baseline/1",
-        "passed": true
+        "passed": false
       },
       "candidate": {
         "cost_usd": 0,
         "dir": "$TMP/fix/candidate/1",
-        "passed": true
+        "passed": false
       },
       "i": 1,
       "outcome": "tie"
@@ -1880,7 +1880,7 @@ Sample: 2 runs per arm (4 complete) | detail: report -runs
   "record_run": {
     "cost_usd": 0,
     "dir": "$TMP/fix/record/0",
-    "passed": true
+    "passed": false
   },
   "schema_version": 5,
   "stopped": "-n 2 reached",

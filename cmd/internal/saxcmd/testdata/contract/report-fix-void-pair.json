@@ -1,0 +1,104 @@
+{
+  "schema": "sax.report.v1",
+  "command": "sax report runs/fix1 --pair 4",
+  "sax_version": "(masked)",
+  "ok": true,
+  "exit": 0,
+  "data": {
+    "header": {
+      "subject": "runs/fix1 --pair 4",
+      "stages": [
+        "use"
+      ],
+      "harnesses": [
+        "claude-code"
+      ],
+      "saved": null,
+      "spent_usd": 0,
+      "est": {
+        "kind": "free"
+      },
+      "cap_usd": null,
+      "elapsed_s": 4
+    },
+    "pairs": [
+      {
+        "pair": 4,
+        "live": "fail",
+        "your_change": "void",
+        "outcome": "dropped",
+        "e": 1,
+        "basis": null,
+        "facts": [
+          {
+            "id": "live",
+            "text": "live: a deciding check failed: the script printed the email's status",
+            "observed_state": null,
+            "evidence": []
+          },
+          {
+            "id": "your_change",
+            "text": "your change: void (setup/rate limit): a deciding check failed: the script printed the email's status, after the vendor answered 429 to the shared key",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/3/",
+          "candidate/3/"
+        ]
+      }
+    ],
+    "attempts": [
+      {
+        "attempt": "baseline/3/",
+        "state": "fail",
+        "basis": null,
+        "facts": [
+          {
+            "id": "state",
+            "text": "live: a deciding check failed: the script printed the email's status",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "baseline/3/"
+        ]
+      },
+      {
+        "attempt": "candidate/3/",
+        "state": "void",
+        "basis": null,
+        "facts": [
+          {
+            "id": "state",
+            "text": "your change: void (setup/rate limit): a deciding check failed: the script printed the email's status, after the vendor answered 429 to the shared key",
+            "observed_state": null,
+            "evidence": []
+          }
+        ],
+        "evidence": [
+          "candidate/3/"
+        ]
+      }
+    ],
+    "not_tested": [
+      {
+        "what": "the other pairs",
+        "why": "--pair views one: sax report runs/fix1 lists them"
+      }
+    ]
+  },
+  "error": null,
+  "warnings": [],
+  "next": [
+    {
+      "command": "sax report runs/fix1",
+      "what": "every pair and the fix's result",
+      "cost": {
+        "kind": "free"
+      }
+    }
+  ]
+}

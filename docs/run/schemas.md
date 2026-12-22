@@ -1255,6 +1255,8 @@ FixOutput is fix.json.
 | `candidate` | object (`results.FixArmReport`) | the candidate arm's runs |
 | `difference` | object (`results.FixDiff`) | Difference is the candidate's pass rate minus the baseline's, with its Newcombe-Wilson 95% interval (over each arm's complete runs). |
 | `changes`, omitempty | array of object (`results.AssertionDelta`) | Changes are what changed, Passed then each assertion: the baseline's and the candidate's rates, the difference and its direction (the report's "What changed"). |
+| `void_pairs`, omitempty | number | VoidPairs are the pairs dropped because a run was void (FixRun.Void): the test's own faults, which decide nothing. |
+| `void_reasons`, omitempty | object: string keys to number | VoidReasons are the void pairs by what made a run void (the live run's when both were). |
 | `wins` | number | pairs only the candidate passed |
 | `losses` | number | pairs only the baseline passed |
 | `e_value` | number | the paired e-value of the wins and losses (measure.PairedEValue); 1 with none |
@@ -1316,6 +1318,7 @@ FixRun is one of fix's runs.
 | `replay`, omitempty | object: string keys to number | hits, misses, overlays, shimmed |
 | `misses`, omitempty | array of string | the URLs the cassette didn't have |
 | `web_tools`, omitempty | array of string | WebTools are a candidate run's searches and fetches on the model provider's side that touched the candidate pages' hosts (a site: operator, a result or a fetch on them, or a result whose label names their domain), up to 5, each as `search "<query>"` or `fetch <url>`. |
+| `void`, omitempty | string | Void says why the run is void (what made it so: "rate limit", "guard", "stand-in key", …): the test's own fault, not the agent's, so it decides nothing and its pair is dropped. "" for a run that isn't void, one that errored or was incomplete (dropped for that), and in a fix.json from before sax dropped void runs. |
 
 ### `results.FixPair`
 
@@ -1326,7 +1329,7 @@ FixPair is a baseline run and its candidate run.
 | `i` | number | the pair's index, from 1 |
 | `baseline` | object (`results.FixRun`) | the baseline's run |
 | `candidate` | object (`results.FixRun`) | the candidate's run |
-| `outcome` | string | Outcome is "tie", "win" (only the candidate passed), "loss" (only the baseline passed) or "dropped" (a run errored or was incomplete) or "unpaired" (fix stopped before the candidate ran; left out of the arms' rates). |
+| `outcome` | string | Outcome is "tie", "win" (only the candidate passed), "loss" (only the baseline passed) or "dropped" (a run errored, was incomplete or was void: FixRun.Void) or "unpaired" (fix stopped before the candidate ran; left out of the arms' rates). |
 
 ### `results.FixArmReport`
 

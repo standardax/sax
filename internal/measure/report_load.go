@@ -1,6 +1,7 @@
 package measure
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -68,6 +69,9 @@ type reportRun struct {
 	Candidates []rec.Candidate
 	// Ready is its settled readiness up to auth in words (runfiles.ReadyWords), "" without one.
 	Ready string
+	// VoidKind is what made it void as it settled (the fault's subkind: "rate limit", "guard", …),
+	// "" when it didn't settle void.
+	VoidKind string
 }
 
 // newReportRun reads a finished run: its verdict, record and the error, if it couldn't be made.
@@ -110,6 +114,9 @@ func newReportRun(dir string, labels map[string]string, v *verdict.Run, r *rec.R
 		sv.Faults = slices.Clone(v.Faults)
 		verdict.Settle(&sv, runfiles.Facts(r))
 		out.State, out.StateWhy, out.Faults = sv.State, sv.StateWhy, sv.Faults
+		if f, ok := verdict.SettledVoid(*v, runfiles.Facts(r)); ok {
+			out.VoidKind = cmp.Or(f.Subkind, "void")
+		}
 		out.Ready = runfiles.ReadyWords(sv.ReadyUpToAuth)
 		out.Passed = sv.State == verdict.StatePass && out.Incomplete == ""
 		out.ChecksPassed = v.Passed() && v.RequestCap == "" && out.Incomplete == "" // a run past its request cap never passes, sax fix's arms included
