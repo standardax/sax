@@ -1314,6 +1314,30 @@ func rejudge(ctx context.Context, c *Config, o options, stderr io.Writer) error 
 	return nil
 }
 
+// legacyTestKey asks about a keyed vendor.json key that isn't live, has no require_prefix and
+// looks live (cli.TestKeys), before the preflight: a refusal is exit 2 with nothing sent. A
+// person's "test" is passed to the steps' processes (cli.TestKeysAnsweredEnv), which don't ask
+// again.
+func legacyTestKey(ctx context.Context, c *Config, o options, modes []string, stderr io.Writer) int {
+	cr := c.Credential
+	if cr == nil || cr.Secret == "" || cr.Live || cr.RequirePrefix != "" || !slices.Contains(modes, modeKeyed) {
+		return 0
+	}
+	tk := cli.NewTestKeys()
+	tk.Ask, tk.Stderr = testKeyAsk, stderr
+	if err := tk.CheckUses(ctx, []cli.KeyUse{{Name: c.credName(), Part: "key", Ref: cr.Secret}}); err != nil {
+		fmt.Fprintln(stderr, "sax-check:", err)
+		return 2
+	}
+	if a := tk.Answered(); a != "" {
+		os.Setenv(cli.TestKeysAnsweredEnv, a)
+	}
+	return 0
+}
+
+// testKeyAsk asks the test-key question (nil: the terminal, when a person can answer; tests set it).
+var testKeyAsk func(string) (string, bool)
+
 // childEnv is a child sax's environment: this one's, the keyless stand-in key, which a keyless
 // case's credential names (a judge reads it to redact, as a run does), and the exit code a step
 // whose only unmade runs were undecided gives (stepExit), so it doesn't stop the steps after it.
@@ -1551,9 +1575,10 @@ func agentRuns(ctx context.Context, c *Config, o options, mode string, prep *pro
 	if est.Total() > o.maxUSD && !o.yes {
 		return refuseEstimate(est.Total(), o.maxUSD, pl != nil, stderr)
 	}
-	// The test account, before any attempt: a block runs no paid step, the pick study included.
-	if runPreflight(ctx, c, o, prep, modes, b, stderr) {
-		return 0
+	// A test key that looks live is asked about first; then the test account, before any attempt:
+	// a block runs no paid step, the pick study included.
+	if code := legacyTestKey(ctx, c, o, modes, stderr); code != 0 || runPreflight(ctx, c, o, prep, modes, b, stderr) {
+		return code
 	}
 	exe, err := childExe()
 	if err != nil {

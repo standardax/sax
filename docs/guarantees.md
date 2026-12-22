@@ -2153,6 +2153,13 @@ real values, as a Go suite's `World.Reset` does, and keep these limits:
 - A credential's `RequirePrefix` (`require_prefix`) is checked where the run reads the value, from any source, before
   anything starts, and on a value Reset issues for the part; the refusal names the credential and part, never the
   value or the prefix (`TestRequirePrefix`, `TestIssueKeepsRequirePrefixAndResetErrorRedacted`).
+- A part of a credential that isn't live, with no `require_prefix`, whose value looks live (`secrets.LiveShaped`, the
+  pattern `sax key upload` refuses) is asked about once per command before its preflight or first run (`sax test`, `sax
+  fix` before its folder is claimed, `sax validate --live`, `sax config record`, a vendor.json's `-keyed` before its
+  preflight): with no one to answer, exit 2 naming `require_prefix` and `class: live`, with no run started; `live`
+  stops, `test` carries on. No output holds the key or any 8 characters of it (`TestTestKeysCheck`,
+  `TestTestKeysCommandsRefuse`, `TestTestKeysBeforeThePreflight`, `TestLegacyKeyedTestKey`,
+  `TestRecordLiveLookingTestKey`, `TestDoctorLiveLookingTestKey`).
 
 Not covered: a step's request changes the vendor's state within its credential's scope, which is what it's for, so
 the person approving the manifest reviews the steps, a version-2 case's verify reads among them (`plan`); and a

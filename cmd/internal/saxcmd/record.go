@@ -161,6 +161,18 @@ func runRecord(ctx context.Context, c *saxconfig.Config, s *suite.Suite, cfgDir 
 		now, err := saxconfig.Open(c.Path, nil)
 		return err == nil && ApprovalCode(now) == approved
 	}
+	// A class: test key that looks live is asked about once, before the first case records.
+	o.TestKeys = cli.NewTestKeys()
+	var ids []string
+	for _, ci := range todo {
+		if ci.Reference != "" {
+			ids = append(ids, ci.ID)
+		}
+	}
+	if err := o.TestKeys.Check(ctx, s, ids, false); err != nil {
+		fmt.Fprintf(stderr, "config record: %v\n", err)
+		return 2
+	}
 	var outs []recordOutcome
 	for i, ci := range todo {
 		fmt.Fprintf(stderr, "config record: %s (%d/%d)\n", ci.ID, i+1, len(todo))

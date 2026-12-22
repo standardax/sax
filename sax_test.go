@@ -1615,7 +1615,7 @@ func fixSuite(t *testing.T) (*Suite, string) {
 		t.Fatal(err)
 	}
 	os.WriteFile(filepath.Join(dir, "ref", "start.sh"), []byte("#!/bin/bash\n"), 0o755)
-	t.Setenv("SAX_TEST_FIX_VENDOR_KEY", "vk_live_0123456789abcdef")
+	t.Setenv("SAX_TEST_FIX_VENDOR_KEY", "vk_test_0123456789abcdef") // a test key that looks live would be asked about (TestKeys)
 	c := Case{ID: "use/calc", Summary: "s", Reference: "ref", Wordings: []Wording{{ID: "task", Text: "go"}},
 		World: World{Credentials: []Credential{vendorCred}},
 		Drive: func(d *Driver) { d.Start(Give(vendorCred)) },

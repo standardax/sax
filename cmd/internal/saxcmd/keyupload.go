@@ -55,9 +55,6 @@ var (
 	uploadTokenRE = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 	// shownHostRE is a host name the answer lists, printed only when it's one.
 	shownHostRE = regexp.MustCompile(`^[a-z0-9.-]{1,253}$`)
-	// liveKeyRE is a key shaped like a live one: a live or prod segment in its first 32 characters (sk_live_…,
-	// live_…, …-prod-…), case-insensitive.
-	liveKeyRE = regexp.MustCompile(`(?i)(^|[_.-])(live|prod|production)([_.-]|$)`)
 )
 
 // keyShapedEnv reports an --env that looks like a key rather than a variable's name (S3-SA3-2): a key's known
@@ -99,13 +96,9 @@ func parseError(err error) string {
 	return "a flag key upload doesn't take, or a value its flag doesn't take (not shown: it could hold the key); its flags are --test, --env, --url, --class and --via-proxy"
 }
 
-// liveShaped reports a key shaped like a live (production) key.
-func liveShaped(v string) bool {
-	if len(v) > 32 {
-		v = v[:32]
-	}
-	return liveKeyRE.MatchString(v)
-}
+// liveShaped reports a key shaped like a live (production) key: the pattern local runs ask about too
+// (secrets.LiveShaped).
+func liveShaped(v string) bool { return secrets.LiveShaped(v) }
 
 // keyUploadHosts are the hosts a key goes to: the hosted service's share hosts, where its upload links are. A link to
 // any other host is refused, so a link an agent passes can't send the key elsewhere.

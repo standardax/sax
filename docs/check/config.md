@@ -38,6 +38,7 @@ runnable example with every section: [`examples/check/vendor.json`](../../exampl
   run's placeholder keeps the real key's length unless `example` is given. With neither,
   env-precheck warns: an SDK may complain about the placeholder rather than call your API.
 - `secret`: a reference to the real key (a variable name, `op://…`, `gcpsm://…`), read only with `-keyed`. sax links the 1Password and Google Cloud integrations, so both reference kinds work as they are.
+- `require_prefix`: the start the real key must have (a test key's `"sk_test_"`): a `-keyed` run whose key doesn't start with it doesn't start (neither is shown). A key that isn't `live`, has none, and looks live (`live` or `prod` as a segment near its start) is asked about before the preflight: "Did you mean live?" With no one to answer, `-keyed` stops with exit 2; `require_prefix` (or `live`) answers it.
 - `live`: calls with the real key spend money or touch real data. `-keyed` then needs `-allow-live`, the person's own permission to use a live key (a coding agent never adds it on its own initiative), and `-live-notice <code>`.
   The live-key notice states what the run would use: the key's reference (never its value), where the proxy sends it, the guards and the model spend cap (`-max-usd`; it doesn't cap what the key spends at the vendor), and a code for those facts.
   `--keyed --dry-run` prints it and needs neither flag; `sax config live-notice --config vendor.json --max-usd <cap> [-json]` prints it too.

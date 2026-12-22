@@ -354,9 +354,20 @@ func validateMain(ctx context.Context, s *suite.Suite, args []string) int {
 			fmt.Fprintf(os.Stderr, "sax: no case %q\n", *caseID)
 			return 2
 		}
-		failed := ValidateLiveV(ctx, os.Stdout, s, RunOptions{RunDir: *runDir, SuiteDir: *suiteDir, Image: *image,
+		lo := RunOptions{RunDir: *runDir, SuiteDir: *suiteDir, Image: *image,
 			Case: *caseID, JudgeModel: *model, JudgeKeyEnv: *keyEnv, JudgeSel: jsel.choice(), Sandbox: *sandboxName, Inbox: *inboxName,
-			Live: *allowLive, Calibrate: *calibrateFlag}, *verbose)
+			Live: *allowLive, Calibrate: *calibrateFlag}
+		// The References about to run: their keys are asked about before the first one runs.
+		var refs []string
+		for _, c := range s.Cases {
+			if (*caseID == "" || c.ID == *caseID) && c.Reference != "" {
+				refs = append(refs, c.ID)
+			}
+		}
+		if code := testKeysRefused(ctx, s, &lo, refs, nil); code != 0 {
+			return code
+		}
+		failed := ValidateLiveV(ctx, os.Stdout, s, lo, *verbose)
 		if failed {
 			return 1
 		}
@@ -723,6 +734,9 @@ func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 		if plan.Expect = est.PerRun; stop {
 			return code
 		}
+		if code := testKeysRefused(ctx, s, &o, caseIDs(ms, chosen.Run), pr); code != 0 {
+			return code
+		}
 		o.preflight = newPreflightGate(s, o.RunDir, caseIDs(ms, chosen.Run), o, cost.EstimateOnly)
 		err = measure.RunRepeatsChosen(ctx, os.Stdout, ms, chosen, o.RunDir, plan, *group, CaseRuns(s, o, run))
 		pr.settle(os.Stdout, err)
@@ -752,6 +766,9 @@ func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 			fmt.Println("estimate only: nothing was run")
 			return 0
 		}
+		if code := testKeysRefused(ctx, s, &o, caseIDs(ms, ch.Run), nil); code != 0 { // before the plan holds anything
+			return code
+		}
 		if code := pr.held(ctx, 0); code != 0 { // no estimate ran: hold the cap all the same
 			return code
 		}
@@ -770,6 +787,9 @@ func runMain(ctx context.Context, s *suite.Suite, args []string) int {
 	if cost.EstimateOnly {
 		fmt.Fprintf(os.Stderr, "sax: -estimate-only: no case %q to estimate\n", o.Case)
 		return 2
+	}
+	if code := testKeysRefused(ctx, s, &o, []string{o.Case}, nil); code != 0 { // before the plan holds anything
+		return code
 	}
 	if code := pr.held(ctx, 0); code != 0 {
 		return code
@@ -801,6 +821,21 @@ func runModels(plan measure.Plan, suiteDir string) map[string]string {
 		models[h] = RunOptions{Harness: h, SuiteDir: suiteDir, Model: plan.Models[h]}.WithHarnessDefaults().Model
 	}
 	return models
+}
+
+// testKeysRefused asks about the invocation's class: test keys that look live (TestKeys.Check),
+// once, before its preflight and its first run: a refusal is said (the plan's hold settled with
+// nothing spent) and is exit 2, with no run started. o keeps the answers for its runs.
+func testKeysRefused(ctx context.Context, s *suite.Suite, o *RunOptions, ids []string, pr *planRun) int {
+	if o.TestKeys == nil {
+		o.TestKeys = NewTestKeys()
+	}
+	if err := o.TestKeys.Check(ctx, s, ids, o.Keyless); err != nil {
+		pr.settle(os.Stdout, err)
+		fmt.Fprintln(os.Stderr, "sax:", err)
+		return ExitCode(err)
+	}
+	return 0
 }
 
 // runsCode is the exit code of a selection's or repeats' runs: ExitCode's for a refusal before

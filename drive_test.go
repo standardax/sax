@@ -158,7 +158,7 @@ func personaCase(creds ...Credential) Case {
 // conversation so far (redacted of the run's real values); Drive sends it with Say. Its spend is
 // the judge's.
 func TestPersonaReplyInARun(t *testing.T) {
-	const secret = "acme_live_persona_secret_0123456789"
+	const secret = "acme_sk_persona_secret_0123456789" // not live-shaped: a run asks about one (TestKeys)
 	fm := &fakeMessages{t: t, answers: []string{"Thanks. Can you add a test for deleting a note?", "DONE"}}
 	srv := httptest.NewServer(fm)
 	defer srv.Close()

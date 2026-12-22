@@ -5,6 +5,7 @@ package saxcmd
 // proxy's build) and Docker's, and resolves the config's key references without printing them.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -164,7 +165,8 @@ func runDoctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) 
 // need it (find's none: it runs no agent).
 func doctorChecks(ctx context.Context, c *Config, path, cfgDir, saxDir string, hs []string, explicit bool, stages []string) []doctorCheck {
 	var out []doctorCheck
-	add := func(p string, g Gate) {
+	// addFix adds g to stage p's checks; a failure's fix is fix, else its name's (fixFor).
+	addFix := func(p string, g Gate, fix string) {
 		for i := range out {
 			if out[i].Name == g.Name && out[i].Detail == g.Detail {
 				out[i].Stages = append(out[i].Stages, p)
@@ -173,10 +175,11 @@ func doctorChecks(ctx context.Context, c *Config, path, cfgDir, saxDir string, h
 		}
 		d := doctorCheck{Stages: []string{p}, Name: g.Name, Status: g.Status, Detail: g.Detail}
 		if g.Status == "fail" {
-			d.Fix = fixFor(g.Name)
+			d.Fix = cmp.Or(fix, fixFor(g.Name))
 		}
 		out = append(out, d)
 	}
+	add := func(p string, g Gate) { addFix(p, g, "") }
 	all := func(g Gate) {
 		for _, p := range stages {
 			add(p, g)
@@ -266,10 +269,10 @@ func doctorChecks(ctx context.Context, c *Config, path, cfgDir, saxDir string, h
 		}
 		if p == "use" {
 			for _, g := range keyGates(ctx, c) {
-				add(p, g)
+				addFix(p, g.Gate, g.fix)
 			}
 			for _, g := range suiteKeyGates(ctx, path) {
-				add(p, g)
+				addFix(p, g.Gate, g.fix)
 			}
 		}
 	}
@@ -283,12 +286,27 @@ func doctorChecks(ctx context.Context, c *Config, path, cfgDir, saxDir string, h
 
 // keyGates resolve the config's key references that aren't variables (op://, gcpsm://, file://),
 // never printing a value; a variable's is the gate's keyed-secret row.
-func keyGates(ctx context.Context, c *Config) []Gate {
+// A key that isn't live is held to its require_prefix, or asked about when it looks live, as a
+// keyed run does (shapeGate).
+func keyGates(ctx context.Context, c *Config) []keyGate {
 	cr := c.Credential
-	if cr == nil || cr.Secret == "" || checkconfig.IsEnvName(cr.Secret) {
+	if cr == nil || cr.Secret == "" {
 		return nil
 	}
-	return []Gate{refGate(ctx, "key reference", cr.Secret)}
+	var out []keyGate
+	if !checkconfig.IsEnvName(cr.Secret) {
+		g := refGate(ctx, "key reference", cr.Secret)
+		out = append(out, keyGate{Gate: g})
+		if g.Status != "pass" {
+			return out
+		}
+	}
+	if !cr.Live {
+		if g, ok := shapeGate(ctx, "key shape", cr.Secret, cr.RequirePrefix); ok {
+			out = append(out, g)
+		}
+	}
+	return out
 }
 
 // refGate checks one key reference: a variable is set, any other reference resolves; the value is
@@ -330,7 +348,7 @@ func resolveCategory(err error) string {
 // with cases): every part of every credential it declares (its API key and keys, read from the
 // document it loads to), and the judge's keys when a case is judged. Nil for a vendor.json of
 // tasks or no config; a config that doesn't load is a failed check.
-func suiteKeyGates(ctx context.Context, path string) []Gate {
+func suiteKeyGates(ctx context.Context, path string) []keyGate {
 	if path == "" {
 		return nil
 	}
@@ -339,48 +357,149 @@ func suiteKeyGates(ctx context.Context, path string) []Gate {
 	}
 	sc, err := saxconfig.Open(path, nil)
 	if err != nil {
-		return []Gate{{Name: "config suite", Status: "fail", Detail: "the config doesn't load: " + firstLines(err.Error(), 2)}}
+		return []keyGate{{Gate: Gate{Name: "config suite", Status: "fail", Detail: "the config doesn't load: " + firstLines(err.Error(), 2)}}}
 	}
 	doc := []byte(nil)
 	if sc.Expansion != nil {
 		doc = sc.Expansion.Document
 	} else if doc, err = configv2.ReadFile(path); err != nil {
-		return []Gate{{Name: "config suite", Status: "fail", Detail: "the config can't be read"}}
+		return []keyGate{{Gate: Gate{Name: "config suite", Status: "fail", Detail: "the config can't be read"}}}
 	}
-	var out []Gate
+	var out []keyGate
 	for _, r := range suiteKeyRefs(doc) {
-		out = append(out, refGate(ctx, "key "+r.name, r.ref))
+		out = append(out, keyRefGate(ctx, r))
 	}
-	return append(out, judgeKeyGates(ctx, sc, filepath.Dir(path))...)
+	for _, g := range judgeKeyGates(ctx, sc, filepath.Dir(path)) {
+		out = append(out, keyGate{Gate: g})
+	}
+	return out
 }
 
-// keyRef is a credential part's reference, by "credential/part".
-type keyRef struct{ name, ref string }
+// keyGate is a doctor row with its own fix ("" for its name's: fixFor).
+type keyGate struct {
+	Gate
+	fix string
+}
 
-// suiteKeyRefs are a config document's credential parts' references, in order.
+// keyRef is a credential part's reference, by "credential/part", with what the run holds its
+// value to: the credential's live marking and the part's require_prefix.
+type keyRef struct {
+	name, ref, requirePrefix string
+	live                     bool
+}
+
+// suiteKeyRefs are a config document's credential parts' references, in order: each part of each
+// credential, a reference two credentials share checked for each (one may be class: test).
 func suiteKeyRefs(doc []byte) []keyRef {
 	var d struct {
 		Credentials []struct {
-			Name    string            `json:"name"`
-			Secrets map[string]string `json:"secrets"`
+			Name          string            `json:"name"`
+			Secrets       map[string]string `json:"secrets"`
+			Live          bool              `json:"live"`
+			RequirePrefix map[string]string `json:"require_prefix"`
+			Flow          json.RawMessage   `json:"flow"`
 		} `json:"credentials"`
 	}
 	if json.Unmarshal(doc, &d) != nil {
 		return nil
 	}
 	var out []keyRef
-	seen := map[string]bool{}
 	for _, c := range d.Credentials {
 		for _, part := range slices.Sorted(maps.Keys(c.Secrets)) {
 			ref := c.Secrets[part]
-			if ref == "" || seen[ref] {
+			if ref == "" {
 				continue
 			}
-			seen[ref] = true
-			out = append(out, keyRef{c.Name + "/" + part, ref})
+			r := keyRef{name: c.Name + "/" + part, ref: ref, requirePrefix: c.RequirePrefix[part], live: c.Live}
+			if mcpOAuthFlow(c.Flow) {
+				r.live = true // an OAuth token bundle, not a key: its shape isn't checked
+			}
+			out = append(out, r)
 		}
 	}
 	return out
+}
+
+// mcpOAuthFlow reports whether a credential's flow is "mcp_oauth" (its secret a token bundle, never
+// a key).
+func mcpOAuthFlow(raw json.RawMessage) bool {
+	var name string
+	return json.Unmarshal(raw, &name) == nil && name == "mcp_oauth"
+}
+
+// The fixes of a key a run would refuse or ask about.
+const (
+	liveShapedFix  = "a test key: set require_prefix in the config to the start its test keys share (sk_test_, say), and sax doesn't ask; a live key: mark it live (class: live; in a vendor.json, \"live\": true), and its runs need -allow-live"
+	wrongPrefixFix = "give it the test key, which starts with the config's require_prefix (or correct require_prefix)"
+)
+
+// keyRefGate is one credential part's row: set (or resolving), then, for a key that isn't live,
+// held to its require_prefix as a run holds it, or with none asked about when it looks live
+// (secrets.LiveShaped), as a run asks. The row never holds the value or any part of it, nor the
+// prefix.
+func keyRefGate(ctx context.Context, r keyRef) keyGate {
+	name := "key " + r.name
+	g := refGate(ctx, name, r.ref)
+	if g.Status != "pass" || r.live {
+		return keyGate{Gate: g}
+	}
+	if sg, ok := shapeGate(ctx, name, r.ref, r.requirePrefix); ok {
+		return sg
+	}
+	return keyGate{Gate: g}
+}
+
+// shapeGate is the failing row for a key that isn't live whose value a run would refuse (not
+// starting with its require_prefix) or ask about (no require_prefix, and it looks live); ok false
+// when neither.
+func shapeGate(ctx context.Context, name, ref, prefix string) (keyGate, bool) {
+	shown := secrets.Shown(ref)
+	switch doctorKeyShape(ctx, ref, prefix) {
+	case keyWrongPrefix:
+		return keyGate{Gate: Gate{Name: name, Status: "fail", Detail: shown + " doesn't start with the prefix its require_prefix asks for: is it a live key where a test key belongs?"}, fix: wrongPrefixFix}, true
+	case keyLiveShaped:
+		return keyGate{Gate: Gate{Name: name, Status: "fail", Detail: shown + " looks like a live key, but the config says it's a test key (class: test). Did you mean live?"}, fix: liveShapedFix}, true
+	}
+	return keyGate{}, false
+}
+
+// A key's shape, as doctor reads it.
+type keyShape int
+
+const (
+	keyFine        keyShape = iota // fine, or unread (refGate's row says so)
+	keyLiveShaped                  // no require_prefix, and it looks live
+	keyWrongPrefix                 // it doesn't start with its require_prefix
+)
+
+// doctorKeyShape reads ref's value only to say its shape (tests replace it): with prefix, whether
+// it starts with it; without, whether it looks live.
+var doctorKeyShape = func(ctx context.Context, ref, prefix string) keyShape {
+	var v string
+	if checkconfig.IsEnvName(ref) {
+		v = os.Getenv(ref)
+	} else {
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		m, err := secrets.Default().Resolve(ctx, []string{ref})
+		if err != nil {
+			return keyFine
+		}
+		v = m[ref]
+	}
+	v = strings.TrimSpace(v)
+	switch {
+	case v == "":
+		return keyFine
+	case prefix != "":
+		if !strings.HasPrefix(v, prefix) {
+			return keyWrongPrefix
+		}
+		return keyFine
+	case secrets.LiveShaped(v):
+		return keyLiveShaped
+	}
+	return keyFine
 }
 
 // judgeKeyGates are the judge's key checks of a loaded config suite (dir its folder): none when

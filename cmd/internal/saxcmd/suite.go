@@ -54,6 +54,9 @@ func (c *Config) credential(mode string) sax.Credential {
 	if cr.KeyPrefix != "" {
 		sc.PlaceholderPrefix = map[string]string{"key": cr.KeyPrefix}
 	}
+	if cr.RequirePrefix != "" && mode == modeKeyed { // the real key's: keyless runs hold a stand-in
+		sc.RequirePrefix = map[string]string{"key": cr.RequirePrefix}
+	}
 	if like := c.StandIn(); like != "" && (cr.Example != "" || cr.KeyPrefix != "" && mode != modeKeyed) {
 		sc.PlaceholderLike = map[string]string{"key": like}
 	}

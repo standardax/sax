@@ -205,7 +205,18 @@ func RunFix(ctx context.Context, w io.Writer, s *suite.Suite, a FixArgs, run run
 	}
 	cfg.StatusOnly = s.FixStatusOnly
 	a.O.preflight = newPreflightGate(s, dir, []string{c.ID}, a.O, a.Cost.EstimateOnly)
-	cfg.Before = a.O.preflight.check
+	if a.O.TestKeys == nil {
+		a.O.TestKeys = NewTestKeys()
+	}
+	// A class: test key that looks live is asked about first (TestKeys), before the preflight
+	// sends anything and before the folder is claimed: a refusal is exit 2 and leaves it free.
+	tk, keyless, gate := a.O.TestKeys, a.O.Keyless, a.O.preflight
+	cfg.Before = func(ctx context.Context) error {
+		if err := tk.Check(ctx, s, []string{c.ID}, keyless); err != nil {
+			return err
+		}
+		return gate.check(ctx)
+	}
 	// The cassette is made only once the checks in Fix pass; it's the proxy's alone, so owner-only.
 	inner := FixRuns(s, a.O, arms, cands.record, run)
 	// A pair's two runs call it at once.

@@ -98,7 +98,10 @@ type RunOptions struct {
 	Locker lock.Locker
 	// preflight checks the test accounts once, before the invocation's first run (sax-check
 	// suite's); nil for none.
-	preflight  *preflightGate
+	preflight *preflightGate
+	// TestKeys asks, once per invocation, about class: test keys that look live (TestKeys.Check),
+	// before the preflight sends anything; nil: each run checks its own case afresh.
+	TestKeys   *TestKeys
 	LockerOpen bool
 	// Live, from -allow-live (run, fix, validate -live), allows cases with Live credentials (real
 	// money or real data).
@@ -277,7 +280,7 @@ func runCase(ctx context.Context, s *suite.Suite, ref suite.CaseRef, o RunOption
 		return notes
 	}
 	if ref.Pick == nil { // a pick study's run holds no credential
-		if err := o.preflight.check(ctx); err != nil {
+		if err := o.keysThenPreflight(ctx, s, id); err != nil {
 			return verdict.Run{}, nil, err
 		}
 	}
@@ -380,4 +383,17 @@ func resourcesFlag(fs *flag.FlagSet, r *sandbox.Resources) {
 func warnRecord(w io.Writer, dir string, r *rec.Record) {
 	warnUnregistered(w, dir, r.UnrecognizedSecrets)
 	measure.WarnHarnessBlocked(w, dir, r)
+}
+
+// keysThenPreflight asks about case id's class: test keys that look live (TestKeys: the
+// invocation's, else afresh), then runs the preflight, before a run's first request.
+func (o RunOptions) keysThenPreflight(ctx context.Context, s *suite.Suite, id string) error {
+	tk := o.TestKeys
+	if tk == nil {
+		tk = NewTestKeys()
+	}
+	if err := tk.Check(ctx, s, []string{id}, o.Keyless); err != nil {
+		return err
+	}
+	return o.preflight.check(ctx)
 }

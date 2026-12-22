@@ -112,6 +112,7 @@ type Cred (not comparable) struct
 	KeyPrefix string `json:"key_prefix,omitempty"`
 	Secret string `json:"secret,omitempty"`
 	Live bool `json:"live,omitempty"`
+	RequirePrefix string `json:"require_prefix,omitempty"`
 	Placement []string `json:"placement,omitempty"`
 	Preflight *[]PreflightConf `json:"preflight,omitempty"`
 	Refusals []ready.Refusal `json:"refusals,omitempty"`

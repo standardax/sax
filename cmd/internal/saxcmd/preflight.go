@@ -107,6 +107,11 @@ func keyedPreflight(ctx context.Context, c *Config, o options, prep *probe.Repor
 		return runfiles.Preflight{SchemaVersion: verdict.SchemaVersion, Result: runfiles.PreflightInconclusive,
 			Message: fmt.Sprintf("the key's reference %s couldn't be read for the preflight", secrets.Shown(c.Credential.Secret))}
 	}
+	if pre := c.Credential.RequirePrefix; pre != "" && !strings.HasPrefix(real, pre) {
+		// Held to require_prefix before it's sent, as the runs hold it; neither is shown.
+		return runfiles.Preflight{SchemaVersion: verdict.SchemaVersion, Result: runfiles.PreflightSetupFailure,
+			Message: fmt.Sprintf("the key %s doesn't start with the prefix its require_prefix asks for: is it a live key where a test key belongs?", secrets.Shown(c.Credential.Secret))}
+	}
 	key.Real = real
 	key.Placeholder = standin.For(c.Credential.Example, real)
 	ua := probe.UserAgent
