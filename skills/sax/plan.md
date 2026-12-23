@@ -77,7 +77,7 @@ Free · about 15 minutes · **nothing has started**
 
 - **Compared with:** <the alternatives>
 - **Agents may:** <what the tasks do to the product: sign up, submit a form, create or delete test data; "only read" when that's all>
-- **Test key:** <"not needed", or: "with one, agents make real calls and you learn whether they work. Use a sandbox key, or one for an account agents may create, change and delete things in (a separate, empty one is safest). Never a production key: we can only refuse ones that look like it. Don't paste it here">
+- **Test key:** <"not needed", or the whole line below when a task needs the product's key>
 - **I'll read:** <"the code in this folder", or "a temporary copy of your public code"> <", and <which totals> from <the source>, so what most people hit comes first. Say so if you'd rather I didn't">
 - **We receive:** this plan, your answer about owning the product and the findings, with the sources and file paths they rest on <"and the totals above"> <"and your settings: <names>"> <"and your test key, sealed" when one may be used>. Anyone with the report link can read the findings
 - **I'll write:** a `sax/` folder here <", kept out of git" in a public repository>
@@ -94,7 +94,13 @@ Free · about 15 minutes · **nothing has started**
 4. `stop`: nothing runs and nothing is written
 ```
 
-When a task needs the product's key ("The test key" above says when), the first line becomes two, and the rest move down:
+When a task needs the product's key ("The test key" above says when), two parts change. **Copy both word for word, every sentence:** the person agrees to them by choosing a key, so a shorter version leaves out something they'd need to know. The test key line is:
+
+```markdown
+- **Test key:** with one, agents make real calls and you learn whether they work. **Agents may create, change and delete things in that account,** so use a sandbox key, or one for a separate, empty account. Never a production key: we can only refuse ones that look like it. Don't paste it here
+```
+
+And the first reply becomes two, with the rest moved down:
 
 ```markdown
 1. `test with a key`: <"I'll ask whether you own the product, then" unless they've already answered> you paste a test key in a private box or your own terminal. I never see it
@@ -102,7 +108,7 @@ When a task needs the product's key ("The test key" above says when), the first 
 ```
 
 - **It must be true to the full plan.** Say every kind of thing the agents may do to the product, everything you'll read, everything Standard AX receives (plain config values too) and what you'll write or install. The person may approve from this alone.
-- **"Please check" lists every open doubt:** a name you couldn't find, a fact a task rests on, a goal you read loosely, a gap that means a stage can't be tested. Bullets, never numbers: a number is a reply. Leave the block out when there are none.
+- **"Please check" lists every open doubt:** a name you couldn't find, a fact a task rests on, a goal you read loosely, a gap that means a stage can't be tested. Bullets, never numbers: a number is a reply. Never ask there whether they own the product or may test it: step 4 asks that, once. Leave the block out when there are none.
 - **Leave out a row for a stage that won't run,** and say why in one line under the table. When only the find test can run, use the next layout instead.
 - Free-test limits go in `everything`, unless today's are nearly used.
 

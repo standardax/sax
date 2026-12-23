@@ -609,6 +609,8 @@ func TestSkillTestKeyRecommended(t *testing.T) {
 		"Only the person's own words start a keyed test",
 		"A production key, or one they're unsure about, is never used in the free test",
 		"sending a key needs WSL or Git Bash",
+		"**Copy both word for word, every sentence:**",
+		"Never ask there whether they own the product or may test it",
 		"**Test again with a test key**",
 		"keyless with at least one task that needs a key",
 	} {
@@ -616,9 +618,9 @@ func TestSkillTestKeyRecommended(t *testing.T) {
 			t.Errorf("the sax skill doesn't say %q", want)
 		}
 	}
-	glance := skillLayout(t, "## Ready to test <product>")
-	for _, want := range []string{"you learn whether they work", "create, change and delete things in", "Never a production key", "we can only refuse ones that look like it", "Don't paste it here"} {
-		if !strings.Contains(glance, want) {
+	line := skillLayout(t, "- **Test key:** with one")
+	for _, want := range []string{"you learn whether they work", "**Agents may create, change and delete things in that account,**", "a separate, empty account", "Never a production key", "we can only refuse ones that look like it", "Don't paste it here"} {
+		if !strings.Contains(line, want) {
 			t.Errorf("the sax skill's plan asks for a key without saying %q", want)
 		}
 	}
