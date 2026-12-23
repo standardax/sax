@@ -43,15 +43,16 @@ an account where agents may create, change and delete things (a new, empty one i
   got back. If someone sent you the link, close the page.
 - **Prefer a terminal?** Ask your agent for the terminal command. It asks for the key at a hidden prompt in your own
   terminal window and sends it with `curl`, with nothing to install, save or download. On Windows, use WSL or Git Bash.
-- **The key is already in a variable, and sax is installed?** Run the command the test's start also returns:
+- **The key is already in a variable, and sax is installed?** Ask your agent for the command:
   `sax key upload --test <id> --env <VAR> --url <upload_url>`.
 - The key is sealed on arrival, sent only to the declared hosts inside the sandbox proxy, and deleted when the `use`
   stage finishes.
 - Never send a production key. Only keys that look live (a part such as `live` or `prod` near the start) are refused:
   the service checks on arrival and doesn't keep a key it refuses, and `sax key upload` also checks before sending.
 - The terminal command and `sax key upload` go straight to the share host, never through a proxy your shell names: a
-  proxy that inspects TLS could read the key. A browser follows your computer's own proxy settings. If your shell reaches the internet only through a proxy, run it from a shell with direct access, or
+  proxy that inspects TLS could read the key. If your shell reaches the internet only through a proxy, run it from a shell with direct access, or
   use `sax key upload` with `--via-proxy` to send it through the proxy ([sax key upload](check/commands.md#sax-key-upload)).
+  The page goes through whatever proxy your browser uses.
 
 ## The report link
 

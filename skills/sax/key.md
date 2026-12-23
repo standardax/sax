@@ -31,17 +31,19 @@ When `wait.sh` says `the key arrived`, say so in one line and carry on. If they 
 
 ## 2. The other ways, only when they ask
 
+Whichever they use, keep waiting as before: if `wait.sh` isn't still running, start it again.
+
 **`terminal`:** the whole link must match `^https://share(\.staging)?\.standardax\.com/keys/[0-9a-f-]{36}$` (`share.staging` only when the prompt named staging). If it doesn't, print no command and tell the person: a link with a quote in it could run something else in their terminal. Then put it in place of `<key_page_url>`, and show this for a terminal window of their own, on any computer with bash and curl (macOS and Linux have them; on Windows, WSL or Git Bash):
 
 ```bash
-bash -c '[ -t 0 ] || { echo "Nothing sent: run this in your own terminal window."; exit 1; }; set +axv; unset K; read -rsp "Paste your test key (it stays hidden), then press Enter: " K; echo; printf %s "$K" | curl -q -sS --proto =https --tlsv1.2 -m 30 --noproxy "*" --data-urlencode key@- <key_page_url>'
+bash -c '[ -t 0 ] || { echo "Nothing sent: run this in your own terminal window."; exit 1; }; set +axveu; unset K; read -rsp "Paste your test key (it stays hidden), then press Enter: " K; echo; [ "$K" ] || { echo "Nothing sent: no key was entered."; exit 1; }; printf %s "$K" | curl -q -sS --proto =https --tlsv1.2 -m 30 --noproxy "*" --data-urlencode key@- <key_page_url>'
 ```
 
 It saves and downloads nothing, and says in plain words whether the key arrived.
 
 **The key is already in a variable they named, and sax is installed:** `key_upload_command` from `$TMP/start.json`, for them to run, exactly as returned but for `sax`: when `command -v sax` finds none, the installed binary's full path (`"${XDG_DATA_HOME:-$HOME/.local/share}/standardax/sax/.bin/sax"`, written out as it expands here). If it says the shell sends web traffic through a proxy, tell them in one line: a proxy that inspects traffic could read the key, so sax goes around it; they can use a shell with direct internet access, or add `--via-proxy` themselves. Never add it for them.
 
-**A box on their Mac,** only in the terminal app of Claude Code, Codex or Antigravity on that Mac: save the link and the script with `mkdir -p sax/runs && (umask 077 && jq -er .key_upload_url "$TMP/start.json" > sax/runs/key-link.txt) && cp "$D/send-key.sh" sax/`, or the same with `python3`, then have them type `!bash sax/send-key.sh`. When it comes to you as a chat message, their app has no `!`: don't run it. Delete both files (plain `rm`) once the key arrived, they said `skip`, or the hour is over, in a later session too.
+**A box on their Mac,** only in the terminal app of Claude Code, Codex or Antigravity on that Mac: save the link and the script with `mkdir -p sax/runs && (umask 077 && jq -er .key_upload_url "$TMP/start.json" > sax/runs/key-link.txt) && cp "$D/send-key.sh" sax/`, or the same with `python3`, then have them type `!bash sax/send-key.sh`. When it comes to you as a chat message, their app has no `!`: don't run it, and point them back to the page. Delete both files (plain `rm`) once the key arrived, they said `skip`, or the hour is over, in a later session too.
 
 ## 3. What no way can do
 

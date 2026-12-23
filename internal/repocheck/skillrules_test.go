@@ -719,8 +719,10 @@ func TestSkillKeyPage(t *testing.T) {
 		{"run.md", run, "Print key.md whole: the person sends the key on a private page, never through you, while you wait as item 4 says"},
 		{"run.md", run, "(key.md's message while a key is awaited)"},
 		{"run.md", run, "read the test first and go by what it says, not by their word or the clock"},
-		{"run.md", run, "**`skip`** means no key this time"},
-		{"run.md", run, "keep waiting instead: the test ends by itself when the key's hour is over"},
+		{"run.md", run, "**`skip`** means no key this time: `touch \"$TMP/skip\"`"},
+		{"run.md", run, "post nothing yet"},
+		{"key.md", key, "if `wait.sh` isn't still running, start it again"},
+		{"run.md", run, "keep waiting, since the test ends by itself when the key's hour is over"},
 		{"key.md", key, "Never open the page, run these commands, read the key or ask for it in chat"},
 		{"key.md", key, "always show all of it, exactly as returned, never hidden, shortened or described"},
 		{"key.md", key, "Never suggest a made-up key"},
@@ -1054,7 +1056,7 @@ sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
 		}
 	}
 	env := append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"), "CURL_CA_BUNDLE="+ca, "CURL_HOME="+dir, "HOME="+dir, "K=left-over-value",
-		"SHELLOPTS=xtrace:allexport", "NO_PROXY=", "no_proxy=", "HTTPS_PROXY=http://127.0.0.1:1", "https_proxy=http://127.0.0.1:1", "ALL_PROXY=http://127.0.0.1:1")
+		"SHELLOPTS=xtrace:allexport:errexit:nounset", "NO_PROXY=", "no_proxy=", "HTTPS_PROXY=http://127.0.0.1:1", "https_proxy=http://127.0.0.1:1", "ALL_PROXY=http://127.0.0.1:1")
 	run := func(base, key string, terminal bool) (string, error) {
 		requests, body = 0, nil
 		line := strings.Replace(command, "<key_page_url>", base+"/keys/a", 1)
@@ -1084,10 +1086,15 @@ sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
 	if out, err := run(srv.URL, "made-up_piped_key\n", false); err == nil || requests != 0 || !strings.Contains(out, "Nothing sent: run this in your own terminal window.") {
 		t.Errorf("no terminal: err %v, %d requests, printed %q; want a failure that sends nothing and says so", err, requests, out)
 	}
+	for name, typed := range map[string]string{"only Enter": "", "Ctrl-D": "\x04"} {
+		if out, err := run(srv.URL, typed, true); err == nil || requests != 0 || !strings.Contains(out, "Nothing sent: no key was entered.") {
+			t.Errorf("%s: err %v, %d requests, printed %q; want a failure that sends nothing and says so", name, err, requests, out)
+		}
+	}
 	if out, err := run(plain.URL, "made-up_test_key", true); err == nil || requests != 0 {
 		t.Errorf("an http link: err %v, %d requests, printed %q; want a failure that sends nothing", err, requests, out)
 	}
-	location = plain.URL + "/elsewhere"
+	location = srv.URL + "/elsewhere"
 	if out, _ := run(srv.URL, "made-up_test_key", true); requests != 1 {
 		t.Errorf("a redirect: %d requests, printed %q; want it not followed", requests, out)
 	}
@@ -1224,7 +1231,7 @@ func TestSkillSendKey(t *testing.T) {
 }
 
 // TestSkillWait runs wait.sh as it is against a stand-in for the service: it ends when a part finishes, when the
-// key arrives and when the test ends (with all, only when the test ends or only the key is missing), asks only for what's new and never past its time limit, says so when it
+// key arrives and when the test ends (with all, only when the test ends; after skip, when only the key is missing), asks only for what's new and never past its time limit, says so when it
 // can't read the test and keeps the last good read, and reads the results with jq or without it.
 func TestSkillWait(t *testing.T) {
 	for _, tool := range []string{"sh", "curl", "python3"} {
@@ -1320,10 +1327,25 @@ func TestSkillWait(t *testing.T) {
 			n := 0
 			_, keyed := setup(t, path, func(w http.ResponseWriter, _ *http.Request) {
 				n++
-				_, _ = io.WriteString(w, []string{read(2, "running", "done", "running", "queued", `{"state":"awaiting"}`), reads[2]}[min(n, 2)-1])
+				_, _ = io.WriteString(w, reads[min(n, len(reads))-1])
 			})
-			if out, err := keyed("all"); err != nil || !strings.HasPrefix(out, "a part finished: ") || !strings.Contains(out, "\nonly the key is missing: ") {
-				t.Errorf("wait.sh all, with a key awaited, printed %q (%v), want it to end when only the key is missing", out, err)
+			if out, err := keyed("all"); err != nil || !regexp.MustCompile(`^a part finished: .*\na part finished: .*\nthe key arrived: .*\nthe test ended: .*\n$`).MatchString(out) {
+				t.Errorf("wait.sh all, with a key, printed %q (%v), want it to go on past the parts until the key arrives and the test ends", out, err)
+			}
+			for _, limit := range []string{"60", "all"} {
+				skipped, skip := setup(t, path, func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, reads[2]) })
+				if err := os.WriteFile(filepath.Join(skipped, "skip"), nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if out, err := skip(limit); err != nil || !strings.HasPrefix(out, "only the key is missing: ") {
+					t.Errorf("wait.sh %s after skip printed %q (%v), want it to end once find and pick have", limit, out, err)
+				}
+			}
+			_, early := setup(t, path, func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = io.WriteString(w, read(3, "running", "done", "queued", "queued", `{"state":"sealed"}`))
+			})
+			if out, err := early("60"); err != nil || !regexp.MustCompile(`^the key arrived: .*\na part finished: .*\n$`).MatchString(out) {
+				t.Errorf("a key there at the first read, and a part done: printed %q (%v), want a line for each", out, err)
 			}
 			n = 0
 			_, all := setup(t, path, func(w http.ResponseWriter, _ *http.Request) {

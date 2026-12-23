@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="880" height="146" viewBox="0 0 880 146" role="img" aria-labelledby="t d">
   <title id="t">Hosted free test flow</title>
-  <desc id="d">Four-step self-serve flow: 1. Paste one prompt in your coding agent; 2. Map your public docs, API, and MCP read-only for $0 and confirm owner consent; 3. Hosted runs Claude Code and Codex, with optional terminal-only test-key upload; 4. Cross-check findings against your repo, publish a private report link, and apply the top fix.</desc>
+  <desc id="d">Four-step self-serve flow: 1. Paste one prompt in your coding agent; 2. Map your public docs, API, and MCP read-only for $0 and confirm owner consent; 3. Hosted runs Claude Code and Codex, with optional test key sent on a private page; 4. Cross-check findings against your repo, publish a private report link, and apply the top fix.</desc>
   <style>
     svg { font-family: "Geist", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; }
     /* Signal Light (in sync with standardax.com tokens.css) */

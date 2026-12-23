@@ -49,9 +49,12 @@ while l=$(left); [ "$l" -gt 15 ]; do
   was=$(cat keystate 2>/dev/null); echo "$3" > keystate
   fin=$(($(printf '%s' "$parts" | grep -oE '"(done|failed)"' | wc -l)))
   case $2 in done|failed) echo 0 > since; echo "the test ended: $parts. Next, before you open report.json, print results.md down to its last line, End of results.md, with an output limit of at least 10,000 tokens: cat \"\$D/results.md\""; exit 0 ;; esac
-  case $was,$3 in awaiting,sealed|awaiting,deleted) echo "the key arrived: $parts"; [ "$all" ] || exit 0 ;; esac
-  [ "$all,$3" = 1,awaiting ] && [ "$fin" -ge 2 ] && { echo "only the key is missing: $parts. Next: \"When only the key is missing\""; exit 0; }
-  [ "$fin" -gt "$(saved parts)" ] && { echo "$fin" > parts; echo "a part finished: $parts"; [ "$all" ] || exit 0; }
+  # Nothing more comes without the key when they said skip, or when this session didn't show them the page.
+  [ "$3" = awaiting ] && [ "$fin" -ge 2 ] && { [ "$link" ] || [ -e skip ]; } && { echo "only the key is missing: $parts. Next: \"When only the key is missing\""; exit 0; }
+  news=
+  case $was,$3 in ,sealed|,deleted|awaiting,sealed|awaiting,deleted) news=1; echo "the key arrived: $parts" ;; esac
+  [ "$fin" -gt "$(saved parts)" ] && { news=1; echo "$fin" > parts; echo "a part finished: $parts"; }
+  [ -z "$news" ] || [ "$all" ] || exit 0
   pause $gap || break
 done
 [ -n "$parts" ] || { echo "can't read the test: HTTP $code"; exit 1; }
