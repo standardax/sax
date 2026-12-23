@@ -54,9 +54,9 @@ Many coding agents replace or hide text written before a tool call, a question t
 2. Write the message as your reply, with its reply words at the end.
 3. End your turn. Call no tool after it, and no question tool with it.
 
-Use the question tool only when the question and its options hold everything the person needs: the goal, context, code, key, config and consent questions.
+Use a question tool only when it waits for the answer, and the question and its options hold everything the person needs: the goal, config and consent questions.
 
-**Reading the reply.** Every choice has a number and a word, so a person on a phone can send one character. Both are shortcuts, not a command line: take any clear answer in the person's own words ("yes", "looks good", "the second one"). A number means the list in your last message. A question about the message isn't an answer: reply, then show the reply words again. Ask again when it's unclear. Silence or a headless run is never a yes.
+**Reading the reply.** Every choice has a number and a word, so a person on a phone can send one character. Both are shortcuts, not a command line: take any clear answer in the person's own words ("yes", "looks good", "the second one"). When the choice is with or without a test key, a plain yes doesn't say which: ask. A number means the list in your last message. A question about the message isn't an answer: reply, then show the reply words again. Ask again when it's unclear. Silence or a headless run is never a yes.
 
 ### How they look
 

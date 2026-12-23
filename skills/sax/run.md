@@ -12,37 +12,48 @@ The [sax skill](https://raw.githubusercontent.com/standardax/sax/main/skills/sax
 ```sh
 #!/bin/sh
 # Waits for a part of the free test to finish. Safe to stop and to run again.
+end=$(($(date +%s) + ${1:-540}))
 cd "$(dirname "$0")" || exit 1
 umask 077
-get() { # one value of report.json, such as data.status
-  if command -v jq >/dev/null 2>&1; then jq -c ".$1" report.json; else python3 -c 'import json, sys
-v = json.load(open("report.json"))
-for k in sys.argv[1].split("."): v = (v or {}).get(k)
-print(json.dumps(v, separators=(",", ":")))' "$1"; fi
+command -v jq >/dev/null 2>&1 || python3 -c 'import json' 2>/dev/null || { echo "can't wait: this needs jq or python3"; exit 1; }
+parse() { # the version, state, key state and parts of a read, on one line
+  if command -v jq >/dev/null 2>&1; then
+    jq -r '.data | [.version, .state, (.key.state // "none"), (.status | tojson)] | map(tostring) | join(" ")' next.json
+  else python3 -c 'import json
+d = json.load(open("next.json"))["data"]
+print(d["version"], d["state"], (d.get("key") or {}).get("state"), json.dumps(d["status"], separators=(",", ":")))'
+  fi 2>/dev/null
 }
-end=$(($(date +%s) + ${1:-540})); bad=0
-while [ "$(date +%s)" -lt "$end" ]; do
-  code=$(curl -sS -m 75 -H @read.h -o next.json -w '%{http_code}' "$(cat url)?wait=50&since=$(cat since 2>/dev/null || echo 0)")
-  case $code in
-    200) mv next.json report.json; bad=0 ;;
-    429|503) sleep 15; continue ;;
-    *) bad=$((bad + 1)); [ "$bad" -ge 3 ] && { echo "can't read the test: HTTP $code"; exit 1; }; sleep 60; continue ;;
+saved() { n=$(cat "$1" 2>/dev/null); case $n in ''|*[!0-9]*) n=0 ;; esac; echo "$n"; }
+bad=0 parts=
+while left=$((end - $(date +%s))); [ "$left" -gt 15 ]; do
+  hold=$((left - 10)); [ "$hold" -gt 50 ] && hold=50
+  code=$(curl -sS -m $((hold + 10)) -H @read.h -o next.json -w '%{http_code}' "$(cat url)?wait=$hold&since=$(saved since)" 2>/dev/null)
+  set -- none
+  [ "$code" = 200 ] && set -- $(parse)
+  case $1 in ''|*[!0-9]*) # not a read: busy, refused, unreachable or cut short
+    bad=$((bad + 1))
+    case $code in 401|403|404|410) bad=3 ;; esac
+    [ "$bad" -ge 3 ] && break
+    [ "$left" -gt 40 ] && sleep 20
+    continue ;;
   esac
-  get data.version > since
-  status=$(get data.status)
-  case $(get data.state) in '"done"'|'"failed"') echo "the test ended: $status. Next: cat results.md, all of it, before you open report.json"; exit 0 ;; esac
-  n=$(($(printf '%s' "$status" | grep -oE '"(done|failed)"' | wc -l)))
-  [ "$n" -gt "$(cat parts 2>/dev/null || echo 0)" ] && { echo "$n" > parts; echo "a part finished: $status"; exit 0; }
-  [ "$n" -ge 2 ] && [ "$(get data.key.state)" = '"awaiting"' ] && { echo "only the key is missing: $status. Next: item 7"; exit 0; }
+  bad=0 parts=$4
+  mv next.json report.json; echo "$1" > since
+  fin=$(($(printf '%s' "$parts" | grep -oE '"(done|failed)"' | wc -l)))
+  case $2 in done|failed) echo 0 > since; echo "the test ended: $parts. Next: cat results.md, all of it, before you open report.json"; exit 0 ;; esac
+  [ "$3" = awaiting ] && [ "$fin" -ge 2 ] && { echo "only the key is missing: $parts. Next: item 7"; exit 0; }
+  [ "$fin" -gt "$(saved parts)" ] && { echo "$fin" > parts; echo "a part finished: $parts"; exit 0; }
   sleep 2
 done
-echo "still running: $(get data.status)"
+[ "$bad" -gt 0 ] && { echo "can't read the test: HTTP $code"; exit 1; }
+echo "still running: $parts"
 ```
 
-   It ends when a part finishes, when the test ends, or after 9 minutes, and leaves the newest results in `$TMP/report.json`. Run the same command again until it says the test ended:
+   It ends when a part finishes, when the test ends, or after 9 minutes, and leaves the newest results in `$TMP/report.json`. Stopping it loses nothing. Run the same command again until it says the test ended. When it says it can't read the test, wait a minute first, and after 3 times in a row go to "When it can't start or can't be read" below:
 
-   - **Your harness starts a new turn by itself when a background command ends** (Claude Code and Antigravity do): do the work in item 5 first, then run `sh "$TMP/wait.sh"` in the background and end your turn. The person gets their session back, and you're woken for each part. Never do this when you aren't sure you'll be woken: the test would finish with nobody told.
-   - **Otherwise** (Codex, a headless run), stay in the turn and run it in the foreground. When your shell tool stops a command at a time limit, pass a number of seconds below that limit, at most 170, the same one every time (`sh "$TMP/wait.sh" 100`), so the person sees a line every few minutes.
+   - **Your harness starts a new turn by itself when a background command ends** (Claude Code and Antigravity do): do the work in item 5 first, then run `sh "$TMP/wait.sh"` in the background, with the longest time limit your tool takes, and end your turn. The person gets their session back, and you're woken for each part. Never do this when you aren't sure you'll be woken: the test would finish with nobody told.
+   - **Otherwise** (Codex, a headless run), stay in the turn and run it in the foreground. When your shell tool stops a command at a time limit, pass that limit less a few seconds, at most 170, the same number every time (it always ends by then) (`sh "$TMP/wait.sh" 100`), so the person sees a line every few minutes.
 
    Each time it ends, say so in one line (`report-words`: no raw case IDs, internal field names, or zero counts except the whole `ready-up-to-auth` sentence). `still running` needs a line only in the foreground, naming what's still running. Show `not_run` once as `"not tested"`. If every case says a host didn't answer, allow hosts and re-read before showing. If a stage contradicts step 1, show it as-is and say step 6 checks it. After about 25 minutes altogether, or on "stop", go on with the stages that landed.
 5. **Meanwhile,** read what the plan said you'd read: the code, and the totals from each source it named. Hold their data in memory only: write none to files, print no raw records or personal data.
@@ -114,7 +125,7 @@ What the latest test asked is in `last-test.json`, so `check again` can repeat i
 
 - **Refused (`400`/`413`/`415` from `hosted-start`):** say in plain words what was refused, then fix that field and retry once, only when the fix leaves the approved test as it was (a format, a missing `[]`, a limit on a name). When it changes what is tested or sent (a target, a task, a prompt, a config value, a key's scope), show the plan again with what changed and wait for their yes. Their answer about owning the product still holds (step 4).
 - **Unavailable before the plan** (`hosted-status` failed twice or said `open: false`, `caller_can_start: false` or `domain_can_start: false`): the plan was the find test's own, and their yes covers it. Say so in one line, write `sax/AGENTS.md` (`"hosted unavailable"`; ignore rules first, [names.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/names.md#files)), read [local.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/local.md) and run `find-test` only.
-- **Unavailable after their yes** (`hosted-start` failed with `429`/`503`, or `hosted-report` failed 3 times a minute apart with no stage landed): the plan they approved didn't install anything. Say what happened and when the free test opens again, then ask, as its own question, whether to check their public pages from this machine meanwhile: it installs sax outside the project and writes `sax/`. On a yes, go on as in the item above; on a no, end with `try later`. When some stages landed, keep them and go on to step 6 instead.
+- **Unavailable after their yes** (`hosted-start` failed with `429`/`503`, or `wait.sh` couldn't read the test 3 times in a row with no stage landed): the plan they approved didn't install anything. Say what happened and when the free test opens again, then ask, as its own question, whether to check their public pages from this machine meanwhile: it installs sax outside the project and writes `sax/`. On a yes, go on as in the item above; on a no, end with `try later`. When some stages landed, keep them and go on to step 6 instead.
 - **Either way,** save the wait for step 7 (`hosted-status`'s larger of `retry_after` and `caller_retry_after`; `hosted-start`'s `error.retry_after_seconds`), and end on step 7's closing message (its "Hosted unavailable" rows), never on the find test's summary.
 
 Next: [results.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/results.md).

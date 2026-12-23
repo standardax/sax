@@ -54,7 +54,7 @@ A yes that leaves something out ("go, but skip the analytics") is a yes to the r
 
 Offer the choice when at least one task needs the product's key and `hosted-key` is open, to everyone, not only engineers. The plan's **Test key** line says, before they choose, what a test without one can't show, and what choosing one attests: it's a sandbox or test-mode key, or one for an account our agents may create, change and delete things in (a separate, empty one is safest); never a production key, since we can only refuse keys that look like one; and never pasted in chat. When you know where the docs say to create one, name that page.
 
-- **`go with a key`** comes first (recommended): they paste it in their own terminal after the ownership question, you never see it, and it's deleted after the test. Only the person's own words start a keyed test: never choose it for them. A bare `go` when both are offered doesn't say which: ask only that, in one line.
+- **`go with a key`** comes first (recommended): they paste it in their own terminal after the ownership question, you never see it, and it's deleted after the test. Only the person's own words start a keyed test: never choose it for them. A plain yes when both are offered (`go`, "yes", "looks good", "go, but skip the analytics") doesn't say which: ask only that, in one line.
 - **`go without a key`:** agents stop at the first call that needs one. A keyed test whose key never arrives doesn't run `use` at all, which shows less than this, so someone who still has to find a key picks this one or fetches it first. On Windows, sending a key needs WSL or Git Bash (neither command runs in PowerShell or `cmd`): for someone without one, put this first.
 - **The prompt already named a variable as a test or sandbox key and told you to use it:** offer plain `go`, and say in the Test key line that it uses that one.
 - A production key, or one they're unsure about, is never used in the free test (go on without one). When the product has no test mode, a key for any account the person says our agents may use this way counts too (a new, empty one is safest).
@@ -88,7 +88,7 @@ Free · about 15 minutes · **nothing has started**
 
 **Reply with a number or a word:**
 
-1. `go`: I'll ask whether you own the product, then start
+1. `go`: <"I'll ask whether you own the product, then start", or "I'll start" when they've already answered>
 2. `everything`: every word of the plan
 3. `change`: tell me what to change
 4. `stop`: nothing runs and nothing is written
@@ -97,7 +97,7 @@ Free · about 15 minutes · **nothing has started**
 When a task needs the product's key ("The test key" above says when), the first line becomes two, and the rest move down:
 
 ```markdown
-1. `go with a key`: I'll ask whether you own the product, then you paste the key in your own terminal. I never see it
+1. `go with a key`: <"I'll ask whether you own the product, then" unless they've already answered> you paste the key in your own terminal. I never see it
 2. `go without a key`: agents stop at the first call that needs one, so you won't learn whether real calls work
 ```
 
@@ -119,6 +119,7 @@ Free · runs on this machine · **nothing has started**
 
 I'll check whether agents can find and read your public pages. **Whether they pick you or can use you isn't tested:** <why, and when the free test opens again>.
 
+- **I'll read:** <the same line as the full plan's, when there's code or a source to read>
 - **Nothing goes to Standard AX,** and there's no report page
 - **I'll write:** a `sax/` folder here <", kept out of git" in a public repository>, and install sax outside this project
 

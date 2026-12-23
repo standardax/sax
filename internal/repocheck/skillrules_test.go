@@ -3,6 +3,7 @@ package repocheck
 import (
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -318,7 +320,7 @@ func TestSkillPlanBeforeConsent(t *testing.T) {
 		t.Errorf("the sax skill's plan at a glance is %d lines, want one screen (36 with its blank lines)", n)
 	}
 	find := skillLayout(t, "## Ready to check <product>'s public pages")
-	for _, want := range []string{"**Nothing goes to Standard AX,**", "isn't tested:**", "install sax outside this project", "1. `go`:", "2. `everything`:", "3. `change`:", "4. `stop`:"} {
+	for _, want := range []string{"**I'll read:**", "**Nothing goes to Standard AX,**", "isn't tested:**", "install sax outside this project", "1. `go`:", "2. `everything`:", "3. `change`:", "4. `stop`:"} {
 		if !strings.Contains(find, want) {
 			t.Errorf("the sax skill's plan for the find test alone leaves out %q", want)
 		}
@@ -627,6 +629,9 @@ func TestSkillOneReplyStarts(t *testing.T) {
 		"after a refused start, for `test with a key` and for `check again`",
 		"Their answer about owning the product still holds",
 		"use your question tool if it waits for the answer and gives it back to you",
+		"everything the person needs: the goal, config and consent questions.",
+		"A plain yes when both are offered",
+		"When the choice is with or without a test key, a plain yes doesn't say which: ask.",
 	} {
 		if !strings.Contains(skill, want) {
 			t.Errorf("the sax skill doesn't say %q", want)
@@ -649,9 +654,11 @@ func TestSkillFailuresStayHonest(t *testing.T) {
 		{"skills/sax/SKILL.md", "only if `data.state` is `done` or `failed`"},
 		{"skills/sax/SKILL.md", "If it shows a hosted test **in progress**, whatever files are there"},
 		{"skills/sax/SKILL.md", "when they're ready, call `hosted-status` again"},
+		{"skills/sax/SKILL.md", "When they couldn't be posted, or changed since, name `sax/report.md` too"},
+		{"skills/sax/names.md", "ask before you install sax for the local `find-test`"},
 		{"skills/sax/names.md", "retry once by yourself only for a fix that leaves the approved test as it was"},
 		{"skills/sax/local.md", "With no tasks, write only `sax/pick.yaml`"},
-		{"skills/sax/local.md", "With no tasks, run only `estimate` for `pick-test`"},
+		{"skills/sax/local.md", "With no tasks, run `<sax>/.bin/sax doctor --for pick --config sax/pick.yaml` and `estimate` for `pick-test`"},
 	} {
 		if !strings.Contains(skillText(t, c.file), c.want) {
 			t.Errorf("%s doesn't say %q", c.file, c.want)
@@ -797,8 +804,8 @@ func TestSkillKeyPasteLink(t *testing.T) {
 }
 
 // TestSkillWait runs run.md's wait.sh as written against a stand-in for the service: it ends when a part finishes, when
-// only the key is missing and when the test ends, asks only for what's new, keeps the token off its command line, and
-// reads the results with jq or without it.
+// only the key is missing and when the test ends, asks only for what's new and never past its time limit, says so when it
+// can't read the test and keeps the last good read, and reads the results with jq or without it.
 func TestSkillWait(t *testing.T) {
 	for _, tool := range []string{"sh", "curl", "python3"} {
 		if _, err := exec.LookPath(tool); err != nil {
@@ -813,63 +820,133 @@ func TestSkillWait(t *testing.T) {
 	if strings.Contains(m[1], "Bearer") {
 		t.Error("wait.sh names the token's header: it stays in read.h")
 	}
-	// A PATH without jq, so the python3 branch runs.
-	noJQ := t.TempDir()
-	for _, tool := range []string{"sh", "curl", "python3", "date", "dirname", "cat", "mv", "grep", "wc", "sleep"} {
-		p, err := exec.LookPath(tool)
-		if err != nil {
-			t.Skipf("%s isn't installed", tool)
+	// tools is a PATH without jq, with python3 or a stub that fails, as macOS's is before its developer tools are installed.
+	tools := func(t *testing.T, stub bool) string {
+		dir := t.TempDir()
+		for _, tool := range []string{"sh", "curl", "python3", "date", "dirname", "cat", "mv", "grep", "wc", "sleep"} {
+			p, err := exec.LookPath(tool)
+			if err != nil {
+				t.Skipf("%s isn't installed", tool)
+			}
+			if stub && tool == "python3" {
+				err = os.WriteFile(filepath.Join(dir, tool), []byte("#!/bin/sh\necho no developer tools >&2\nexit 1\n"), 0o700)
+			} else {
+				err = os.Symlink(p, filepath.Join(dir, tool))
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
 		}
-		if err := os.Symlink(p, filepath.Join(noJQ, tool)); err != nil {
+		return dir
+	}
+	// setup is a test's temp folder, with a space in its name, and what runs wait.sh in it.
+	setup := func(t *testing.T, path string, serve http.HandlerFunc) (string, func(limit string) (string, error)) {
+		srv := httptest.NewServer(serve)
+		t.Cleanup(srv.Close)
+		dir := filepath.Join(t.TempDir(), "a folder")
+		if err := os.Mkdir(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
+		for f, text := range map[string]string{"wait.sh": m[1], "read.h": "Authorization: Bearer made-up\n", "url": srv.URL + "/v1/tests/t1"} {
+			if err := os.WriteFile(filepath.Join(dir, f), []byte(text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return dir, func(limit string) (string, error) {
+			cmd := exec.Command("sh", filepath.Join(dir, "wait.sh"), limit)
+			cmd.Env = []string{"PATH=" + path, "HOME=" + dir}
+			out, err := cmd.CombinedOutput()
+			return string(out), err
+		}
 	}
-	paths := map[string]string{"without jq": noJQ}
+	read := func(version int, state, find, pick, use, key string) string {
+		return fmt.Sprintf(`{"data":{"version":%d,"state":%q,"status":{"find":%q,"pick":%q,"use":%q},"key":%s}}`, version, state, find, pick, use, key)
+	}
+	paths := map[string]string{"without jq": tools(t, false)}
 	if _, err := exec.LookPath("jq"); err == nil {
 		paths["with jq"] = os.Getenv("PATH")
 	}
 	for name, path := range paths {
 		t.Run(name, func(t *testing.T) {
 			reads := []string{
-				`{"data":{"version":1,"state":"running","status":{"find":"running","pick":"queued","use":"queued"},"key":null}}`,
-				`{"data":{"version":2,"state":"running","status":{"find":"done","pick":"running","use":"queued"},"key":{"state":"awaiting"}}}`,
-				`{"data":{"version":3,"state":"running","status":{"find":"done","pick":"done","use":"queued"},"key":{"state":"awaiting"}}}`,
-				`{"data":{"version":3,"state":"running","status":{"find":"done","pick":"done","use":"queued"},"key":{"state":"awaiting"}}}`,
-				`{"data":{"version":4,"state":"done","status":{"find":"done","pick":"done","use":"done"},"key":{"state":"deleted"}}}`,
+				read(1, "running", "running", "queued", "queued", "null"),
+				read(2, "running", "done", "running", "queued", `{"state":"awaiting"}`),
+				read(3, "running", "done", "done", "queued", `{"state":"awaiting"}`),
+				read(4, "running", "done", "done", "running", `{"state":"sealed"}`),
+				read(5, "done", "done", "done", "done", `{"state":"deleted"}`),
 			}
 			var since []string
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Header.Get("Authorization") != "Bearer made-up" || r.URL.Path != "/v1/tests/t1" || r.URL.Query().Get("wait") != "50" {
+			dir, run := setup(t, path, func(w http.ResponseWriter, r *http.Request) {
+				if n, err := strconv.Atoi(r.URL.Query().Get("wait")); r.Header.Get("Authorization") != "Bearer made-up" || r.URL.Path != "/v1/tests/t1" || err != nil || n < 5 || n > 50 {
 					w.WriteHeader(http.StatusUnauthorized)
 					return
 				}
 				since = append(since, r.URL.Query().Get("since"))
 				_, _ = io.WriteString(w, reads[min(len(since), len(reads))-1])
-			}))
-			defer srv.Close()
-			dir := filepath.Join(t.TempDir(), "a folder")
-			if err := os.Mkdir(dir, 0o700); err != nil {
-				t.Fatal(err)
-			}
-			for f, text := range map[string]string{"wait.sh": m[1], "read.h": "Authorization: Bearer made-up\n", "url": srv.URL + "/v1/tests/t1"} {
-				if err := os.WriteFile(filepath.Join(dir, f), []byte(text), 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			for i, want := range []string{"a part finished: ", "a part finished: ", "only the key is missing: ", "the test ended: "} {
-				cmd := exec.Command("sh", filepath.Join(dir, "wait.sh"), "60")
-				cmd.Env = []string{"PATH=" + path, "HOME=" + dir}
-				out, err := cmd.CombinedOutput()
-				if err != nil || !strings.HasPrefix(string(out), want) || strings.Count(string(out), "\n") != 1 {
+			})
+			for i, want := range []string{"a part finished: ", "only the key is missing: ", "a part finished: ", "the test ended: "} {
+				if out, err := run("60"); err != nil || !strings.HasPrefix(out, want) || strings.Count(out, "\n") != 1 {
 					t.Fatalf("run %d printed %q (%v), want one line starting %q", i+1, out, err, want)
 				}
 			}
-			if got, want := strings.Join(since, " "), "0 1 2 3 3"; got != want {
+			if got, want := strings.Join(since, " "), "0 1 2 3 4"; got != want {
 				t.Errorf("wait.sh asked since %q, want %q", got, want)
 			}
 			if b, err := os.ReadFile(filepath.Join(dir, "report.json")); err != nil || string(b) != reads[4] {
 				t.Errorf("wait.sh left report.json as %q (%v), want the last read", b, err)
 			}
+
+			for _, c := range []struct {
+				name, body string
+				status     int
+			}{
+				{"refused", `{"error":{}}`, http.StatusUnauthorized},
+				{"busy", `{"error":{}}`, http.StatusServiceUnavailable},
+				{"cut short", `{"data":{"version":9,"state":"done","sta`, http.StatusOK},
+				{"another page", "<html>Sign in</html>", http.StatusOK},
+				{"no data", `{}`, http.StatusOK},
+			} {
+				t.Run(c.name, func(t *testing.T) {
+					dir, run := setup(t, path, func(w http.ResponseWriter, r *http.Request) {
+						w.WriteHeader(c.status)
+						_, _ = io.WriteString(w, c.body)
+					})
+					for f, text := range map[string]string{"report.json": reads[1], "since": "2\n", "parts": ""} {
+						if err := os.WriteFile(filepath.Join(dir, f), []byte(text), 0o600); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if out, err := run("30"); err == nil || out != fmt.Sprintf("can't read the test: HTTP %d\n", c.status) {
+						t.Errorf("wait.sh printed %q (%v), want it to fail and say it can't read the test", out, err)
+					}
+					report, _ := os.ReadFile(filepath.Join(dir, "report.json"))
+					since, _ := os.ReadFile(filepath.Join(dir, "since"))
+					if string(report) != reads[1] || string(since) != "2\n" {
+						t.Errorf("a failed read changed the last good one: report.json %q, since %q", report, since)
+					}
+				})
+			}
+
+			t.Run("time limit", func(t *testing.T) {
+				longest := 0
+				_, run := setup(t, path, func(w http.ResponseWriter, r *http.Request) {
+					n, _ := strconv.Atoi(r.URL.Query().Get("wait"))
+					longest = max(longest, n)
+					_, _ = io.WriteString(w, reads[0])
+				})
+				if out, err := run("20"); err != nil || !strings.HasPrefix(out, "still running: ") {
+					t.Errorf("wait.sh printed %q (%v), want still running", out, err)
+				}
+				if longest > 10 {
+					t.Errorf("wait.sh asked the service to hold a read for %d seconds of a 20-second limit", longest)
+				}
+			})
 		})
 	}
+	t.Run("no jq or python3", func(t *testing.T) {
+		_, run := setup(t, tools(t, true), func(http.ResponseWriter, *http.Request) {})
+		if out, err := run("30"); err == nil || !strings.HasPrefix(out, "can't wait: ") {
+			t.Errorf("wait.sh printed %q (%v), want it to fail and say what it needs", out, err)
+		}
+	})
 }
