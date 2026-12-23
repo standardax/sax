@@ -1260,17 +1260,20 @@ func TestSkillWait(t *testing.T) {
 	// A test picked up without its temp folder: run.md's command prints the report's address first, reads it without a
 	// token, and shows no more of it.
 	for name, c := range map[string]struct {
-		saved string
+		saved string   // after the stand-in's address, or as it is after "="
 		reads []string // an empty one is a bad read
 		want  string
 	}{
-		"done at once":            {"/r/sax_fl_made-up", []string{read(9, "done", "done", "done", "done", "null")}, "^the test ended: .*\n$"},
-		"still running":           {"/r/sax_fl_made-up", []string{read(1, "running", "running", "queued", "queued", "null"), read(9, "failed", "done", "done", "failed", "null")}, "^the test ended: .*\n$"},
-		"only the key is missing": {"/r/sax_fl_made-up", []string{read(3, "running", "done", "done", "queued", `{"state":"awaiting"}`)}, "^only the key is missing: .*\n$"},
-		"two bad reads":           {"/r/sax_fl_made-up", []string{"", "", read(9, "done", "done", "done", "done", "null")}, "^the test ended: .*\n$"},
-		"every read is bad":       {"/r/sax_fl_made-up", []string{"", "", "", ""}, "^can't read the test: HTTP 503\n$"},
-		"no saved address":        {"", nil, ""},
-		"something else is saved": {"/r/a \"b\"\n-o x", nil, ""},
+		"done at once":             {"/r/sax_fl_made-up", []string{read(9, "done", "done", "done", "done", "null")}, "^the test ended: .*\n$"},
+		"still running":            {"/r/sax_fl_made-up", []string{read(1, "running", "running", "queued", "queued", "null"), read(9, "failed", "done", "done", "failed", "null")}, "^the test ended: .*\n$"},
+		"only the key is missing":  {"/r/sax_fl_made-up", []string{read(3, "running", "done", "done", "queued", `{"state":"awaiting"}`)}, "^only the key is missing: .*\n$"},
+		"two bad reads":            {"/r/sax_fl_made-up", []string{"", "", read(9, "done", "done", "done", "done", "null")}, "^the test ended: .*\n$"},
+		"every read is bad":        {"/r/sax_fl_made-up", []string{"", "", "", ""}, "^can't read the test: HTTP 503\n$"},
+		"no saved address":         {"", nil, ""},
+		"something else is saved":  {"/r/a \"b\"\n-o x", nil, ""},
+		"a token is saved":         {"=sax_fl_made-up", nil, ""},
+		"a word is saved":          {"=pending", nil, ""},
+		"100 seconds, a part done": {"/r/sax_fl_made-up", []string{read(2, "running", "done", "running", "queued", "null"), read(9, "done", "done", "done", "done", "null")}, "^a part finished: .*\nthe test ended: .*\n$"},
 	} {
 		for tool, path := range map[string]string{"without jq": tools(t, false), "with jq": paths["with jq"]} {
 			if path == "" {
@@ -1304,8 +1307,12 @@ func TestSkillWait(t *testing.T) {
 				if err := os.Mkdir(filepath.Join(project, "sax"), 0o700); err != nil {
 					t.Fatal(err)
 				}
+				saved, raw := strings.CutPrefix(c.saved, "=")
+				if !raw {
+					saved = srv.URL + saved
+				}
 				if c.saved != "" {
-					if err := os.WriteFile(filepath.Join(project, "sax", "report-link.txt"), []byte(srv.URL+c.saved+"\n"), 0o600); err != nil {
+					if err := os.WriteFile(filepath.Join(project, "sax", "report-link.txt"), []byte(saved+"\n"), 0o600); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -1313,12 +1320,16 @@ func TestSkillWait(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				cmd := exec.Command("sh", "-c", skillCommand(t, "T=$(mktemp", "<that folder>", skill))
+				script := skillCommand(t, "T=$(mktemp", "<that folder>", skill)
+				if strings.HasPrefix(name, "100 seconds") {
+					script = strings.Replace(script, `/wait.sh" link`, `/wait.sh" link 100`, 1)
+				}
+				cmd := exec.Command("sh", "-c", script)
 				cmd.Dir, cmd.Env = project, []string{"PATH=" + bin + ":" + path, "HOME=" + tmp, "TMPDIR=" + tmp}
 				b, err := cmd.CombinedOutput()
 				out := string(b)
 				if len(c.reads) == 0 {
-					if err == nil || n != 0 || strings.Count(out, "\n") != 1 || !strings.Contains(out, "sax/report-link.txt") || strings.Contains(out, "/r/") {
+					if err == nil || n != 0 || strings.Count(out, "\n") != 1 || !strings.Contains(out, "sax/report-link.txt") || strings.Contains(out, "/r/") || strings.Contains(out, "made-up") || strings.Contains(out, "pending") {
 						t.Errorf("it printed %q (%v) after %d reads, want one line on the missing address", out, err, n)
 					}
 					return
@@ -1341,11 +1352,28 @@ func TestSkillWait(t *testing.T) {
 				if strings.Contains(string(used), "made-up") {
 					t.Errorf("the address shows in curl's arguments:\n%s", used)
 				}
-				if name == "still running" && !strings.Contains(string(used), "\n60\n") {
+				if len(c.reads) == 2 && !strings.Contains(string(used), "\n60\n") {
 					t.Errorf("it didn't wait a minute between two reads:\n%s", used)
 				}
 			})
 		}
+	}
+
+	// A run.md that's missing, or cut before wait.sh ends, runs nothing and says so.
+	for name, text := range map[string]string{"missing": "", "cut short": "```sh\n" + m[1][:len(m[1])/2]} {
+		t.Run("a run.md that's "+name, func(t *testing.T) {
+			dir := t.TempDir()
+			if text != "" {
+				if err := os.WriteFile(filepath.Join(dir, "run.md"), []byte(text), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cmd := exec.Command("sh", "-c", skillCommand(t, "T=$(mktemp", "<that folder>", dir))
+			cmd.Dir, cmd.Env = dir, []string{"PATH=" + tools(t, false), "TMPDIR=" + dir}
+			if out, err := cmd.CombinedOutput(); err == nil || !strings.HasSuffix(string(out), "run.md is missing or cut short: download it again\n") || strings.Contains(string(out), "saved address") {
+				t.Errorf("it printed %q (%v), want it to say run.md is cut", out, err)
+			}
+		})
 	}
 
 	// A clock that only sleep and curl move, to check every limit against a service that never answers in time.

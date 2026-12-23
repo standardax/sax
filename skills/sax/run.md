@@ -47,10 +47,11 @@ if [ "$limit" = link ]; then # a test picked up later, read at its report's addr
   link=$(cat sax/report-link.txt 2>/dev/null)
   case $link in
     '') echo "no saved address: sax/report-link.txt isn't here"; exit 1 ;;
-    *[!A-Za-z0-9._~:/?=%\&-]*) echo "sax/report-link.txt doesn't hold one address"; exit 1 ;;
+    *[!A-Za-z0-9._~:/?=%\&-]*) link= ;;
   esac
+  case $link in https://?*|http://?*) ;; *) echo "sax/report-link.txt doesn't hold one address"; exit 1 ;; esac
   printf "The person's report is at this address. Give it to them, in full:\n%s\n" "$link"
-  limit=${2:-all} gap=60 accept='Accept: application/json'
+  limit=${2:-1500} all=1 gap=60 accept='Accept: application/json'
 fi
 cd "$(dirname "$0")" || exit 1
 umask 077
@@ -113,10 +114,11 @@ echo "still running: $parts"
 From the project's root, with the folder you saved run.md in:
 
 ```sh
-T=$(mktemp -d "${TMPDIR:-/tmp}/sax-test.XXXXXX") && sed -n '/^#!\/bin\/sh/,/^echo "still running/p' "<that folder>/run.md" > "$T/wait.sh" && sh "$T/wait.sh" link
+T=$(mktemp -d "${TMPDIR:-/tmp}/sax-test.XXXXXX") && sed -n -e '/^#!\/bin\/sh/,/^echo "still running/p' -e '/^echo "still running/q' "<that folder>/run.md" > "$T/wait.sh"
+if grep -q '^echo "still running' "$T/wait.sh"; then sh "$T/wait.sh" link; else echo "run.md is missing or cut short: download it again"; false; fi
 ```
 
-It prints the report's address first, then waits like `wait.sh all` (5.4). In the background, read its first lines before you end your turn on the message below. Under a time limit, add it: `link 100`.
+It prints the report's address first, then waits like `wait.sh all` (5.4). In the background, read its first lines, then end your turn by telling them you found their test, with that address on its own line. Under a time limit, add it: `link 540` for Claude Code's background commands, `link 100` for a shorter one.
 
 ## While it runs
 
