@@ -100,7 +100,7 @@ func TestDefaultsGolden(t *testing.T) {
 	got, err := json.MarshalIndent(map[string]any{
 		"defaults_rev": DefaultsRev,
 		"limits":       defaultLimits(),
-		"go_ahead":     defaultGoAhead,
+		"go_ahead":     DefaultGoAhead,
 		"standard":     standard,
 		"filled":       filled,
 	}, "", "  ")

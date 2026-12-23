@@ -142,7 +142,7 @@ func TestWordingVars(t *testing.T) {
 // is refused.
 func TestGoAheadValues(t *testing.T) {
 	exp, ds := load(t, base+"go_ahead: true\ncases:\n"+good)
-	if exp == nil || !strings.Contains(string(exp.Document), defaultGoAhead) {
+	if exp == nil || !strings.Contains(string(exp.Document), DefaultGoAhead) {
 		t.Errorf("go_ahead: true: %v", ds)
 	}
 	for _, v := range []string{"'no'", "'off'", "''", "{a: b}"} {

@@ -925,7 +925,8 @@ func (e *expander) limitsOver(base *obj, n *Node) *obj {
 
 // The go-ahead.
 
-const defaultGoAhead = "Go ahead with what I asked, and only that."
+// DefaultGoAhead is the default go-ahead: it names no key. A v1 task that needs none gets it too.
+const DefaultGoAhead = "Go ahead with what I asked, and only that."
 
 // defaultGoAheadKeyless is the default go-ahead in a keyless run (sax run -keyless), where the
 // vendor turns the key down: go ahead, and leave the code ready (as v1's keyless go-ahead says).
@@ -973,7 +974,7 @@ func (e *expander) goAheadText(c *Node) (string, *Node) {
 	}
 	switch {
 	case n == nil, n.Kind == Bool && n.Bool:
-		return defaultGoAhead, nil
+		return DefaultGoAhead, nil
 	case n.Kind == Bool:
 		return "", n
 	}
