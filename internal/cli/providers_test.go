@@ -1,8 +1,11 @@
 package cli
 
 import (
+	"context"
 	"flag"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -179,5 +182,28 @@ func TestClassifierFlags(t *testing.T) {
 	key := "sk-ant-api03-" + strings.Repeat("Ab3", 12)
 	if _, err := parse("-classifier-model", key); err == nil || strings.Contains(err.Error(), key) {
 		t.Errorf("a key as the model: %v", err)
+	}
+}
+
+// A simulated user's message cut off at its limit is still sent; a call that gave no text is an
+// error saying why, so the run's notes do, never an empty message.
+func TestPersonaCutOffAndNoText(t *testing.T) {
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-api03-"+strings.Repeat("k", 40))
+	reply := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, reply) }))
+	defer srv.Close()
+	c := JudgeChoice{Provider: llm.Anthropic, Endpoint: srv.URL}
+	judge, err := c.Engine("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	say := c.Persona(judge)
+	reply = `{"content": [{"type": "text", "text": "Can it handle"}], "stop_reason": "max_tokens"}`
+	if out, err := say(context.Background(), "S", "U", 300); err != nil || out != "Can it handle" {
+		t.Errorf("a cut message: %q, %v", out, err)
+	}
+	reply = `{"content": [{"type": "thinking", "thinking": ""}], "stop_reason": "max_tokens"}`
+	if out, err := say(context.Background(), "S", "U", 300); err == nil || out != "" || !strings.Contains(err.Error(), "max_tokens") {
+		t.Errorf("no text: %q, %v", out, err)
 	}
 }

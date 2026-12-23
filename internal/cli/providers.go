@@ -224,6 +224,10 @@ func (c JudgeChoice) Persona(judge *llm.Engine) func(ctx context.Context, system
 			return "", fmt.Errorf("the judge's model can't write the persona: %w", err)
 		}
 		out, _, cerr := tm.Complete(judge.Counting(ctx), system, user, maxTokens)
+		var cut *llm.CutOffError
+		if errors.As(cerr, &cut) {
+			cerr = nil // the part of a message that was written is still the user's
+		}
 		return out, cerr
 	}
 }

@@ -950,6 +950,10 @@ func editorialType(name string, cands []pickCand, i int) string {
 func textClassifier(ctx context.Context, tm llm.TextModel) Classifier {
 	return func(system, user string) (string, llm.Usage, error) {
 		text, tok, err := tm.Complete(ctx, system, user, classifierMaxTokens)
+		var cut *llm.CutOffError
+		if errors.As(err, &cut) {
+			err = nil // read as it is: JSON cut short is an unreadable reply
+		}
 		// By model, as the judge's usage is: that's what prices it (UsageUSD). A call that failed
 		// with tokens counted (an answer cut short while it reasoned) was billed: its usage counts.
 		// One that failed with none (no answer, an error status) counts nothing.

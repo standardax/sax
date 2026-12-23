@@ -1075,7 +1075,7 @@ PickOutput is pick.json.
 | `cells` | array of object (`results.PickCell`) | each study, prompt, harness and mode's runs, aggregated |
 | `cost_usd` | number | what the pick runs and their classifying spent |
 | `classifier_model`, omitempty | string | ClassifierModel is the classifier's model this pick or -reclassify classified with (each classification.json names its own); empty in files from before it was recorded. |
-| `notes`, omitempty | array of string | what pick noted: unknown spend, refused memory-baseline calls |
+| `notes`, omitempty | array of string | what pick noted: unknown spend, memory-baseline calls refused or without a whole answer |
 | `estimate_usd`, omitempty | number or null | EstimateUSD is the estimate pick printed and checked its cap against before its runs started; nil when part of it was unknown, for a -reclassify, and in files from before it. |
 | `plan`, omitempty | array of object (`results.PickPlanned`) | Plan is every cell the run planned before it started, with the runs each makes at least: cells with no run are in it too, and every order of a head-to-head it ran one of (-study). -reclassify keeps the earlier pick.json's. Nil in files from before it (and from a -reclassify of one, or before -reclassify kept it). |
 

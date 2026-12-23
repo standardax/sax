@@ -31,7 +31,7 @@ measurement: the agent reads what the persona writes.
 
 **When it returns false**, Drive should stop following up: no model can write the message. That's always so in
 `manifest`'s and `validate`'s dry runs (they call no model), with a judge provider that only decides
-(`openai-decisions`, `gemini-decisions`, `jev`), when the judge's key isn't set, before Start, or when the call failed (the run's notes
+(`openai-decisions`, `gemini-decisions`, `jev`), when the judge's key isn't set, before Start, or when the call failed or gave no text (the run's notes
 say why). So the dry runs see the first turn only, and Drive stays deterministic: `validate` keeps passing.
 
 **Spend:** the persona's calls are priced with the judge's and counted in the run's `judge_usd` (and `cost_usd`),

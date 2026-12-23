@@ -45,9 +45,10 @@ type TextModel interface {
 	Name() string  // the provider
 	Model() string // its model
 	// Complete answers user under the system prompt, in at most maxTokens tokens, with the
-	// call's tokens; an error is a call that failed, an answer that couldn't be read, or a
-	// *NoAnswerError (the provider answered with no text, its tokens still given). Errors never
-	// carry the key.
+	// call's tokens; an error is a call that failed, an answer that couldn't be read, a
+	// *NoAnswerError (the provider answered with no text, its tokens still given) or a
+	// *CutOffError (the answer stopped before its end: the text so far and its tokens still
+	// given). Errors never carry the key.
 	Complete(ctx context.Context, system, user string, maxTokens int) (string, Tokens, error)
 	// CheckAuth is JudgeProvider.CheckAuth.
 	CheckAuth() error
@@ -293,6 +294,14 @@ type NoAnswerError struct{ Why string }
 
 // Error is why there's no answer.
 func (e *NoAnswerError) Error() string { return e.Why }
+
+// CutOffError is an answer that stopped before its end (its output limit, a safety stop partway),
+// given beside the text so far: a caller that needs the whole answer has none, one that can use a
+// part (errors.As) takes the text.
+type CutOffError struct{ Why string }
+
+// Error is why the answer stopped.
+func (e *CutOffError) Error() string { return e.Why }
 
 // KeyNotSetError is a provider's key reference with no value: an unset variable.
 type KeyNotSetError struct{ Ref string }

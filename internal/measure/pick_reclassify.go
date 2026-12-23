@@ -170,7 +170,7 @@ func Reclassify(ctx context.Context, w io.Writer, o PickConfig) (PickResult, err
 	out.Cells = pickFileCells(runs, o.evidenceIn(webs))
 	out.Plan = keepStops(o.RunDir, out.Cells)
 	out.SpentUSD = spent
-	out.Notes = reclassifyNotes(done, len(todo), spent, unpriced, stopped)
+	out.Notes = append(reclassifyNotes(done, len(todo), spent, unpriced, stopped), partialMemory(runs)...)
 	out.ClassifierModel = o.ClassifierModel
 	out.SchemaVersion = verdict.SchemaVersion
 	if err := writeJSON(filepath.Join(o.RunDir, "pick.json"), out); err != nil {

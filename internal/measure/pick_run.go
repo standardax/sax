@@ -840,7 +840,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 	notMade := 0         // runs whose agent or memory call failed (counted in after, under the scheduler's lock)
 	unreached := 0       // answers not classified because the classifier couldn't be reached
 	noBaseline := 0      // memory cells of a harness that has no memory baseline
-	otherIncomplete := 0 // runs incomplete but not by a cap's stop (counted in after): no CapStopped then
+	otherIncomplete := 0 // runs incomplete but not by a cap's stop, nor a memory call made without a whole answer (counted in after): no CapStopped then
 	// chosenModels count, by harness, the models a harness that chooses its own (Codex) used in
 	// its agent runs: its memory baseline asks the one it chose most.
 	chosenModels := map[string]map[string]int{}
@@ -890,7 +890,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 				unreached++
 				c.stopOnce("the classifier couldn't be reached") // its next answers couldn't be classified either
 			}
-			if pr.Incomplete != "" && !capRun && !mem.noBaseline {
+			if pr.Incomplete != "" && !capRun && !mem.noBaseline && !partAnswer(pr) {
 				otherIncomplete++
 			}
 			if refused && mem.noBaseline {
@@ -1314,13 +1314,14 @@ func memoryMaxCost(p price.Price, harness, model, prompt string) float64 {
 }
 
 // pickNotes are pick.json's notes on its runs: spend that's unknown and counts as $0 (agents',
-// the classifier's, memory baselines'), and memory-baseline calls refused before they were made.
+// the classifier's, memory baselines'), memory-baseline calls refused before they were made, and
+// those that gave no whole answer.
 func pickNotes(all []pickRun, refusedMem int) []string {
 	var notes []string
 	mem, agents, judged := 0, 0, 0
 	for _, r := range all {
 		switch {
-		case r.Mode == modeMemory && r.Unpriced && r.Incomplete == "":
+		case r.Mode == modeMemory && r.Unpriced && (r.Incomplete == "" || partAnswer(r)):
 			mem++
 		case r.Mode != modeMemory && r.Unpriced:
 			agents++
@@ -1341,7 +1342,21 @@ func pickNotes(all []pickRun, refusedMem int) []string {
 	if refusedMem > 0 {
 		notes = append(notes, fmt.Sprintf("%s refused, never made (each one's classification.json says why)", textfmt.Plural(refusedMem, "memory-baseline call")))
 	}
+	notes = append(notes, partialMemory(all)...)
 	return append(notes, plainFallbacks(all)...)
+}
+
+// partialMemory is the note on memory-baseline calls whose model gave no whole answer (derived from
+// the runs, so -reclassify keeps it), none without one.
+func partialMemory(all []pickRun) []string {
+	n := 0
+	for _, r := range all {
+		n += b2i(partAnswer(r))
+	}
+	if n == 0 {
+		return nil
+	}
+	return []string{fmt.Sprintf("%s gave no answer or one cut off, not counted (each one's classification.json says why)", textfmt.Plural(n, "memory-baseline call"))}
 }
 
 // plainFallbacks are the fallback notes the runs call for, once per study and harness in the
@@ -1362,6 +1377,16 @@ func plainFallbacks(all []pickRun) []string {
 
 // noSearchOf reports whether harness h has no web search of its own, so search falls back to plain.
 func noSearchOf(h string) bool { return harnessapi.WebSearch(h, false) == "off" }
+
+// noWholeAnswer starts the Incomplete of a memory-baseline run whose model answered with no text, or
+// with an answer cut off before its end: it's kept, and counted as no answer.
+const noWholeAnswer = "memory baseline: no whole answer: "
+
+// partAnswer reports whether r is such a run: its call was made and its spend counted, so it's no
+// failure.
+func partAnswer(r pickRun) bool {
+	return r.Mode == modeMemory && strings.HasPrefix(r.Incomplete, noWholeAnswer)
+}
 
 // memoryOutcome is how runMemory's call went: refused before it was made (no model, an
 // uncallable model, no price under a cap), failed, interrupted before it answered (skip), or not
@@ -1398,7 +1423,14 @@ func runMemory(ctx context.Context, call MemoryCaller, harness, keyEnv string, m
 	}
 	var out memoryOutcome
 	pr.Tokens = &tok
-	if err != nil {
+	var none *llm.NoAnswerError
+	var cut *llm.CutOffError
+	switch {
+	case errors.As(err, &none) || errors.As(err, &cut):
+		// The model answered, not in whole: a part of an answer may stop before its pick, so it's
+		// never classified. The call was made, so it isn't a failed one.
+		pr.Incomplete = noWholeAnswer + err.Error()
+	case err != nil:
 		pr.Incomplete = "memory baseline: " + err.Error()
 		out.failed = true
 	}
