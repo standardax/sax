@@ -119,6 +119,7 @@ When you hit one of those triggers, follow [docs/author](author/README.md) or
 
 ## Documentation map
 
+- **The method, with or without sax:** [How to test whether Claude Code and Codex can use your API](test-your-api-with-coding-agents.md)
 - **Hosted free test:** [docs/hosted.md](hosted.md) · [coding-agent skills](../skills/README.md)
 - **CLI and configs (`sax.yaml`, legacy `vendor.json`):** [docs/check](check/README.md) · [commands](check/commands.md) · [`sax.yaml`](check/config-v2.md) · [flags](check/flags.md) · [output](check/output.md) · [error codes](check/errors.md) · [checks](check/checks.md) · [fix](check/fix.md) · [spend](check/spend.md) · [standards](check/standards.md) · [legacy `vendor.json`](check/config.md) · [cases in `vendor.json`](check/config-suites.md)
 - **Go suites:** [docs/author](author/README.md) · [examples/notes](../examples/notes/suite.go) · [examples/ci](../examples/ci/README.md)
