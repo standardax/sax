@@ -41,8 +41,8 @@ const openaiReasoningRoom = 16384
 
 // Complete makes one Responses API call from the host, with room for reasoning besides
 // (openaiReasoningRoom). The key goes only in the authorization header, and errors are scrubbed
-// of it. An answer with no text is a NoAnswerError, and one the API doesn't mark completed a CutOffError,
-// each naming why.
+// of it. An answer with no text is a NoAnswerError, and one the API marks incomplete a CutOffError,
+// each naming why; a response that failed or was cancelled is a call that failed.
 func (o *openaiText) Complete(ctx context.Context, system, user string, maxTokens int) (string, Tokens, error) {
 	text, tok, why, err := o.complete(ctx, system, user, maxTokens)
 	switch {
@@ -74,7 +74,11 @@ func (o *openaiText) complete(ctx context.Context, system, user string, maxToken
 		return "", Tokens{}, "", ScrubErr(err, o.key.value)
 	}
 	var r struct {
-		Status            string `json:"status"`
+		Status string `json:"status"`
+		Error  struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"` // null unless the response failed
 		IncompleteDetails struct {
 			Reason string `json:"reason"`
 		} `json:"incomplete_details"`
@@ -115,8 +119,18 @@ func (o *openaiText) complete(ctx context.Context, system, user string, maxToken
 		Reasoning: u.OutputTokensDetails.ReasoningTokens} // OpenAI reports no cache writes
 	ReportUsage(ctx, OpenAI, o.model, tok)
 	why := ""
-	if r.Status != "" && r.Status != "completed" { // incomplete, failed, cancelled
-		why = r.Status + ": " + cmp.Or(r.IncompleteDetails.Reason, "no reason given")
+	switch r.Status {
+	case "", "completed":
+	case "incomplete":
+		why = "incomplete: " + cmp.Or(r.IncompleteDetails.Reason, "no reason given")
+	default: // failed, cancelled: HTTP 200, but no answer to read, whatever text came
+		msg := "the API's response is " + r.Status
+		for _, s := range []string{r.Error.Code, r.Error.Message} {
+			if s != "" {
+				msg += ": " + s
+			}
+		}
+		return "", tok, "", ScrubErr(errors.New(msg), o.key.value)
 	}
 	return sb.String(), tok, why, nil
 }

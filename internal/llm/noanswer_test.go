@@ -97,8 +97,6 @@ func TestTextModelCutOffIsTyped(t *testing.T) {
 		{Anthropic, anthropic("end_turn"), ""},
 		{Anthropic, anthropic("stop_sequence"), ""},
 		{OpenAI, openai("incomplete", "max_output_tokens"), "max_output_tokens"},
-		{OpenAI, openai("failed", ""), "failed"},
-		{OpenAI, openai("cancelled", ""), "cancelled"},
 		{OpenAI, openai("completed", ""), ""},
 		{Gemini, gemini("MAX_TOKENS"), "MAX_TOKENS"},
 		{Gemini, gemini("SAFETY"), "SAFETY"},
@@ -116,6 +114,50 @@ func TestTextModelCutOffIsTyped(t *testing.T) {
 		var cut *CutOffError
 		if c.why == "" && err != nil || c.why != "" && (!errors.As(err, &cut) || !strings.Contains(cut.Error(), c.why)) {
 			t.Errorf("%s %q: err %v", c.provider, c.why, err)
+		}
+	}
+}
+
+// A Responses API answer that isn't completed or incomplete (failed, cancelled) is a call that
+// failed, with the API's code and message scrubbed of the key and its tokens: never an answer, cut
+// off or empty, even with text. The judge reads it as an outage.
+func TestOpenAIFailedResponseIsAFailedCall(t *testing.T) {
+	key := "sk-proj-" + strings.Repeat("k", 40)
+	t.Setenv("OPENAI_API_KEY", key)
+	var reply any
+	srv, _ := standIn(t, func(*http.Request, map[string]any) (int, any) { return 200, reply })
+	tm, err := NewText(Config{Provider: OpenAI, Model: "m", Endpoint: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	message := []any{map[string]any{"type": "message", "content": []any{map[string]any{"type": "output_text", "text": "The main options"}}}}
+	for _, c := range []struct {
+		status string
+		output []any
+		apiErr any
+		want   string
+	}{
+		{"failed", []any{}, map[string]any{"code": "server_error", "message": "The model failed for " + key + "."}, "failed: server_error: The model failed for "},
+		{"failed", message, map[string]any{"code": "server_error", "message": "It broke."}, "failed: server_error: It broke."},
+		{"cancelled", message, nil, "cancelled"},
+	} {
+		reply = map[string]any{"status": c.status, "error": c.apiErr, "incomplete_details": nil, "output": c.output,
+			"usage": map[string]any{"input_tokens": 50, "output_tokens": 7}}
+		text, tok, err := tm.Complete(context.Background(), "S", "U", 100)
+		var na *NoAnswerError
+		var cut *CutOffError
+		if err == nil || errors.As(err, &na) || errors.As(err, &cut) || !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), key) {
+			t.Errorf("%s: err %T %v, want a failed call saying %q", c.status, err, err, c.want)
+		}
+		if text != "" || tok.Input != 50 || tok.Output != 7 {
+			t.Errorf("%s: text %q, tokens %+v", c.status, text, tok)
+		}
+		wait := retryWait
+		retryWait = 0
+		s := judgeWith(t, Config{Provider: OpenAI, Model: "m", Endpoint: srv.URL}).Grade(context.Background(), "R", "B")
+		retryWait = wait
+		if !s.Undecided || !s.Outage || !strings.Contains(s.Reason, c.want) {
+			t.Errorf("%s: judged %+v, want an outage", c.status, s)
 		}
 	}
 }

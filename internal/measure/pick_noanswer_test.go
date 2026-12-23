@@ -220,6 +220,32 @@ func TestMemoryNoWholeAnswerKeepsACapStop(t *testing.T) {
 	}
 }
 
+// Memory calls OpenAI answers HTTP 200 with a failed response are calls that failed: pick exits 1,
+// never 0 with no picks, and their spend counts.
+func TestMemoryFailedResponsesFailPick(t *testing.T) {
+	t.Setenv("CODEX_API_KEY", "sk-proj-"+strings.Repeat("k", 40))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"status": "failed", "error": {"code": "server_error", "message": "It broke."}, "incomplete_details": null,
+			"output": [], "usage": {"input_tokens": 50, "output_tokens": 7}}`)
+	}))
+	defer srv.Close()
+	st := Study{ID: "s", Peers: acmePeers, MinRuns: 2, MaxRuns: 2, MemoryBaseline: true, Prompts: []Prompt{{ID: "p", Text: "Which print API?"}}}
+	defaults := map[string]HarnessDefaults{"codex": {Model: "gpt-6-luna", KeyEnv: "CODEX_API_KEY"}}
+	root := t.TempDir()
+	out, err := RunPicks(context.Background(), io.Discard, PickConfig{RunDir: root, Harnesses: []string{"codex"}, Defaults: defaults, Product: acmeish,
+		Studies: []Study{st}, Modes: []string{modeMemory}, Parallel: 1, Classify: stubPickClassifier, Agent: (&fakePickAgent{calls: map[string]int{}}).run,
+		Memory: memoryAPI{openaiURL: srv.URL}.call})
+	wantRunFailed(t, err)
+	if c := out.Cells[0]; c.Runs != 2 || c.Classified != 0 || strings.Contains(strings.Join(out.Notes, "\n"), "gave no answer") {
+		t.Errorf("%d runs, %d classified, notes %q", c.Runs, c.Classified, out.Notes)
+	}
+	bs, err := os.ReadFile(filepath.Join(root, "s", "p", "codex", modeMemory, "0", "classification.json"))
+	var pr pickRun
+	if err != nil || json.Unmarshal(bs, &pr) != nil || !strings.Contains(pr.Incomplete, "server_error: It broke.") || pr.Tokens == nil || pr.Tokens.Output != 7 {
+		t.Errorf("classification.json (%v): incomplete %q, tokens %+v", err, pr.Incomplete, pr.Tokens)
+	}
+}
+
 // textClassifier reads a reply cut off at its limit as it is: whole JSON is taken, JSON cut short
 // is an unreadable reply (asked again, then unclassified), never a classifier that couldn't be reached.
 func TestTextClassifierReadsACutReply(t *testing.T) {
