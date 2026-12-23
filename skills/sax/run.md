@@ -12,7 +12,6 @@ The [sax skill](https://raw.githubusercontent.com/standardax/sax/main/skills/sax
 ```sh
 #!/bin/sh
 # Waits for a part of the free test to finish. Safe to stop and to run again.
-end=$(($(date +%s) + ${1:-540}))
 cd "$(dirname "$0")" || exit 1
 umask 077
 command -v jq >/dev/null 2>&1 || python3 -c 'import json' 2>/dev/null || { echo "can't wait: this needs jq or python3"; exit 1; }
@@ -27,19 +26,21 @@ print(d["version"], d["state"], (d.get("key") or {}).get("state"), json.dumps(d[
 saved() { n=$(cat "$1" 2>/dev/null); case $n in ''|*[!0-9]*) n=0 ;; esac; echo "$n"; }
 left() { echo $((end - $(date +%s))); }
 pause() { [ "$(left)" -gt $(($1 + 15)) ] && sleep "$1"; } # fails when no time is left for another read
-code=none parts= bad=0
+code=none parts= bad=0 end=$(($(date +%s) + ${1:-540}))
 while l=$(left); [ "$l" -gt 15 ]; do
   hold=$((l - 10)); [ "$hold" -gt 50 ] && hold=50
   code=$(curl -sS -m $((hold + 9)) -H @read.h -o next.json -w '%{http_code}' "$(cat url)?wait=$hold&since=$(saved since)" 2>/dev/null)
   set -- none
   [ "$code" = 200 ] && set -- $(parse)
+  case $1 in ''|*[!0-9]*) set -- none ;; esac
   case "$1 $2 $4" in
     [0-9]*" running {"*|[0-9]*" done {"*|[0-9]*" failed {"*) bad=0 parts=$4 ;;
     *) # busy, refused, unreachable, cut short or another page
-      bad=$((bad + 1)) parts=
-      case $code in 401|403|404|410) break ;; esac
-      [ "$bad" -lt 3 ] && pause 20 && continue
-      break ;;
+      bad=$((bad + 1))
+      case $code in 401|403|404|410) bad=3 ;; esac
+      [ "$bad" -ge 3 ] && { parts=; break; }
+      pause 20 && continue
+      break ;; # out of time: one bad read after a good one is still running
   esac
   mv next.json report.json; echo "$1" > since
   fin=$(($(printf '%s' "$parts" | grep -oE '"(done|failed)"' | wc -l)))

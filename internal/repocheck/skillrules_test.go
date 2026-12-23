@@ -659,7 +659,7 @@ func TestSkillFailuresStayHonest(t *testing.T) {
 		{"skills/sax/names.md", "retry once by yourself only for a fix that leaves the approved test as it was"},
 		{"skills/sax/local.md", "With no tasks, write only `sax/pick.yaml`"},
 		{"skills/sax/local.md", "With no tasks, only build the images here"},
-		{"skills/sax/local.md", "Write `sax/AGENTS.md` if this session hasn't"},
+		{"skills/sax/local.md", "Then write `sax/AGENTS.md` if this session hasn't"},
 		{"skills/sax/local.md", "With no tasks, run `<sax>/.bin/sax doctor --for pick --config sax/pick.yaml` and `estimate` for `pick-test`"},
 	} {
 		if !strings.Contains(skillText(t, c.file), c.want) {
@@ -910,6 +910,7 @@ func TestSkillWait(t *testing.T) {
 				{"no state", `{"data":{"version":9,"status":{"find":"running"}}}`, http.StatusOK},
 				{"an empty state", `{"data":{"version":9,"state":"","status":{"find":"running"}}}`, http.StatusOK},
 				{"no parts", `{"data":{"version":9,"state":"running"}}`, http.StatusOK},
+				{"an odd version", `{"data":{"version":"9a","state":"running","status":{"find":"running"}}}`, http.StatusOK},
 			} {
 				t.Run(c.name, func(t *testing.T) {
 					dir, run := setup(t, path, func(w http.ResponseWriter, r *http.Request) {
@@ -973,6 +974,24 @@ echo "$BODY" > "$out"; printf %s "$ANSWER"
 				}
 			})
 		}
+	}
+	// After a good read, one bad read with no time for another is still running; a refusal isn't.
+	for _, c := range []struct {
+		status int
+		want   string
+	}{{http.StatusServiceUnavailable, "still running: {"}, {http.StatusUnauthorized, "can't read the test: HTTP 401"}} {
+		t.Run(fmt.Sprintf("a good read, then HTTP %d", c.status), func(t *testing.T) {
+			n := 0
+			_, run := setup(t, tools(t, false), func(w http.ResponseWriter, r *http.Request) {
+				if n++; n > 1 {
+					w.WriteHeader(c.status)
+				}
+				_, _ = io.WriteString(w, read(1, "running", "running", "queued", "queued", "null"))
+			})
+			if out, _ := run("30"); !strings.HasPrefix(out, c.want) || n != 2 {
+				t.Errorf("wait.sh printed %q after %d reads, want %q after 2", out, n, c.want)
+			}
+		})
 	}
 	t.Run("no jq or python3", func(t *testing.T) {
 		_, run := setup(t, tools(t, true), func(http.ResponseWriter, *http.Request) {})
