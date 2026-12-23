@@ -268,6 +268,41 @@ func TestSkillFilesFitToolOutput(t *testing.T) {
 	}
 }
 
+// TestSkillStepsSurviveACut: Codex may cap its first read of SKILL.md itself, at as little as about 1,600 tokens, and a cap
+// keeps the start and the end. So the table of steps, and the rule to print each step's file whole, are the last things in it.
+func TestSkillStepsSurviveACut(t *testing.T) {
+	chdirRoot(t)
+	b, err := os.ReadFile("skills/sax/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const kept = 3200 // bytes: half of 1,600 tokens, at about 4 bytes each
+	end := string(b[max(0, len(b)-kept):])
+	for _, want := range []string{"## The steps\n", "`cat \"$D/plan.md\"`", "`cat \"$D/results.md\"`", "D=$(mktemp -d)", "**Read a step's file whole"} {
+		if !strings.Contains(end, want) {
+			t.Errorf("the last %d bytes of skills/sax/SKILL.md don't hold %q, so an agent whose read was cut never sees it", kept, want)
+		}
+	}
+}
+
+// TestSkillPickedUpTestEndsLikeAnyOther: a test picked up while in progress ends with the closing message. The go on, check
+// again or new test choice is only for one whose results the person has already seen.
+func TestSkillPickedUpTestEndsLikeAnyOther(t *testing.T) {
+	chdirRoot(t)
+	text := skillText(t, "skills/sax/SKILL.md")
+	_, rest, ok := strings.Cut(text, "- **A hosted test in progress,**")
+	inProgress, finished, ok2 := strings.Cut(rest, "- **A finished test:**")
+	if !ok || !ok2 {
+		t.Fatal("skills/sax/SKILL.md doesn't say apart what to do with a test in progress and with a finished one")
+	}
+	if !strings.Contains(inProgress, "step 7's closing message") || strings.Contains(inProgress, "**check again**") {
+		t.Error("a test picked up in progress doesn't end with step 7's closing message alone")
+	}
+	if !strings.Contains(finished, "**check again**") || !strings.Contains(finished, "the report's address") {
+		t.Error("a finished test doesn't offer the report's address and the choice to go on or check again")
+	}
+}
+
 // TestSkillMessagesEndTheTurn: harnesses hide or shorten text written before a tool call, so every message the person
 // must read before answering (the plan, the key command, the closing message) ends the turn, with no question tool.
 func TestSkillMessagesEndTheTurn(t *testing.T) {
@@ -771,7 +806,7 @@ func TestSkillFailuresStayHonest(t *testing.T) {
 		{"skills/sax/SKILL.md", "**Unavailable after their yes**"},
 		{"skills/sax/SKILL.md", "whether to check their public pages from this machine meanwhile: it installs sax outside the project"},
 		{"skills/sax/SKILL.md", "only if `data.state` is `done` or `failed`"},
-		{"skills/sax/SKILL.md", "If it shows a hosted test **in progress**, whatever files are there"},
+		{"skills/sax/SKILL.md", "**A hosted test in progress,** whatever files are there"},
 		{"skills/sax/SKILL.md", "when they're ready, call `hosted-status` again"},
 		{"skills/sax/SKILL.md", "When they couldn't be posted, or changed since, name it after the address"},
 		{"skills/sax/names.md", "ask before you install sax for the local `find-test`"},
