@@ -39,7 +39,7 @@ show)
 3. **The key, on a test with one.** When `hosted-start` returned `key_upload_expires_seconds` (`key_upload_url` stays in `$TMP/start.json`), do not start waiting yet: show **the key command** as your final message and end your turn, for the person to run themselves, never through you. First print all of `cat "$D/key.md"` ([key.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/key.md)): it has the script to save, and which command to show. `find` and `pick` are running, and `use` waits until `data.key.state` becomes `sealed`. Whatever they say and however late, read the test first and go by what it says, not by their word or the clock: a key `sealed` or already `deleted` arrived, so go on (straight to step 6 when the test is done); `awaiting` after `done` means it hasn't, so say so and show the command again; `expired` means `use` wasn't tested. **`skip`** means no key this time: wait for find and pick only, and report `use` as not tested. Call no tool after printing the command.
 4. **Say it has started, then wait.** `cp "$D/wait.sh" "$TMP/"` first: it's one of the files you downloaded at step 1, and you don't need to read it. Then show "While it runs" below, with the report's address, right before the one command that waits, `wait.sh`.
 
-   It ends when a part finishes, when the test ends, or after 9 minutes (with `all`, only when the test ends or after 25), and leaves the newest results in `$TMP/report.json`. Stopping it loses nothing. Run the same command again until it says the test ended. When it says it can't read the test, wait a minute first, and after 3 times in a row go to "When it can't start or can't be read" below:
+   It ends when a part finishes, when the test ends, or after 9 minutes (with `all`, only when the test ends or after 25), and leaves the newest results in `$TMP/report.json`. Stopping it loses nothing. Run the same command again until it says the test ended. When it says it can't read the test, wait a minute first, and after 3 times in a row print closed.md and go by it:
 
    - **Your harness starts a new turn by itself when a background command ends** (Claude Code and Antigravity do): do the work in item 5 first, then run `sh "$TMP/wait.sh"` in the background, with the longest time limit your tool takes, and end your turn on the "While it runs" message again: before a tool call it may have been hidden. The person gets their session back, and you're woken for each part. Never do this when you aren't sure you'll be woken: the test would finish with nobody told.
    - **Otherwise, when your shell tool hands back a command that's still running and lets you read it later** (Codex), stay in the turn and run `sh "$TMP/wait.sh" all` once: the person approves one wait. When the plan has you read a copy of public code, put its clone in the same command (`git clone -q --depth 1 <repository> "$TMP/src"; sh "$TMP/wait.sh" all`), and name both in the reason ("Copy your public code to a temporary folder, then wait for the test"). Do item 5 while it runs, and read its output every 2 minutes or so (an empty `write_stdin` in Codex, which needs no approval; never a `sleep` between reads), so the person sees a line for each part.
@@ -49,17 +49,6 @@ show)
 5. **Meanwhile,** read what the plan said you'd read: the code, and the totals from each source it named. Hold their data in memory only: write none to files, print no raw records or personal data.
 6. **When it ended,** check that the read is whole. A read whose top-level `warnings` says something couldn't be read just now ("read the test again shortly") is partial: its counts leave the unread attempts out. Run `wait.sh` again, up to 3 times, about 15 seconds apart (never a foreground `sleep`: do other work between, such as a cited file), until no such warning is left, and write findings from that read; if one is still there after the third, say so, write findings from the last read and name the stage in `not_tested`. Use `hosted-file` (passing `evidence.file` or `evidence.transcript` as `?name=`; stripping `#anchor` is optional) when you need a cited file or transcript in step 6.
 7. **When only the key is missing** (or a stage hadn't finished at the time limit or on "stop"), write and post findings for the landed stages (`stages_covered` lists only landed stages; note `use: awaiting test key upload` or any missing/timed-out stage in `not_tested`). Unless they said `skip`, say in the closing message that the results aren't final yet, and leave the test `in progress` (step 6.4). If they come back after uploading, read the test again and update `sax/findings.json` and `sax/report.md` to match, and say that the findings on the report page are the earlier ones.
-
-## Picking up a test
-
-From the project's root, with the folder you downloaded the skill's files to:
-
-```sh
-T=$(mktemp -d "${TMPDIR:-/tmp}/sax-test.XXXXXX") && cp "<that folder>/wait.sh" "$T/"
-if grep -q '^echo "still running' "$T/wait.sh"; then sh "$T/wait.sh" link; else echo "wait.sh is missing or cut short: download it again"; false; fi
-```
-
-It prints the report's address first, then waits like `wait.sh all` (5.4). In the background, read its first lines, then end your turn by telling them you found their test, with that address on its own line. Under a time limit, add it: `link 540` for Claude Code's background commands, `link 100` for a shorter one.
 
 ## While it runs
 
@@ -108,22 +97,10 @@ What the latest test asked is in `last-test.json`, so `check again` can repeat i
 | <date> | the free test (<the test's ID>) | <the lead, such as "picked in 2 of 10 answers"> | $0 | <their reply> |
 ```
 
-## Removing the temp folder
+## When the start is refused
 
-Step 6.4's command removes it once the findings are in. Remove it yourself, with this, on every other end after the start: a `stored` mismatch, findings that can't be posted, a no to checking from this machine when the test can't be read, or the person ending the session. It deletes only a folder named as yours is; leave any other.
-
-```sh
-T="<your temp folder>"
-case ${T##*/} in sax-test.??????) [ -d "$T" ] && [ ! -L "$T" ] && rm -r "$T" </dev/null ;; *) false ;; esac || echo "temp folder not removed: $T"
-```
-
-## When it can't start or can't be read
-
-- **Refused (`400`/`413`/`415` from `hosted-start`):** say in plain words what was refused, then fix that field and retry once, only when the fix leaves the approved test as it was (a format, a missing `[]`, a limit on a name). When it changes what is tested or sent (a target, a task, a prompt, a config value, a key's scope), show the plan again with what changed and wait for their yes. Their answer about owning the product still holds (step 4).
-- **Unavailable before the plan** (`hosted-status` failed twice or said `open: false`, `caller_can_start: false` or `domain_can_start: false`): the plan was the find test's own, and their yes covers it. Say so in one line, write `sax/AGENTS.md` (`"hosted unavailable"`; ignore rules first, [names.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/names.md#files)), read [local.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/local.md) and run `find-test` only.
-- **Full or busy after their yes** (`hosted-start` answered `free_check_cap_held` or `free_check_busy`, with a wait of 15 minutes or less): nothing started. Under a minute, wait it out and send the same request once more yourself. For longer, say "The free test got busy before yours could start. Nothing started, and your plan still stands. A place should open in about <n> minutes", and ask whether to wait. On a yes, wait, call `hosted-status`, and once it's available send the same request, without asking about the plan or ownership again. On a no, or if it still can't start, go on as in the next item.
-- **Unavailable after their yes** (`hosted-start` failed with any other `429`/`503`, or `wait.sh` couldn't read the test 3 times in a row with no stage landed): the plan they approved didn't install anything. For a refused start, say the `closed-words` sentence ([names.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/names.md#when-the-free-test-cant-start)) and that nothing started; otherwise say what happened and when the free test opens again. Then ask, as its own question, whether to check their public pages from this machine meanwhile: it installs sax outside the project and writes `sax/`. On a yes, go on as in "Unavailable before the plan"; on a no, remove your temp folder and end with `try later`. When some stages landed, keep them and go on to step 6 instead.
-- **Either way,** save the wait for step 7 (from `hosted-start`, `error.retry_after_seconds`; none for `free_check_off`), and end on step 7's closing message (its "Hosted unavailable" row), never on the find test's summary.
+- **`400`, `413` or `415`:** say in plain words what was refused, then fix that field and retry once, only when the fix leaves the approved test as it was (a format, a missing `[]`, a limit on a name). When it changes what is tested or sent (a target, a task, a prompt, a config value, a key's scope), show the plan again with what changed and wait for their yes. Their answer about owning the product still holds (step 4).
+- **`429` or `503`:** nothing started. Print closed.md whole and go by it.
 
 Next: [results.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/results.md).
 

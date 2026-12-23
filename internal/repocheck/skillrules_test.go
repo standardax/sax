@@ -182,9 +182,12 @@ func TestSkillHostedStatusContract(t *testing.T) {
 			t.Errorf("%s doesn't say %s", c.file, c.want)
 		}
 	}
-	// Unavailable on either daily limit wherever the skill decides it.
-	if n := strings.Count(skill, "`caller_can_start` or `domain_can_start` false") + strings.Count(skill, "`caller_can_start` or `domain_can_start` is false"); n < 2 {
-		t.Errorf("skills/sax/SKILL.md decides hosted availability on both daily limits in %d places, want at least 2", n)
+	// Unavailable on either daily limit, said once, where the skill decides it, and before the short wait too.
+	if !strings.Contains(skillText(t, "skills/sax/plan.md"), "**is available** when `free_tests.open` is true and neither `caller_can_start` nor `domain_can_start` is false") {
+		t.Error("skills/sax/plan.md doesn't decide on both daily limits whether the free test is available")
+	}
+	if !strings.Contains(skillText(t, "skills/sax/closed.md"), "and neither `caller_can_start` nor `domain_can_start` is false") {
+		t.Error("skills/sax/closed.md waits for a busy service when a daily limit is reached")
 	}
 	// The daily limits change: no skill states one as a number.
 	num := regexp.MustCompile(`\b\d+ (free )?tests? a day|\b\d+ a day from`)
@@ -199,7 +202,7 @@ func TestSkillHostedStatusContract(t *testing.T) {
 // it: SKILL.md is the router, with a file per step that also holds the messages people read in it, and findings.md leaves
 // the JSON format to its own file.
 var skillParts = map[string][]string{
-	"skills/sax/SKILL.md":    {"skills/sax/SKILL.md", "skills/sax/plan.md", "skills/sax/run.md", "skills/sax/key.md", "skills/sax/results.md"}, // the steps, each with its messages
+	"skills/sax/SKILL.md":    {"skills/sax/SKILL.md", "skills/sax/resume.md", "skills/sax/plan.md", "skills/sax/closed.md", "skills/sax/run.md", "skills/sax/key.md", "skills/sax/results.md"}, // the steps, each with its messages
 	"skills/sax/findings.md": {"skills/sax/findings.md", "skills/sax/findings-format.md"},
 }
 
@@ -280,7 +283,7 @@ func TestSkillStepsSurviveACut(t *testing.T) {
 	const kept = 3200 // bytes: half of 1,600 tokens, at about 4 bytes each
 	end := string(b[max(0, len(b)-kept):])
 	for _, want := range []string{"## The steps\n", "`cat \"$D/plan.md\"`", "`cat \"$D/results.md\"`", "D=$(mktemp -d)", "**Read a step's file whole",
-		"**It ends with step 7's closing message"} {
+		"`cat \"$D/resume.md\"`", "ends with step 7's closing message"} {
 		if !strings.Contains(end, want) {
 			t.Errorf("the last %d bytes of skills/sax/SKILL.md don't hold %q, so an agent whose read was cut never sees it", kept, want)
 		}
@@ -291,14 +294,12 @@ func TestSkillStepsSurviveACut(t *testing.T) {
 // again or new test choice is only for one whose results the person has already seen.
 func TestSkillPickedUpTestEndsLikeAnyOther(t *testing.T) {
 	chdirRoot(t)
-	text := skillText(t, "skills/sax/SKILL.md")
-	_, rest, ok := strings.Cut(text, "- **A finished test:**")
-	finished, inProgress, ok2 := strings.Cut(rest, "- **A hosted test in progress,**")
-	inProgress, _, _ = strings.Cut(inProgress, "## The steps")
+	_, rest, ok := strings.Cut(skillText(t, "skills/sax/resume.md"), "## A finished test")
+	finished, inProgress, ok2 := strings.Cut(rest, "## A hosted test in progress")
 	if !ok || !ok2 {
-		t.Fatal("skills/sax/SKILL.md doesn't say apart what to do with a test in progress and with a finished one")
+		t.Fatal("skills/sax/resume.md doesn't say apart what to do with a test in progress and with a finished one")
 	}
-	if !strings.Contains(inProgress, `run its "Picking up a test" command first and exactly`) {
+	if first, _, _ := strings.Cut(inProgress, "wait.sh\" link"); !strings.Contains(first, "**Run this command first and exactly,**") {
 		t.Error("a test picked up in progress doesn't start with the command that prints the report's address")
 	}
 	if !strings.Contains(inProgress, "step 7's closing message") || strings.Contains(inProgress, "**check again**") {
@@ -384,7 +385,7 @@ func TestSkillPlanBeforeConsent(t *testing.T) {
 // zone, from a command that works on this system, and there are words for every reason the test can't start.
 func TestSkillReopeningTime(t *testing.T) {
 	chdirRoot(t)
-	skill, names := skillText(t, "skills/sax/SKILL.md"), skillText(t, "skills/sax/names.md")
+	skill, closed := skillText(t, "skills/sax/SKILL.md"), skillText(t, "skills/sax/closed.md")
 	for _, want := range []string{
 		"ask no goal first",
 		`select(.reason != "free_check_off")`, // its wait is no reopening time: a person switches it back on
@@ -394,14 +395,14 @@ func TestSkillReopeningTime(t *testing.T) {
 			t.Errorf("the sax skill doesn't say %q", want)
 		}
 	}
-	_, words, _ := strings.Cut(names, "### When the free test can't start")
-	words, _, ok := strings.Cut(words, "## Hosted calls")
+	_, words, _ := strings.Cut(closed, "Key `closed-words`")
+	words, _, ok := strings.Cut(words, "## Before the plan")
 	if !ok {
-		t.Fatal("skills/sax/names.md has no closed-words section before its hosted calls")
+		t.Fatal("skills/sax/closed.md has no closed-words section before its plan")
 	}
 	for _, reason := range []string{"no answer", "`free_check_off`", "`free_check_daily_cap`", "`free_check_cap_held`", "`free_check_busy`", "`domain_can_start: false`", "`caller_can_start: false`", "anything else"} {
 		if !strings.Contains(words, reason) {
-			t.Errorf("skills/sax/names.md's closed-words has no row for %s", reason)
+			t.Errorf("skills/sax/closed.md's closed-words has no row for %s", reason)
 		}
 	}
 	command := map[string]string{
@@ -410,7 +411,7 @@ func TestSkillReopeningTime(t *testing.T) {
 	}
 	for _, c := range command {
 		if !strings.Contains(skill, "`"+c+"`") {
-			t.Errorf("skills/sax/SKILL.md doesn't give the command %s", c)
+			t.Errorf("skills/sax/closed.md doesn't give the command %s", c)
 		}
 	}
 	c, ok := command[runtime.GOOS]
@@ -826,7 +827,7 @@ func TestSkillFailuresStayHonest(t *testing.T) {
 		{"skills/sax/SKILL.md", "**Unavailable after their yes**"},
 		{"skills/sax/SKILL.md", "whether to check their public pages from this machine meanwhile: it installs sax outside the project"},
 		{"skills/sax/SKILL.md", "only if `data.state` is `done` or `failed`"},
-		{"skills/sax/SKILL.md", "**A hosted test in progress,** whatever files are there"},
+		{"skills/sax/resume.md", "This holds whatever files are there: the person hasn't seen its results yet."},
 		{"skills/sax/SKILL.md", "when they're ready, call `hosted-status` again"},
 		{"skills/sax/SKILL.md", "When they couldn't be posted, or changed since, name it after the address"},
 		{"skills/sax/names.md", "ask before you install sax for the local `find-test`"},
