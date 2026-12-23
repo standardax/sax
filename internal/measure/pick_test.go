@@ -337,7 +337,7 @@ func TestMemoryBaselineClients(t *testing.T) {
 			return
 		}
 		_ = json.NewDecoder(r.Body).Decode(&got)
-		_, _ = w.Write([]byte(`{"content": [{"type": "text", "text": "Use Inkhaus."}], "usage": {"input_tokens": 12, "output_tokens": 4}}`))
+		_, _ = w.Write([]byte(`{"content": [{"type": "text", "text": "Use Inkhaus."}], "stop_reason": "end_turn", "usage": {"input_tokens": 12, "output_tokens": 4}}`))
 	}))
 	defer ant.Close()
 	oai := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

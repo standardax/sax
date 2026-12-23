@@ -185,8 +185,10 @@ func (a *anthropicText) Complete(ctx context.Context, system, user string, maxTo
 	switch {
 	case strings.TrimSpace(text) == "":
 		return text, tok, &NoAnswerError{Why: fmt.Sprintf("the model stopped before answering (stop reason %s; %d output tokens, its thinking included)", cmp.Or(stop, "not given"), tok.Output)}
-	case stop == "max_tokens" || stop == "model_context_window_exceeded" || stop == "refusal":
-		return text, tok, &CutOffError{Why: fmt.Sprintf("the answer was cut off (stop reason %s; %d output tokens, its thinking included)", stop, tok.Output)}
+	case stop != "end_turn" && stop != "stop_sequence":
+		// Only these end a whole answer, and the API always gives a reason. The call has no tools,
+		// so a tool_use or a pause_turn isn't an answer either.
+		return text, tok, &CutOffError{Why: fmt.Sprintf("the answer was cut off (stop reason %s; %d output tokens, its thinking included)", cmp.Or(stop, "not given"), tok.Output)}
 	}
 	return text, tok, nil
 }

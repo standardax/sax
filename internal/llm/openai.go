@@ -41,7 +41,7 @@ const openaiReasoningRoom = 16384
 
 // Complete makes one Responses API call from the host, with room for reasoning besides
 // (openaiReasoningRoom). The key goes only in the authorization header, and errors are scrubbed
-// of it. An answer with no text is a NoAnswerError, and one the API marks incomplete a CutOffError,
+// of it. An answer with no text is a NoAnswerError, and one the API doesn't mark completed a CutOffError,
 // each naming why.
 func (o *openaiText) Complete(ctx context.Context, system, user string, maxTokens int) (string, Tokens, error) {
 	text, tok, why, err := o.complete(ctx, system, user, maxTokens)
@@ -115,8 +115,8 @@ func (o *openaiText) complete(ctx context.Context, system, user string, maxToken
 		Reasoning: u.OutputTokensDetails.ReasoningTokens} // OpenAI reports no cache writes
 	ReportUsage(ctx, OpenAI, o.model, tok)
 	why := ""
-	if r.Status == "incomplete" {
-		why = "incomplete: " + cmp.Or(r.IncompleteDetails.Reason, "no reason given")
+	if r.Status != "" && r.Status != "completed" { // incomplete, failed, cancelled
+		why = r.Status + ": " + cmp.Or(r.IncompleteDetails.Reason, "no reason given")
 	}
 	return sb.String(), tok, why, nil
 }
