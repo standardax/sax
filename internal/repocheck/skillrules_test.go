@@ -495,7 +495,7 @@ func TestSkillKeyCommandBeforePolling(t *testing.T) {
 }
 
 // TestSkillTasksStandAlone: the start request agents copy keeps the rule plan.md gives for its tasks (each one's text names
-// the product and its address) and for its pick prompts (none names the product), and the rule for a failure our own
+// the product and its address) and for its pick prompts (none holds its name or address), and the rule for a failure our own
 // wording or setup caused is in the file that owns it.
 func TestSkillTasksStandAlone(t *testing.T) {
 	chdirRoot(t)
@@ -521,8 +521,10 @@ func TestSkillTasksStandAlone(t *testing.T) {
 		}
 	}
 	for _, p := range start.Pick.Prompts {
-		if strings.Contains(strings.ToLower(p.Text), strings.ToLower(start.ProductName)) {
-			t.Errorf("the start request's pick prompt %s names the product: %q", p.ID, p.Text)
+		for _, name := range []string{start.ProductName, strings.TrimPrefix(start.ProductURL, "https://")} {
+			if strings.Contains(strings.ToLower(p.Text), strings.ToLower(name)) {
+				t.Errorf("the start request's pick prompt %s names the product (%s): %q", p.ID, name, p.Text)
+			}
 		}
 	}
 	for _, c := range []struct{ file, want string }{
