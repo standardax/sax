@@ -205,7 +205,7 @@ func (c *Config) PromptWarnings(modes ...string) []Problem {
 			hint = PartKeylessHint
 		}
 		src := overrideOf(c, i, p.Mode, hint)
-		if !c.namesKey(p.Text) {
+		if !c.NamesKey(p.Text) {
 			where := "credential.env"
 			if c.Credential != nil && c.Credential.Env != "" {
 				where = c.Credential.Env
@@ -277,9 +277,9 @@ func srcOr(src, def string) string {
 	return def
 }
 
-// namesKey reports whether a wording names where the key is: {{env "<credential name>"}}, or
+// NamesKey reports whether a wording names where the key is: {{env "<credential name>"}}, or
 // credential.env as a whole name (ACME_API_KEY, not inside OTHER_ACME_API_KEY).
-func (c *Config) namesKey(text string) bool {
+func (c *Config) NamesKey(text string) bool {
 	if strings.Contains(text, c.keyRef()) {
 		return true
 	}

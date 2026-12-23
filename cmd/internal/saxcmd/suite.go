@@ -118,7 +118,7 @@ func (c *Config) needsNoKey(t Task, mode string) bool {
 		return false
 	}
 	return t.KeyOptional || hint != nil && strings.TrimSpace(*hint) == "" &&
-		(c.Credential == nil || !strings.Contains(c.Prompt(t, mode).Agent, c.Credential.Env))
+		!c.NamesKey(c.Prompt(t, mode).Text)
 }
 
 // limits are each run's caps.

@@ -65,6 +65,12 @@ func TestGoAheadNamesNoKeyWhereNoneIsNeeded(t *testing.T) {
 		{"hints emptied, the prompt naming the key", func(_ *Config, k *Task) {
 			k.KeylessHint, k.KeyHint, k.Prompt = &none, &none, "Call the API with the key in CRAWLKIT_API_KEY."
 		}, keyless, keyed},
+		{"hints emptied, the prompt naming another variable", func(_ *Config, k *Task) {
+			k.KeylessHint, k.KeyHint, k.Prompt = &none, &none, "Print the names set in .env, OTHER_CRAWLKIT_API_KEY among them."
+		}, plain, plain},
+		{"hints emptied, the key's variable unnamed", func(c *Config, k *Task) {
+			c.Credential.Env, k.KeylessHint, k.KeyHint = "", &none, &none
+		}, plain, plain},
 		{"the config's hints emptied", func(c *Config, _ *Task) {
 			c.Wording = &checkconfig.WordingConf{KeylessHint: &none, KeyHint: &none}
 		}, keyless, keyed},
