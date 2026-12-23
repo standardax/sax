@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -169,6 +170,120 @@ func TestSkillStartCommand(t *testing.T) {
 	}
 }
 
+// TestSkillStartAndWaitInOneCommand runs run.md's start command with its lines that wait for the test, as an agent that
+// can read a running command sends them, so the person approves one command: it starts the test, goes on when the copy of
+// the code fails, waits to the end, and saves each file the results cite once. The token goes to the service alone, never to
+// the host of a download link, and shows nowhere. A refused start waits for nothing.
+func TestSkillStartAndWaitInOneCommand(t *testing.T) {
+	chdirRoot(t)
+	m := regexp.MustCompile("(?s)```sh\n(#!/bin/sh\n.*?)```").FindStringSubmatch(skillRaw(t, "skills/sax/SKILL.md"))
+	if m == nil {
+		t.Fatal("skills/sax/run.md has no wait.sh")
+	}
+	log := filepath.Join(t.TempDir(), "curl.log")
+	for name, path := range skillTools(t, log) {
+		for _, tool := range []string{"date", "dirname", "mv", "grep", "wc", "sleep", "sed", "mkdir"} {
+			p, err := exec.LookPath(tool)
+			if err != nil {
+				t.Skipf("%s isn't installed", tool)
+			}
+			if err := os.Symlink(p, filepath.Join(path, tool)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, status := range []int{http.StatusCreated, http.StatusServiceUnavailable} {
+			t.Run(name+", HTTP "+strconv.Itoa(status), func(t *testing.T) {
+				downloads := map[string]int{}
+				files := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.Header.Get("Authorization") != "" || r.URL.Query().Get("sig") != "made-up&x[1]" {
+						t.Errorf("a download asked for %s with %v", r.URL, r.Header)
+					}
+					downloads[r.URL.Path]++
+					_, _ = io.WriteString(w, "the file "+r.URL.Path)
+				}))
+				defer files.Close()
+				reads := 0
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.Method == http.MethodPost {
+						w.WriteHeader(status)
+						_, _ = io.WriteString(w, `{"test_id":"t1","token":"made-up-read","write_token":"made-up-write","report_url":"https://share.example/r/made-up-link"}`)
+						return
+					}
+					if r.Header.Get("Authorization") != "Bearer made-up-read" {
+						t.Errorf("%s came without the token", r.URL.Path)
+					}
+					if r.URL.Path == "/v1/tests/t1/files" {
+						switch f := r.URL.Query().Get("name"); f {
+						case "find/withheld.json":
+							w.WriteHeader(http.StatusForbidden)
+							_, _ = io.WriteString(w, `{"error":{"code":"withheld"}}`)
+						default:
+							_, _ = io.WriteString(w, `{"url":"`+files.URL+"/"+url.PathEscape(f)+`?sig=made-up%26x%5B1%5D"}`)
+						}
+						return
+					}
+					reads++
+					state, pick, more := "running", "running", ""
+					if reads > 1 {
+						state, pick, more = "done", "done", `,{"evidence":[{"transcript":"pick/pick_Acme Send/$(id)/record.json"},{"transcript":"pick/../../../out.json"}]}`
+					}
+					_, _ = io.WriteString(w, `{"data":{"version":`+strconv.Itoa(reads)+`,"state":"`+state+`","status":{"find":"done","pick":"`+pick+`","use":"`+pick+`"},"cases":[`+
+						`{"evidence":[{"file":"find/probe.json#tls"},{"file":"find/probe.json#dns"},{"file":"find/withheld.json"},{"request":"GET https://acme.example"}]},{}`+more+`]}}`)
+				}))
+				defer srv.Close()
+				parent := t.TempDir()
+				dir := filepath.Join(parent, "a folder")
+				if err := os.Mkdir(dir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, "wait.sh"), []byte(m[1]), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				start := skillCommand(t, "(cd ", "<your temp folder>", dir, "<the request body, as JSON>", "{}", "<base URL>", srv.URL)
+				wait := skillCommand(t, "T=\"<your temp folder>\"\nif", "<your temp folder>", dir, "<repository>", "https://code.invalid/acme")
+				cmd := exec.Command("sh", "-c", start+wait)
+				cmd.Dir, cmd.Env = t.TempDir(), []string{"PATH=" + path, "HOME=" + dir}
+				b, err := cmd.CombinedOutput()
+				out := string(b)
+				if args, _ := os.ReadFile(log); strings.Contains(out, "made-up") || strings.Contains(string(args), "made-up") {
+					t.Errorf("a token or a private link shows in the output or curl's arguments:\n%s\n%s", out, args)
+				}
+				if status != http.StatusCreated {
+					if reads != 0 || !strings.Contains(out, "HTTP 503") || strings.Contains(out, "can't read") {
+						t.Errorf("after a refused start it read the test %d times and printed %q", reads, out)
+					}
+					return
+				}
+				if err != nil || !regexp.MustCompile(`(?s)HTTP 201\n.*a part finished: .*\nthe test ended: `).MatchString(out) {
+					t.Errorf("it printed %q (%v), want the start, a part, then the test's end", out, err)
+				}
+				saved, _ := filepath.Glob(filepath.Join(dir, "cited", "*"))
+				var got []string
+				for _, f := range saved {
+					got = append(got, filepath.Base(f))
+				}
+				if want := "find_probe.json pick_.._.._.._out.json pick_pick_Acme_Send___id__record.json"; strings.Join(got, " ") != want {
+					t.Errorf("it saved %q, want %q", got, want)
+				}
+				if b, _ := os.ReadFile(filepath.Join(dir, "cited", "find_probe.json")); string(b) != "the file /find/probe.json" {
+					t.Errorf("a cited file holds %q", b)
+				}
+				for f, n := range downloads {
+					if n != 1 {
+						t.Errorf("it downloaded %s %d times", f, n)
+					}
+				}
+				if left, _ := filepath.Glob(filepath.Join(dir, "next.*")); len(left) > 0 {
+					t.Errorf("it left %q", left)
+				}
+				if beside, _ := os.ReadDir(parent); len(beside) != 1 {
+					t.Errorf("it wrote outside its folder: %v", beside)
+				}
+			})
+		}
+	}
+}
+
 // TestSkillPostCommand runs results.md's post command against a stand-in for the service: once the findings are
 // accepted, the same command removes the temp folder that holds the test's tokens. A refusal, an answer cut short or not JSON, a
 // link and a folder not named as the skill names its own all keep it.
@@ -290,6 +405,11 @@ func TestSkillAsksForFewApprovals(t *testing.T) {
 		"never an earlier command's",
 		"Post the findings to Standard AX and delete this test's temporary folder",
 		"run `sh \"$TMP/wait.sh\" all` once",
+		"**Start and wait in one command**",
+		"wait for the results and download the transcripts they cite",
+		"`wait.sh` saved them in `$TMP/cited/`",
+		"to this command, so the person approves one",
+		"Read none of the product's pages before the results are in",
 		"so save no draft",
 	} {
 		if !strings.Contains(skill, want) {
