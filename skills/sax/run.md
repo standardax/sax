@@ -44,7 +44,7 @@ if [ -s "$T/url" ]; then
 fi
 ```
 
-   Its reason names all of it: "Send this plan to Standard AX to start the free test, copy your public code to a temporary folder, wait for the results and download the transcripts they cite". Leave it running. As soon as it prints `HTTP 201`, check `stored` as below (on a mismatch, stop the command first), do item 2, and show "While it runs" with the report's address; then go on with item 5.
+   Its reason names all of it: "Send this plan to Standard AX to start the free test, copy your public code to a temporary folder, wait for the results and download the files they cite, transcripts included" (without the copy when there's none). Leave it running. As soon as it prints `HTTP 201`, check `stored` as below (on a mismatch, stop the command first), do item 2, and show "While it runs" with the report's address; then go on with item 5.
 
    The start prints the answer without its one-time tokens and links, and leaves each token in a header file only you can read: every hosted call then passes `-H @"$TMP/read.h"` (`write.h` for `post-findings`). Never `-H "Authorization: Bearer $(…)"` (a token in a command's arguments is visible to other processes) and never shell tracing (`set -x`). On `429`/`503`, `Retry-After` is in `start.h`. On `no whole answer` or `incomplete answer` the test may have started: halt and tell the person, never silently retry (curl exit 5, 6 or 7 sent nothing: run it again once). Check `stored` echoes your `product_url` (normalizing scheme/host case and trailing slash), `task_count`, `pick_prompt_count`, `config_names`, `key_env_names`, and any `api_url`/`mcp_url` (different display name is fine); if not, stop, remove your temp folder, and show the mismatch rather than starting another test. **Never write `token` or `write_token` to `sax/AGENTS.md` or any project file, `report_url` to any but `sax/report-link.txt` (except `sax/runs/earlier-reports.txt` for an earlier test), or `key_upload_url` to any but `sax/runs/key-link.txt`, while the key is awaited ([key.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/key.md)).**
 2. **Save what's shown once.** At once, in this order: `sax/`'s ignore rules ([names.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/names.md#files)), an earlier test's link out of the way (the same section: it's shown once, so never write over it), `sax/report-link.txt` holding only the `report_url` (`(umask 077 && jq -er .report_url "$TMP/start.json" | tee sax/report-link.txt)`, or the same with `python3` under `umask 077`; it prints the address for items 3 and 4), `sax/AGENTS.md` from the template below, whole, with `test_id` and status `in progress`, and `sax/last-test.json`, what this test asked ([names.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/names.md#files)).
@@ -86,10 +86,10 @@ for c in json.load(open("report.json"))["data"].get("cases") or []:
   fi 2>/dev/null
 }
 signed() { # the download link in an answer, as a line of curl's own config
-  if command -v jq >/dev/null 2>&1; then jq -er '.url | strings | select(startswith("http")) | "url = " + tojson' "$next"
+  if command -v jq >/dev/null 2>&1; then jq -er '.url | strings | select(startswith("https://")) | "url = " + tojson' "$next"
   else python3 -c 'import json, sys
 u = json.load(open(sys.argv[1]))["url"]
-print("url = " + json.dumps(u) if u.startswith("http") else sys.exit(1))' "$next"
+print("url = " + json.dumps(u) if u.startswith("https://") else sys.exit(1))' "$next"
   fi 2>/dev/null
 }
 fetch() { # saves each cited file once in cited/, while there's time; not at the report's address, which gives none

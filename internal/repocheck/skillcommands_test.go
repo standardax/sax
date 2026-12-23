@@ -2,6 +2,7 @@ package repocheck
 
 import (
 	"cmp"
+	"encoding/pem"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -194,7 +195,7 @@ func TestSkillStartAndWaitInOneCommand(t *testing.T) {
 		for _, status := range []int{http.StatusCreated, http.StatusServiceUnavailable} {
 			t.Run(name+", HTTP "+strconv.Itoa(status), func(t *testing.T) {
 				downloads := map[string]int{}
-				files := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				files := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					if r.Header.Get("Authorization") != "" || r.URL.Query().Get("sig") != "made-up&x[1]" {
 						t.Errorf("a download asked for %s with %v", r.URL, r.Header)
 					}
@@ -202,6 +203,14 @@ func TestSkillStartAndWaitInOneCommand(t *testing.T) {
 					_, _ = io.WriteString(w, "the file "+r.URL.Path)
 				}))
 				defer files.Close()
+				ca := filepath.Join(t.TempDir(), "ca.pem")
+				if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: files.Certificate().Raw}), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				plain := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+					t.Errorf("it followed a link that isn't https: %s", r.URL)
+				}))
+				defer plain.Close()
 				reads := 0
 				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					if r.Method == http.MethodPost {
@@ -217,6 +226,8 @@ func TestSkillStartAndWaitInOneCommand(t *testing.T) {
 						case "find/withheld.json":
 							w.WriteHeader(http.StatusForbidden)
 							_, _ = io.WriteString(w, `{"error":{"code":"withheld"}}`)
+						case "find/plain.json":
+							_, _ = io.WriteString(w, `{"url":"`+plain.URL+`/plain.json"}`)
 						default:
 							_, _ = io.WriteString(w, `{"url":"`+files.URL+"/"+url.PathEscape(f)+`?sig=made-up%26x%5B1%5D"}`)
 						}
@@ -228,7 +239,7 @@ func TestSkillStartAndWaitInOneCommand(t *testing.T) {
 						state, pick, more = "done", "done", `,{"evidence":[{"transcript":"pick/pick_Acme Send/$(id)/record.json"},{"transcript":"pick/../../../out.json"}]}`
 					}
 					_, _ = io.WriteString(w, `{"data":{"version":`+strconv.Itoa(reads)+`,"state":"`+state+`","status":{"find":"done","pick":"`+pick+`","use":"`+pick+`"},"cases":[`+
-						`{"evidence":[{"file":"find/probe.json#tls"},{"file":"find/probe.json#dns"},{"file":"find/withheld.json"},{"request":"GET https://acme.example"}]},{}`+more+`]}}`)
+						`{"evidence":[{"file":"find/probe.json#tls"},{"file":"find/probe.json#dns"},{"file":"find/withheld.json"},{"file":"find/plain.json"},{"request":"GET https://acme.example"}]},{}`+more+`]}}`)
 				}))
 				defer srv.Close()
 				parent := t.TempDir()
@@ -242,7 +253,7 @@ func TestSkillStartAndWaitInOneCommand(t *testing.T) {
 				start := skillCommand(t, "(cd ", "<your temp folder>", dir, "<the request body, as JSON>", "{}", "<base URL>", srv.URL)
 				wait := skillCommand(t, "T=\"<your temp folder>\"\nif", "<your temp folder>", dir, "<repository>", "https://code.invalid/acme")
 				cmd := exec.Command("sh", "-c", start+wait)
-				cmd.Dir, cmd.Env = t.TempDir(), []string{"PATH=" + path, "HOME=" + dir}
+				cmd.Dir, cmd.Env = t.TempDir(), []string{"PATH=" + path, "HOME=" + dir, "CURL_CA_BUNDLE=" + ca}
 				b, err := cmd.CombinedOutput()
 				out := string(b)
 				if args, _ := os.ReadFile(log); strings.Contains(out, "made-up") || strings.Contains(string(args), "made-up") {
@@ -406,9 +417,11 @@ func TestSkillAsksForFewApprovals(t *testing.T) {
 		"Post the findings to Standard AX and delete this test's temporary folder",
 		"run `sh \"$TMP/wait.sh\" all` once",
 		"**Start and wait in one command**",
-		"wait for the results and download the transcripts they cite",
+		"wait for the results and download the files they cite, transcripts included\" (without the copy when there's none)",
 		"`wait.sh` saved them in `$TMP/cited/`",
 		"to this command, so the person approves one",
+		"ask Standard AX whether <domain> can have a free test, and read its home page and llms.txt",
+		"never the skill's own address",
 		"Read none of the product's pages before the results are in",
 		"so save no draft",
 	} {
