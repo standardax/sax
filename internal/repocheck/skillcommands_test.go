@@ -70,7 +70,7 @@ func TestSkillStartCommand(t *testing.T) {
 	chdirRoot(t)
 	log := filepath.Join(t.TempDir(), "curl.log")
 	const body = `{"goal": "it's $HOME and $(date)"}`
-	const answer = `{"test_id":"t1","token":"made-up-read","write_token":"made-up-write","report_url":"https://share.example/r/made-up-link","key_upload_url":"https://share.example/k/made-up-link","key_upload_command":"sax key upload --url https://share.example/k/made-up-link","key_upload_expires_seconds":3600,"stored":{"task_count":3}}`
+	const answer = `{"test_id":"t1","token":"made-up-read","write_token":"made-up-write","report_url":"https://share.example/r/made-up-link","key_page_url":"https://share.example/keys/page-1","key_upload_url":"https://share.example/k/made-up-link","key_upload_command":"sax key upload --url https://share.example/k/made-up-link","key_upload_expires_seconds":3600,"stored":{"task_count":3}}`
 	for name, path := range skillTools(t, log) {
 		for _, c := range []struct {
 			name   string
@@ -129,7 +129,7 @@ func TestSkillStartCommand(t *testing.T) {
 						t.Errorf("a refusal printed %q (%v)", out, err)
 					}
 				default:
-					if err != nil || !strings.Contains(out, "HTTP 201") || !strings.Contains(out, "task_count") || !strings.Contains(out, "key_upload_expires_seconds") {
+					if err != nil || !strings.Contains(out, "HTTP 201") || !strings.Contains(out, "task_count") || !strings.Contains(out, "https://share.example/keys/page-1") {
 						t.Errorf("it printed %q (%v), want the answer without its tokens, and the sign that a key is awaited", out, err)
 					}
 					for f, want := range map[string]string{

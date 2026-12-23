@@ -46,9 +46,11 @@ while l=$(left); [ "$l" -gt 15 ]; do
       break ;; # out of time: one bad read after a good one is still running
   esac
   mv "$next" report.json; echo "$1" > since
+  was=$(cat keystate 2>/dev/null); echo "$3" > keystate
   fin=$(($(printf '%s' "$parts" | grep -oE '"(done|failed)"' | wc -l)))
   case $2 in done|failed) echo 0 > since; echo "the test ended: $parts. Next, before you open report.json, print results.md down to its last line, End of results.md, with an output limit of at least 10,000 tokens: cat \"\$D/results.md\""; exit 0 ;; esac
-  [ "$3" = awaiting ] && [ "$fin" -ge 2 ] && { echo "only the key is missing: $parts. Next: \"When only the key is missing\""; exit 0; }
+  case $was,$3 in awaiting,sealed|awaiting,deleted) echo "the key arrived: $parts"; [ "$all" ] || exit 0 ;; esac
+  [ "$all,$3" = 1,awaiting ] && [ "$fin" -ge 2 ] && { echo "only the key is missing: $parts. Next: \"When only the key is missing\""; exit 0; }
   [ "$fin" -gt "$(saved parts)" ] && { echo "$fin" > parts; echo "a part finished: $parts"; [ "$all" ] || exit 0; }
   pause $gap || break
 done

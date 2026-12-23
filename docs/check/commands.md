@@ -266,8 +266,9 @@ and writes no `probe.json`. It spends nothing: no model, no key, no judge.
 
 ## sax key upload
 
-A hosted free test that names a test key's variable (`key_env`) answers with a one-time `key_upload_url` and the
-command that uses it. Run it in the shell that holds the key:
+A hosted free test that names a test key's variable (`key_env`) answers with a one-time link: a private page
+where you paste the key ([hosted](../hosted.md#test-keys-and-sax-key-upload)), and the same link as a `key_upload_url`,
+for a key that's already in a variable. Run this in the shell that holds it:
 
 ```
 sax key upload --test <test_id> --env ACME_TEST_KEY --url <key_upload_url>

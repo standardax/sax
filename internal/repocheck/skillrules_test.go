@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -430,15 +431,13 @@ func TestSkillPickedUpTestEndsLikeAnyOther(t *testing.T) {
 }
 
 // TestSkillMessagesEndTheTurn: harnesses hide or shorten text written before a tool call, so every message the person
-// must read before answering (the plan, the key command, the closing message) ends the turn, with no question tool.
+// must read before answering (the plan, the closing message) ends the turn, with no question tool.
 func TestSkillMessagesEndTheTurn(t *testing.T) {
 	chdirRoot(t)
 	skill := skillText(t, "skills/sax/SKILL.md")
 	for _, c := range []struct{ file, text, want string }{
 		{"skills/sax/SKILL.md", skill, "ends your turn: no tool call after it, no question tool with it"},
 		{"skills/sax/SKILL.md", skill, "show **the plan, at a glance** as your final message and end your turn"},
-		{"skills/sax/SKILL.md", skill, "show **the key command** as your final message and end your turn, for the person to run themselves, never through you"},
-		{"skills/sax/SKILL.md", skill, "Call no tool after printing the command"},
 		{"skills/sax/SKILL.md", skill, "show **the closing message** (its layout is below) as your final message and end your turn"},
 		{"skills/sax/SKILL.md", skill, "Finish every tool call"},
 		{"skills/sax/SKILL.md", skill, "Silence or a headless run is never a yes."},
@@ -711,17 +710,37 @@ func TestSkillCheckAgainIsComparable(t *testing.T) {
 	}
 }
 
-// TestSkillKeyCommandBeforePolling: a keyed run shows the upload command and waits for the person before it polls.
-func TestSkillKeyCommandBeforePolling(t *testing.T) {
+// TestSkillKeyPage: on a test with a key the agent shows the private page's address, whole and in no command, waits while the
+// person sends the key there, and goes by what the test says; the ways that need a terminal come only when asked for.
+func TestSkillKeyPage(t *testing.T) {
 	chdirRoot(t)
-	skill := skillText(t, "skills/sax/SKILL.md")
-	for _, want := range []string{
-		"do not start waiting yet: show **the key command**",
-		"read the test first and go by what it says, not by their word or the clock",
-		"**`skip`** means no key this time",
+	run, key := skillText(t, "skills/sax/run.md"), skillText(t, "skills/sax/key.md")
+	for _, c := range []struct{ name, text, want string }{
+		{"run.md", run, "Print key.md whole: the person sends the key on a private page, never through you, while you wait as item 4 says"},
+		{"run.md", run, "(key.md's message while a key is awaited)"},
+		{"run.md", run, "read the test first and go by what it says, not by their word or the clock"},
+		{"run.md", run, "**`skip`** means no key this time"},
+		{"run.md", run, "keep waiting instead: the test ends by itself when the key's hour is over"},
+		{"key.md", key, "Never open the page, run these commands, read the key or ask for it in chat"},
+		{"key.md", key, "always show all of it, exactly as returned, never hidden, shortened or described"},
+		{"key.md", key, "Never suggest a made-up key"},
+		{"key.md", key, "The other ways, only when they ask"},
+		{"key.md", key, "their app has no `!`: don't run it"},
+		{"key.md", key, "Delete both files"},
 	} {
-		if !strings.Contains(skill, want) {
-			t.Errorf("skills/sax/SKILL.md doesn't say %q", want)
+		if !strings.Contains(c.text, c.want) {
+			t.Errorf("skills/sax/%s doesn't say %q", c.name, c.want)
+		}
+	}
+	layout := skillLayout(t, "## Send your test key")
+	for _, want := range []string{"never in this chat", "\n\n<key_page_url, in full, alone on its line: https://...>\n\n", "carry on by myself when your key arrives", "`terminal`", "`skip`"} {
+		if !strings.Contains(layout, want) {
+			t.Errorf("the key's message doesn't say %q", want)
+		}
+	}
+	for _, not := range []string{"key_upload", "bash", "curl", "send-key"} {
+		if strings.Contains(layout, not) {
+			t.Errorf("the key's message holds %q: the page needs no command", not)
 		}
 	}
 }
@@ -886,11 +905,9 @@ func TestSkillTestKeyRecommended(t *testing.T) {
 		"to everyone, not only engineers",
 		"Only the person's own words start a keyed test",
 		"A production key, or one they're unsure about, is never used in the free test",
-		"sending a key needs WSL or Git Bash",
 		"**Copy it word for word, every sentence:**",
-		"Copy every sentence of these too, filling the `<...>`.",
+		"Copy every sentence of these too, filling the `<...>`:",
 		"Unless the prompt already named a test key (then it stays `go`)",
-		"On Windows without WSL or Git Bash, put `test without a key` first",
 		"Never ask there whether they own the product or may test it",
 		"**Test again with a test key**",
 		"keyless with at least one task that needs a key",
@@ -909,7 +926,7 @@ func TestSkillTestKeyRecommended(t *testing.T) {
 		}
 	}
 	keyed := skillLayout(t, "1. `test with a key`:")
-	if !strings.Contains(keyed, "2. `test without a key`:") || !strings.Contains(keyed, "in a private box or your own terminal") || !strings.Contains(keyed, "so you won't learn whether real calls work") {
+	if !strings.Contains(keyed, "2. `test without a key`:") || !strings.Contains(keyed, "on a private web page") || !strings.Contains(keyed, "so you won't learn whether real calls work") {
 		t.Errorf("the sax skill's keyed choices are %q, want both, with where the key goes", keyed)
 	}
 }
@@ -964,36 +981,34 @@ func TestSkillFailuresStayHonest(t *testing.T) {
 	}
 }
 
-// TestSkillKeyPaste runs key.md's key-paste command as written against a stand-in for the upload link: it sends the
-// pasted key as the service's body and prints nothing of it, whatever .curlrc and proxy the shell names, and sends
-// nothing for an empty key, a closed input, a character that would break the JSON, or a link that isn't https.
+// TestSkillKeyPaste runs key.md's terminal command as written, in a pseudo-terminal, against a stand-in for the key's
+// page: it sends exactly the key that was pasted, whatever its symbols, as the page's form does, shows nothing of it, passes
+// it in no argument or variable, whatever .curlrc, proxy and shell options the person has, and sends nothing without a
+// terminal or to a link that isn't https.
 func TestSkillKeyPaste(t *testing.T) {
-	for _, tool := range []string{"bash", "curl"} {
+	for _, tool := range []string{"bash", "curl", "python3"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s isn't installed", tool)
 		}
 	}
 	chdirRoot(t)
-	b, err := os.ReadFile("skills/sax/key.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	command := regexp.MustCompile(`(?ms)^bash -c 'set \+axveu; unset K;[^']*' _ '<key_upload_url>'$`).FindString(string(b))
+	command := regexp.MustCompile(`(?m)^bash -c '[^']*<key_page_url>'$`).FindString(skillRaw(t, "skills/sax/key.md"))
 	if !strings.Contains(command, "read -rsp ") {
-		t.Fatalf("skills/sax/key.md has no key-paste command with a hidden prompt: %q", command)
+		t.Fatalf("skills/sax/key.md has no terminal command with a hidden prompt: %q", command)
 	}
 	var requests int
 	var method, path, contentType string
 	var body []byte
-	status, answer, location := http.StatusOK, `{"sealed":true}`, ""
+	answer, location := "Your test key arrived. Go back to your coding agent.\n", ""
 	stand := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests++
 		method, path, contentType = r.Method, r.URL.Path, r.Header.Get("Content-Type")
 		body, _ = io.ReadAll(r.Body)
 		if location != "" {
 			w.Header().Set("Location", location)
+			w.WriteHeader(http.StatusTemporaryRedirect)
+			return
 		}
-		w.WriteHeader(status)
 		_, _ = io.WriteString(w, answer)
 	})
 	srv := httptest.NewTLSServer(stand)
@@ -1001,91 +1016,92 @@ func TestSkillKeyPaste(t *testing.T) {
 	plain := httptest.NewServer(stand)
 	defer plain.Close()
 	dir := t.TempDir()
-	ca := filepath.Join(dir, "ca.pem")
-	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, ".curlrc"), []byte("verbose\nlocation\nproxy = http://127.0.0.1:1\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	// A curl first on PATH that records its arguments and environment, then runs the real one: the key is in neither.
 	curl, err := exec.LookPath("curl")
 	if err != nil {
 		t.Fatal(err)
 	}
-	seen := filepath.Join(dir, "seen")
-	wrapper := "#!/bin/sh\n{ printf '%s\\n' \"$@\"; env; } > '" + seen + "'\nexec '" + curl + "' \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(dir, "curl"), []byte(wrapper), 0o700); err != nil {
-		t.Fatal(err)
+	ca, seen := filepath.Join(dir, "ca.pem"), filepath.Join(dir, "seen")
+	for f, text := range map[string]string{
+		"ca.pem":  string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})),
+		".curlrc": "verbose\nlocation\nproxy = http://127.0.0.1:1\n",
+		// A curl first on PATH that records its arguments and environment, then runs the real one: the key is in neither.
+		"curl": "#!/bin/sh\n{ printf '%s\\n' \"$@\"; env; } > '" + seen + "'\nexec '" + curl + "' \"$@\"\n",
+		// A terminal: it runs the command, types the key at the prompt, and prints what the person would see.
+		"terminal.py": `import os, pty, select, sys, time
+key, out, sent, end = sys.stdin.buffer.read(), b"", False, time.time() + 30
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp("sh", ["sh", "-c", sys.argv[1]])
+while time.time() < end:
+    if select.select([fd], [], [], 0.2)[0]:
+        try:
+            got = os.read(fd, 4096)
+        except OSError:
+            break
+        if not got:
+            break
+        out += got
+    if not sent and b"Enter: " in out:
+        time.sleep(0.2)  # read has turned the echo off
+        os.write(fd, key + b"\n")
+        sent = True
+sys.stdout.buffer.write(out)
+sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
+`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, f), []byte(text), 0o700); err != nil {
+			t.Fatal(err)
+		}
 	}
-	run := func(base, input string) (string, error) {
+	env := append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"), "CURL_CA_BUNDLE="+ca, "CURL_HOME="+dir, "HOME="+dir, "K=left-over-value",
+		"SHELLOPTS=xtrace:allexport", "NO_PROXY=", "no_proxy=", "HTTPS_PROXY=http://127.0.0.1:1", "https_proxy=http://127.0.0.1:1", "ALL_PROXY=http://127.0.0.1:1")
+	run := func(base, key string, terminal bool) (string, error) {
 		requests, body = 0, nil
-		cmd := exec.Command("bash", "-c", strings.Replace(command, "<key_upload_url>", base+"/keys/a/b", 1))
-		cmd.Stdin = strings.NewReader(input)
-		cmd.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"), "CURL_CA_BUNDLE="+ca, "CURL_HOME="+dir, "HOME="+dir, "K=left-over-value",
-			"SHELLOPTS=xtrace:allexport:errexit:nounset", "HTTPS_PROXY=http://127.0.0.1:1", "https_proxy=http://127.0.0.1:1", "ALL_PROXY=http://127.0.0.1:1")
+		line := strings.Replace(command, "<key_page_url>", base+"/keys/a", 1)
+		cmd := exec.Command("python3", filepath.Join(dir, "terminal.py"), line)
+		if !terminal {
+			cmd = exec.Command("sh", "-c", line)
+		}
+		cmd.Stdin, cmd.Env = strings.NewReader(key), env
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
-
-	key := strings.Join([]string{"made", "up", "test:value", "%s", "100%", "a/b+c=="}, "-")
-	for name, input := range map[string]string{"a key": key + "\n", "blank lines first": "\n\n" + key + "\n"} {
-		out, err := run(srv.URL, input)
-		if err != nil {
-			t.Fatalf("%s: %v\n%s", name, err, out)
+	for _, key := range []string{"made-up_test:%s/100%+a==", `made-up "quoted" it's \n &b=c;d`, "made-up_clé_測試", "$(made)`up`*?[a]~!#"} {
+		out, err := run(srv.URL, key, true)
+		form, bad := url.ParseQuery(string(body))
+		if err != nil || bad != nil || requests != 1 || method != http.MethodPost || path != "/keys/a" || contentType != "application/x-www-form-urlencoded" ||
+			len(form) != 1 || len(form["key"]) != 1 || form.Get("key") != key {
+			t.Errorf("%q: %v, %d requests, %s %s %q %q\n%s", key, err, requests, method, path, contentType, body, out)
 		}
-		var sent map[string]string
-		if err := json.Unmarshal(body, &sent); err != nil {
-			t.Fatalf("%s: the body isn't JSON: %v", name, err)
+		if strings.Contains(out, key) || !strings.Contains(out, "Your test key arrived.") {
+			t.Errorf("%q: it showed %q, want the service's answer and never the key", key, out)
 		}
-		if requests != 1 || method != http.MethodPut || path != "/keys/a/b" || contentType != "application/json" ||
-			len(sent) != 2 || sent["class"] != "test" || sent["value"] != key {
-			t.Errorf("%s: key-paste sent %d requests, %s %s %q %q", name, requests, method, path, contentType, body)
-		}
-		if strings.Contains(out, key) || !strings.Contains(out, answer) || !strings.Contains(out, "HTTP 200") {
-			t.Errorf("%s: key-paste printed %q, want the service's answer and never the key", name, out)
-		}
-		if ran, err := os.ReadFile(seen); err != nil || !strings.Contains(string(ran), "/keys/a/b") || strings.Contains(string(ran), key) {
-			t.Errorf("%s: curl's arguments and environment hold the key, or weren't recorded (%v)", name, err)
+		ran, err := os.ReadFile(seen)
+		if err != nil || !strings.HasPrefix(string(ran), "-q\n") || strings.Contains(string(ran), key) || strings.Contains(string(ran), "left-over-value") {
+			t.Errorf("%q: curl reads .curlrc, or its arguments and environment hold a key, or weren't recorded (%v)", key, err)
 		}
 	}
-
-	for name, input := range map[string]string{
-		"closed input": "", "only Enter": "\n", "a quote": key + "\"x\n", "a backslash": key + "\\n\n",
-		"a carriage return": key + "\r\n", "a space": key + " x\n", "a second field": `a","class":"live` + "\n",
-	} {
-		if out, err := run(srv.URL, input); err == nil || requests != 0 || strings.Contains(out, key) || !strings.Contains(out, "Nothing sent: ") {
-			t.Errorf("%s: err %v, %d requests, printed %q; want a failure that sends nothing and says so", name, err, requests, out)
-		}
+	if out, err := run(srv.URL, "made-up_piped_key\n", false); err == nil || requests != 0 || !strings.Contains(out, "Nothing sent: run this in your own terminal window.") {
+		t.Errorf("no terminal: err %v, %d requests, printed %q; want a failure that sends nothing and says so", err, requests, out)
 	}
-	if out, err := run(plain.URL, key+"\n"); err == nil || requests != 0 {
+	if out, err := run(plain.URL, "made-up_test_key", true); err == nil || requests != 0 {
 		t.Errorf("an http link: err %v, %d requests, printed %q; want a failure that sends nothing", err, requests, out)
 	}
 	location = plain.URL + "/elsewhere"
-	status, answer = http.StatusTemporaryRedirect, ""
-	if out, _ := run(srv.URL, key+"\n"); requests != 1 || !strings.Contains(out, "HTTP 307") {
-		t.Errorf("a redirect: %d requests, printed %q; want one request and its status", requests, out)
-	}
-	location, status = "", http.StatusBadGateway
-	if out, _ := run(srv.URL, key+"\n"); !strings.Contains(out, "HTTP 502") {
-		t.Errorf("an empty 502: printed %q, want its status", out)
+	if out, _ := run(srv.URL, "made-up_test_key", true); requests != 1 {
+		t.Errorf("a redirect: %d requests, printed %q; want it not followed", requests, out)
 	}
 }
 
 // TestSkillKeyPasteLink pins the shape key.md makes the agent check before it prints a link in a command.
 func TestSkillKeyPasteLink(t *testing.T) {
 	chdirRoot(t)
-	b, err := os.ReadFile("skills/sax/key.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	m := regexp.MustCompile("(?s)The whole link must match\\s+`([^`]+)`").FindSubmatch(b)
+	m := regexp.MustCompile("the whole link must match `([^`]+)`").FindStringSubmatch(skillRaw(t, "skills/sax/key.md"))
 	if m == nil {
-		t.Fatal("skills/sax/key.md doesn't give the upload link's whole shape")
+		t.Fatal("skills/sax/key.md doesn't give the page link's whole shape")
 	}
-	link := regexp.MustCompile(string(m[1]))
-	id, token := "0a1b2c3d-0000-4000-8000-000000000001", "made_up_"+strings.Repeat("Ab-1", 8)
-	good := "https://share.standardax.com/keys/" + id + "/" + token
+	link := regexp.MustCompile(m[1])
+	good := "https://share.standardax.com/keys/0a1b2c3d-0000-4000-8000-000000000001"
 	for u, want := range map[string]bool{
 		good: true,
 		strings.Replace(good, "share.", "share.staging.", 1): true,
@@ -1109,22 +1125,13 @@ func TestSkillSendKey(t *testing.T) {
 		t.Skip("bash isn't installed")
 	}
 	chdirRoot(t)
-	text := skillRaw(t, "skills/sax/key.md")
 	b, err := os.ReadFile("skills/sax/send-key.sh")
 	if err != nil {
 		t.Fatal(err)
 	}
 	script := string(b)
-	for _, want := range []string{"never run these commands yourself", "don't run it, show the terminal line", "Never suggest a made-up key", "carry on at once, as if they had replied `done`", "Delete `sax/send-key.sh` and `sax/runs/key-link.txt`"} {
-		if !strings.Contains(skillText(t, "skills/sax/key.md"), want) {
-			t.Errorf("skills/sax/key.md doesn't say %q", want)
-		}
-	}
-	if layout := skillLayout(t, "## Send your test key"); !strings.Contains(layout, "never in this chat") || strings.Contains(layout, "key_upload_url") {
-		t.Errorf("the key command's message is %q: want it to keep the key out of chat, with no upload link", layout)
-	}
-	if !strings.Contains(script, "read -rsp ") || strings.Count(text+script, `^https://share(\.staging)?\.standardax\.com/keys/[0-9a-f-]{36}/[A-Za-z0-9_-]{16,128}$`) != 2 {
-		t.Error("send-key.sh's prompt shows the key, or its link check isn't the long command's")
+	if !strings.Contains(script, "read -rsp ") || !strings.Contains(script, `^https://share(\.staging)?\.standardax\.com/keys/[0-9a-f-]{36}/[A-Za-z0-9_-]{16,128}$`) {
+		t.Error("send-key.sh's prompt shows the key, or it doesn't check the whole link")
 	}
 	const key, good = "made-up_test:%s/100%+a==", "https://share.standardax.com/keys/0a1b2c3d-0000-4000-8000-000000000001/made_up_Ab-1Ab-1Ab-1"
 	const sealed = `{"hosts":["acme.example"],"sealed":true,"test_id":"t1"}` + "\n200"
@@ -1216,8 +1223,8 @@ func TestSkillSendKey(t *testing.T) {
 	}
 }
 
-// TestSkillWait runs wait.sh as it is against a stand-in for the service: it ends when a part finishes, when
-// only the key is missing and when the test ends (with all, only the last two), asks only for what's new and never past its time limit, says so when it
+// TestSkillWait runs wait.sh as it is against a stand-in for the service: it ends when a part finishes, when the
+// key arrives and when the test ends (with all, only when the test ends or only the key is missing), asks only for what's new and never past its time limit, says so when it
 // can't read the test and keeps the last good read, and reads the results with jq or without it.
 func TestSkillWait(t *testing.T) {
 	for _, tool := range []string{"sh", "curl", "python3"} {
@@ -1298,7 +1305,7 @@ func TestSkillWait(t *testing.T) {
 				since = append(since, r.URL.Query().Get("since"))
 				_, _ = io.WriteString(w, reads[min(len(since), len(reads))-1])
 			})
-			for i, want := range []string{"a part finished: ", "only the key is missing: ", "a part finished: ", "the test ended: "} {
+			for i, want := range []string{"a part finished: ", "a part finished: ", "the key arrived: ", "the test ended: "} {
 				if out, err := run("60"); err != nil || !strings.HasPrefix(out, want) || strings.Count(out, "\n") != 1 {
 					t.Fatalf("run %d printed %q (%v), want one line starting %q", i+1, out, err, want)
 				}
@@ -1311,6 +1318,14 @@ func TestSkillWait(t *testing.T) {
 			}
 
 			n := 0
+			_, keyed := setup(t, path, func(w http.ResponseWriter, _ *http.Request) {
+				n++
+				_, _ = io.WriteString(w, []string{read(2, "running", "done", "running", "queued", `{"state":"awaiting"}`), reads[2]}[min(n, 2)-1])
+			})
+			if out, err := keyed("all"); err != nil || !strings.HasPrefix(out, "a part finished: ") || !strings.Contains(out, "\nonly the key is missing: ") {
+				t.Errorf("wait.sh all, with a key awaited, printed %q (%v), want it to end when only the key is missing", out, err)
+			}
+			n = 0
 			_, all := setup(t, path, func(w http.ResponseWriter, _ *http.Request) {
 				n++
 				_, _ = io.WriteString(w, []string{reads[0], read(2, "running", "done", "running", "queued", "null"), reads[4]}[min(n, 3)-1])
