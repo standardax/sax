@@ -44,7 +44,7 @@ while l=$(left); [ "$l" -gt 15 ]; do
   esac
   mv next.json report.json; echo "$1" > since
   fin=$(($(printf '%s' "$parts" | grep -oE '"(done|failed)"' | wc -l)))
-  case $2 in done|failed) echo 0 > since; echo "the test ended: $parts. Next, before you open report.json, print all of results.md: cat \"\$D/results.md\""; exit 0 ;; esac
+  case $2 in done|failed) echo 0 > since; echo "the test ended: $parts. Next, before you open report.json, print results.md down to its last line, End of results.md, with an output limit of at least 10,000 tokens: cat \"\$D/results.md\""; exit 0 ;; esac
   [ "$3" = awaiting ] && [ "$fin" -ge 2 ] && { echo "only the key is missing: $parts. Next: item 7"; exit 0; }
   [ "$fin" -gt "$(saved parts)" ] && { echo "$fin" > parts; echo "a part finished: $parts"; exit 0; }
   pause 2 || break
@@ -132,3 +132,5 @@ What the latest test asked is in `last-test.json`, so `check again` can repeat i
 - **Either way,** save the wait for step 7 (`hosted-status`'s larger of `retry_after` and `caller_retry_after`; `hosted-start`'s `error.retry_after_seconds`), and end on step 7's closing message (its "Hosted unavailable" rows), never on the find test's summary.
 
 Next: [results.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/results.md).
+
+End of run.md

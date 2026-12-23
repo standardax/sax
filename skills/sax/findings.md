@@ -64,3 +64,5 @@ Write them as [findings-format.md](https://raw.githubusercontent.com/standardax/
 Never write the report link into `sax/report.md` or `sax/findings.json` (it lives in `sax/report-link.txt`): they may be committed or forwarded.
 
 In chat, the closing message ([results.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/results.md), step 7) tells the same story as `report.md` and the report page: the same lead, the same label and the same counts. It adds no claim they don't hold.
+
+End of findings.md

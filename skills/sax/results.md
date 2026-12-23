@@ -76,7 +76,7 @@ The last thing they see, and the reason to do something about it. Use this order
 
 ### Your full report is ready to share
 
-**<the report link>**
+<the report's address, in full: https://...>
 
 <one line on what's in it>. Anyone with the link can open it.
 
@@ -95,6 +95,7 @@ Reply with a number or a word, or ask me anything about the results. <with two o
 - **When no answer says why agents chose another product,** say so, and what would show it: a new test with a question that asks agents for their reasons.
 - **Say when the cause is your best guess.** "Likely" in the message, not only in the report.
 - **Leave out** expiry dates, tokens, where files are and what you couldn't update, unless the person must act on it. Ask no question here: the message gives before it asks, and `add my data` is an offer they can ignore.
+- **Print the report's address itself,** in full, alone on its line, here and in every later message: never as a link with other words for its label ("Open the report"). Some terminals show only the label, and nobody can copy or share an address they can't see.
 - When the report page holds these findings, give only its link: don't name `sax/report.md` beside it. When they couldn't be posted, or changed since, name `sax/report.md` too, and say what the page shows instead (no findings, or the earlier ones). With no report page (the find test alone, or consent declined), the report section names `sax/report.md` and says nothing went to Standard AX.
 - When the report holds figures or file paths from their own sources, say so beside the link or the file, so they know before they forward it.
 
@@ -142,3 +143,5 @@ Once it's live, come back here and say `check again`. I'll run the same test and
 ```
 
 For a change to how the product works (an API, a CLI, an SDK), add for someone who works in a terminal: "To prove it before it ships, say `run it myself`. It uses your own model keys, and I'll show the cost first." For something search has to pick up first, say so: a page nobody has indexed yet can't be found.
+
+End of results.md

@@ -181,3 +181,5 @@ with its test's ID, as a line at the end of `sax/runs/earlier-reports.txt` (mode
 | `fix-diff` | `sax/fix.diff` | only when the fix was written in a clone outside the project: the diff to send |
 | `config` | `sax/sax.yaml` (with `sax/reference/`, `sax/repo/`, `sax/samples/`) and `sax/pick.yaml` | only when running sax yourself (written through [sax-author](https://raw.githubusercontent.com/standardax/sax/main/skills/sax-author/SKILL.md)) |
 | `runs` | `sax/runs/`, ignored by `sax/.gitignore` | raw runs, when running sax yourself, and `earlier-reports.txt`, the report links of earlier tests; never committed |
+
+End of names.md

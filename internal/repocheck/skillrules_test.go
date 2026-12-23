@@ -250,7 +250,11 @@ func TestSkillFilesFitToolOutput(t *testing.T) {
 		if len(b) > maxSkillFile {
 			t.Errorf("%s is %d bytes, want at most %d: move a part an agent needs later to its own file", f, len(b), maxSkillFile)
 		}
-		if base := filepath.Base(f); base != "SKILL.md" && base != "prompt.md" {
+		base := filepath.Base(f)
+		if base != "prompt.md" && !strings.HasSuffix(string(b), "\n\nEnd of "+base+"\n") {
+			t.Errorf("%s doesn't end with \"End of %s\", the line that tells an agent it has the whole file", f, base)
+		}
+		if base != "SKILL.md" && base != "prompt.md" {
 			if !strings.Contains(string(router), rawMain+f) || !strings.Contains(string(router), " "+strings.TrimSuffix(base, ".md")) {
 				t.Errorf("skills/sax/SKILL.md never downloads and links %s, so no agent loads it", f)
 			}
@@ -351,6 +355,8 @@ func TestSkillClosingMessage(t *testing.T) {
 	skill := skillText(t, "skills/sax/SKILL.md")
 	for _, want := range []string{
 		"### Your full report is ready to share",
+		"<the report's address, in full: https://...>",
+		"never as a link with other words for its label",
 		"Anyone with the link can open it",
 		"**Every number matches the report.**",
 		"**Say when the cause is your best guess.**",

@@ -89,3 +89,5 @@ Matches hosted's `PUT /v1/tests/{test_id}/findings` (`Findings`) schema (`additi
 - `impact` states why the finding matters from a declared source with `read: true` (omit if none was read; never divide two counts unless the source says they're the same population).
 - Omit `suggestion.effort` (do not guess implementation times; the field is optional). `expect_cases` lists landed case IDs expected to move.
 - Aggregates only everywhere (never names, personal emails, personal data, raw records, keys, tokens or request headers). For local-only runs with no `test_id`, omit `test_id` and keep `sax/findings.json` local.
+
+End of findings-format.md

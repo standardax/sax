@@ -168,3 +168,5 @@ Skip when hosted is unavailable (`find-test` reads public pages only), after the
 - **Unclear:** ask once more.
 
 Next: [run.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/run.md).
+
+End of plan.md
