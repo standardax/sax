@@ -20,7 +20,7 @@ Finish every tool call, then show **the closing message** (its layout is below) 
 
 1. **The lead,** as a plain headline: the finding `summary.takeaway` names, or the fallback's lead ([findings.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/findings.md)). Under it, when `post-findings` succeeded and `summary` came back, in the response or on a re-read, open with hosted's `summary.brief` verbatim; name the lead by `summary.takeaway.label` as returned, unless the brief already does. When no hosted test ran, the findings weren't posted (`post-findings` failed, isn't open, or the write token is gone), or hosted returned no `summary`, give one plain line per stage that ran and which stages weren't tested, label the lead per the fallback, and say the findings weren't posted if a hosted test ran without a successful post. Either way, add [findings.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/findings.md#ranking-and-the-top-fix)'s API-goal line when it applies, once.
 2. **The evidence that makes it real,** then what did work.
-3. **The report, ready to share:** the link when one exists, else `sax/report.md`. Both when the page doesn't hold these findings.
+3. **The report, ready to share:** its address, always, when `sax/report-link.txt` holds one. `sax/report.md` is named after it only when the page doesn't hold these findings, and alone only when there's no report page.
 4. **Up to 4 reply words,** from the first matching row, in order (put the first one first; never offer one that can't be done):
 
 | Case | Reply words, in order |
@@ -76,7 +76,9 @@ The last thing they see, and the reason to do something about it. Use this order
 
 ### Your full report is ready to share
 
-<the report's address, in full: https://...>
+<the report's address, in full, from `sax/report-link.txt`: https://...>
+
+<only when the page doesn't hold these findings: "That page shows <no findings, or the earlier ones>. Today's are in `sax/report.md`.">
 
 <one line on what's in it>. Anyone with the link can open it.
 
@@ -96,7 +98,7 @@ Reply with a number or a word, or ask me anything about the results. <with two o
 - **Say when the cause is your best guess.** "Likely" in the message, not only in the report.
 - **Leave out** expiry dates, tokens, where files are and what you couldn't update, unless the person must act on it. Ask no question here: the message gives before it asks, and `add my data` is an offer they can ignore.
 - **Print the report's address itself,** in full, alone on its line, here and in every later message: never as a link with other words for its label ("Open the report"). Some terminals show only the label, and nobody can copy or share an address they can't see.
-- When the report page holds these findings, give only its link: don't name `sax/report.md` beside it. When they couldn't be posted, or changed since, name `sax/report.md` too, and say what the page shows instead (no findings, or the earlier ones). With no report page (the find test alone, or consent declined), the report section names `sax/report.md` and says nothing went to Standard AX.
+- **A local file never takes the address's place,** in a session that picked up an earlier test too. When the page holds these findings, don't name `sax/report.md` at all. When they couldn't be posted, or changed since, name it after the address and say what the page shows instead (no findings, or the earlier ones). With no report page (the find test alone, or consent declined), the report section names `sax/report.md` and says nothing went to Standard AX. Never name `sax/report-link.txt`: print what's in it.
 - When the report holds figures or file paths from their own sources, say so beside the link or the file, so they know before they forward it.
 
 #### The reply words

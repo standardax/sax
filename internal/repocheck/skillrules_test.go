@@ -355,7 +355,8 @@ func TestSkillClosingMessage(t *testing.T) {
 	skill := skillText(t, "skills/sax/SKILL.md")
 	for _, want := range []string{
 		"### Your full report is ready to share",
-		"<the report's address, in full: https://...>",
+		"<the report's address, in full, from `sax/report-link.txt`: https://...>",
+		"**A local file never takes the address's place,**",
 		"never as a link with other words for its label",
 		"Anyone with the link can open it",
 		"**Every number matches the report.**",
@@ -660,7 +661,7 @@ func TestSkillFailuresStayHonest(t *testing.T) {
 		{"skills/sax/SKILL.md", "only if `data.state` is `done` or `failed`"},
 		{"skills/sax/SKILL.md", "If it shows a hosted test **in progress**, whatever files are there"},
 		{"skills/sax/SKILL.md", "when they're ready, call `hosted-status` again"},
-		{"skills/sax/SKILL.md", "When they couldn't be posted, or changed since, name `sax/report.md` too"},
+		{"skills/sax/SKILL.md", "When they couldn't be posted, or changed since, name it after the address"},
 		{"skills/sax/names.md", "ask before you install sax for the local `find-test`"},
 		{"skills/sax/names.md", "retry once by yourself only for a fix that leaves the approved test as it was"},
 		{"skills/sax/local.md", "With no tasks, write only `sax/pick.yaml`"},
