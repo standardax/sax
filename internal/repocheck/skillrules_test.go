@@ -720,7 +720,9 @@ func TestSkillKeyPage(t *testing.T) {
 		{"run.md", run, "(key.md's message while a key is awaited)"},
 		{"run.md", run, "read the test first and go by what it says, not by their word or the clock"},
 		{"run.md", run, "**`skip`** means no key this time: `touch \"$TMP/skip\"`"},
-		{"run.md", run, "post nothing yet"},
+		{"run.md", run, "On \"stop\", or after about 25 minutes (counted again from when a key arrives), go on with the stages that landed"},
+		{"run.md", run, "with a key still awaited and no `skip`, post nothing yet"},
+		{"run.md", run, "in place of the promise to carry on by yourself"},
 		{"key.md", key, "if `wait.sh` isn't still running, start it again"},
 		{"run.md", run, "keep waiting, since the test ends by itself when the key's hour is over"},
 		{"key.md", key, "Never open the page, run these commands, read the key or ask for it in chat"},
@@ -1232,6 +1234,14 @@ func TestSkillWait(t *testing.T) {
 				if out, err := skip(limit); err != nil || !strings.HasPrefix(out, "only the key is missing: ") {
 					t.Errorf("wait.sh %s after skip printed %q (%v), want it to end once find and pick have", limit, out, err)
 				}
+			}
+			n = 0
+			_, sudden := setup(t, path, func(w http.ResponseWriter, _ *http.Request) {
+				n++
+				_, _ = io.WriteString(w, []string{reads[0], read(2, "running", "running", "queued", "queued", `{"state":"sealed"}`)}[min(n, 2)-1])
+			})
+			if out, err := sudden("60"); err != nil || !strings.HasPrefix(out, "the key arrived: ") {
+				t.Errorf("a key between two reads printed %q (%v), want it to say so", out, err)
 			}
 			_, early := setup(t, path, func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = io.WriteString(w, read(3, "running", "done", "queued", "queued", `{"state":"sealed"}`))

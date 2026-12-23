@@ -78,7 +78,7 @@ while l=$(left); [ "$l" -gt 15 ]; do
   # Nothing more comes without the key when they said skip, or when this session didn't show them the page.
   [ "$3" = awaiting ] && [ "$fin" -ge 2 ] && { [ "$link" ] || [ -e skip ]; } && { echo "only the key is missing: $parts. Next: \"When only the key is missing\""; exit 0; }
   news=
-  case $was,$3 in ,sealed|,deleted|awaiting,sealed|awaiting,deleted) news=1; echo "the key arrived: $parts" ;; esac
+  case $was,$3 in sealed,*|deleted,*) ;; *,sealed|*,deleted) news=1; echo "the key arrived: $parts" ;; esac
   [ "$fin" -gt "$(saved parts)" ] && { news=1; echo "$fin" > parts; echo "a part finished: $parts"; }
   [ -z "$news" ] || [ "$all" ] || exit 0
   pause $gap || break
