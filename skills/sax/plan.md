@@ -36,7 +36,7 @@ One reply to the plan should be enough to start, so settle what it depends on fi
 Then show **the plan, at a glance** as your final message and end your turn (its layout is below): one screen with the goal, what each stage will find out, the alternatives, what the agents may do to the product, what you'll read, what Standard AX receives, what you'll write or install, and everything you want checked. When only `find-test` can run, use its own layout. The person decides from it, or asks for more:
 
 - **`go`:** the plan's yes, for the test and for reading the code and data it names. Go straight to step 4.
-- **`go with a key`** and **`go without a key`:** in place of `go` when a test key would show more ("The test key" below).
+- **`test with a key`** and **`test without a key`:** in place of `go` when a test key would show more ("The test key" below).
 - **`everything`:** show the full plan the same way, every task's text, `success` and `reject`, both pick prompts and what Standard AX receives, word for word, and end your turn again.
 - **`change`:** change it, then show the plan again with what changed, before any other question.
 - **`stop`:** nothing is written.
@@ -54,8 +54,8 @@ A yes that leaves something out ("go, but skip the analytics") is a yes to the r
 
 Offer the choice when at least one task needs the product's key and `hosted-key` is open, to everyone, not only engineers. The plan's **Test key** line says, before they choose, what a test without one can't show, and what choosing one attests: it's a sandbox or test-mode key, or one for an account our agents may create, change and delete things in (a separate, empty one is safest); never a production key, since we can only refuse keys that look like one; and never pasted in chat. When you know where the docs say to create one, name that page.
 
-- **`go with a key`** comes first (recommended): they paste it in their own terminal after the ownership question, you never see it, and it's deleted after the test. Only the person's own words start a keyed test: never choose it for them. A plain yes when both are offered (`go`, "yes", "looks good", "go, but skip the analytics") doesn't say which: ask only that, in one line.
-- **`go without a key`:** agents stop at the first call that needs one. A keyed test whose key never arrives doesn't run `use` at all, which shows less than this, so someone who still has to find a key picks this one or fetches it first. On Windows, sending a key needs WSL or Git Bash (neither command runs in PowerShell or `cmd`): for someone without one, put this first.
+- **`test with a key`** comes first (recommended): after the ownership question they paste it in a private box or their own terminal, you never see it, and it's deleted after the test. Only the person's own words start a keyed test: never choose it for them. A plain yes when both are offered (`go`, "yes", "looks good", "go, but skip the analytics") doesn't say which: ask only that, in one line.
+- **`test without a key`:** agents stop at the first call that needs one. A keyed test whose key never arrives doesn't run `use` at all, which shows less than this, so someone who still has to find a key picks this one or fetches it first. On Windows, sending a key needs WSL or Git Bash (no way of sending it runs in PowerShell or `cmd`): for someone without one, put this first.
 - **The prompt already named a variable as a test or sandbox key and told you to use it:** offer plain `go`, and say in the Test key line that it uses that one.
 - A production key, or one they're unsure about, is never used in the free test (go on without one). When the product has no test mode, a key for any account the person says our agents may use this way counts too (a new, empty one is safest).
 - A test key can be narrowly scoped (a sandbox token that works on one endpoint, read-only, or for one product area). Tasks its scope doesn't cover stop at the key: say so in the plan, or change them. That is a `setup` limit of the test, not the product's fault (see findings.md).
@@ -97,8 +97,8 @@ Free · about 15 minutes · **nothing has started**
 When a task needs the product's key ("The test key" above says when), the first line becomes two, and the rest move down:
 
 ```markdown
-1. `go with a key`: <"I'll ask whether you own the product, then" unless they've already answered> you paste the key in your own terminal. I never see it
-2. `go without a key`: agents stop at the first call that needs one, so you won't learn whether real calls work
+1. `test with a key`: <"I'll ask whether you own the product, then" unless they've already answered> you paste a test key in a private box or your own terminal. I never see it
+2. `test without a key`: agents stop at the first call that needs one, so you won't learn whether real calls work
 ```
 
 - **It must be true to the full plan.** Say every kind of thing the agents may do to the product, everything you'll read, everything Standard AX receives (plain config values too) and what you'll write or install. The person may approve from this alone.
