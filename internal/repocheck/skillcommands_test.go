@@ -118,7 +118,7 @@ func TestSkillStartCommand(t *testing.T) {
 						t.Errorf("after half an answer it printed %q (%v) and start.json is there (%v)", out, err, statErr)
 					}
 				case c.answer != answer && c.status == 201:
-					if err == nil || !strings.Contains(out, "incomplete answer") || file("read.h")+file("write.h") != "" {
+					if err == nil || !strings.Contains(out, "incomplete answer") || file("read.h")+file("write.h")+file("start.json") != "" {
 						t.Errorf("an answer without a token printed %q (%v)", out, err)
 					}
 				case c.status != 201:
@@ -216,6 +216,9 @@ func TestSkillPostCommand(t *testing.T) {
 				if _, err := os.Stat(filepath.Join(real, "write.h")); os.IsNotExist(err) != c.removed {
 					t.Errorf("the temp folder's token file: %v, want it removed: %v", err, c.removed)
 				}
+				if kept := !c.removed && c.status == 200 && !c.cut; strings.Contains(out, "temp folder not removed: "+dir) != kept {
+					t.Errorf("it printed %q, want it to say the folder was kept: %v", out, kept)
+				}
 			})
 		}
 	}
@@ -241,7 +244,10 @@ func TestSkillRemovesOnlyItsFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	for dir, removed := range map[string]bool{strings.TrimSpace(string(b)): true, other: false} {
-		_ = exec.Command("sh", "-c", skillCommand(t, "T=\"<your temp folder>\"\ncase", "<your temp folder>", dir)).Run()
+		out, _ := exec.Command("sh", "-c", skillCommand(t, "T=\"<your temp folder>\"\ncase", "<your temp folder>", dir)).CombinedOutput()
+		if want := map[bool]string{false: "temp folder not removed: " + dir + "\n"}[removed]; string(out) != want {
+			t.Errorf("%s: it printed %q, want %q", dir, out, want)
+		}
 		if _, err := os.Stat(dir); os.IsNotExist(err) != removed {
 			t.Errorf("%s: %v, want it removed: %v", dir, err, removed)
 		}

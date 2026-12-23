@@ -26,7 +26,7 @@ code=$(curl -sS -o start.json -D start.h -w '%{http_code}' -H 'Content-Type: app
   { echo "no whole answer: curl exit $?"; rm start.json 2>/dev/null; exit 1; }
 echo "HTTP $code"
 if [ "$code" = 201 ]; then
-  r=$(get token) && w=$(get write_token) && id=$(get test_id) || { echo "incomplete answer"; exit 1; }
+  r=$(get token) && w=$(get write_token) && id=$(get test_id) || { echo "incomplete answer"; rm start.json; exit 1; }
   printf 'Authorization: Bearer %s\n' "$r" > read.h
   printf 'Authorization: Bearer %s\n' "$w" > write.h
   echo "$base/v1/tests/$id" > url
@@ -143,11 +143,11 @@ What the latest test asked is in `last-test.json`, so `check again` can repeat i
 
 ## Removing the temp folder
 
-Step 6.4's command removes it once the findings are in. Remove it yourself, with this, on every other end after the start: an `incomplete answer`, a `stored` mismatch, findings that can't be posted, a no to checking from this machine when the test can't be read, or the person ending the session. It deletes only a folder named as yours is; leave any other.
+Step 6.4's command removes it once the findings are in. Remove it yourself, with this, on every other end after the start: a `stored` mismatch, findings that can't be posted, a no to checking from this machine when the test can't be read, or the person ending the session. It deletes only a folder named as yours is; leave any other.
 
 ```sh
 T="<your temp folder>"
-case ${T##*/} in sax-test.??????) [ -d "$T" ] && [ ! -L "$T" ] && rm -r "$T" </dev/null ;; esac
+case ${T##*/} in sax-test.??????) [ -d "$T" ] && [ ! -L "$T" ] && rm -r "$T" </dev/null ;; *) false ;; esac || echo "temp folder not removed: $T"
 ```
 
 ## When it can't start or can't be read

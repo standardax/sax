@@ -269,7 +269,8 @@ func TestSkillFilesFitToolOutput(t *testing.T) {
 }
 
 // TestSkillStepsSurviveACut: Codex may cap its first read of SKILL.md itself, at as little as about 1,600 tokens, and a cap
-// keeps the start and the end. So the table of steps, and the rule to print each step's file whole, are the last things in it.
+// keeps the start and the end. So the table of steps, and the rule to print each step's file whole, are the last things in it,
+// right after how a test picked up in progress ends.
 func TestSkillStepsSurviveACut(t *testing.T) {
 	chdirRoot(t)
 	b, err := os.ReadFile("skills/sax/SKILL.md")
@@ -278,7 +279,8 @@ func TestSkillStepsSurviveACut(t *testing.T) {
 	}
 	const kept = 3200 // bytes: half of 1,600 tokens, at about 4 bytes each
 	end := string(b[max(0, len(b)-kept):])
-	for _, want := range []string{"## The steps\n", "`cat \"$D/plan.md\"`", "`cat \"$D/results.md\"`", "D=$(mktemp -d)", "**Read a step's file whole"} {
+	for _, want := range []string{"## The steps\n", "`cat \"$D/plan.md\"`", "`cat \"$D/results.md\"`", "D=$(mktemp -d)", "**Read a step's file whole",
+		"**It ends with step 7's closing message"} {
 		if !strings.Contains(end, want) {
 			t.Errorf("the last %d bytes of skills/sax/SKILL.md don't hold %q, so an agent whose read was cut never sees it", kept, want)
 		}
@@ -290,8 +292,9 @@ func TestSkillStepsSurviveACut(t *testing.T) {
 func TestSkillPickedUpTestEndsLikeAnyOther(t *testing.T) {
 	chdirRoot(t)
 	text := skillText(t, "skills/sax/SKILL.md")
-	_, rest, ok := strings.Cut(text, "- **A hosted test in progress,**")
-	inProgress, finished, ok2 := strings.Cut(rest, "- **A finished test:**")
+	_, rest, ok := strings.Cut(text, "- **A finished test:**")
+	finished, inProgress, ok2 := strings.Cut(rest, "- **A hosted test in progress,**")
+	inProgress, _, _ = strings.Cut(inProgress, "## The steps")
 	if !ok || !ok2 {
 		t.Fatal("skills/sax/SKILL.md doesn't say apart what to do with a test in progress and with a finished one")
 	}
@@ -451,7 +454,6 @@ func TestSkillClosingMessage(t *testing.T) {
 		"make your last one `cat sax/report-link.txt`, alone",
 		"a link left from an earlier test isn't this one's",
 		"say in one line that the results are in and you're writing them up",
-		"say in one line that the test has finished and you're writing it up",
 		"Anyone with the link can open it",
 		"**Every number matches the report.**",
 		"**Say when the cause is your best guess.**",
