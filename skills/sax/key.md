@@ -11,9 +11,11 @@ The first that fits:
 3. **On a Mac, in the terminal app of Claude Code, Codex or Antigravity:** `!bash sax/send-key.sh`. Their `!` runs a command as the person, and the script opens a private box.
 4. **Anywhere else** (Linux, Windows, or an app or editor whose chat has no `!`): `cd "<the project's full path>" && bash sax/send-key.sh` in a terminal window, where it asks at a hidden prompt. On Windows that window is WSL or Git Bash, never PowerShell or `cmd`: say so, and write the path the way that one does (`/mnt/c/...` in WSL, `/c/...` in Git Bash).
 
+The start's output leaves out `key_upload_url` and `key_upload_command`. Ways 1 and 2 read theirs from `$TMP/start.json`, only to put it in the message for the person.
+
 ## 2. Save the script, when that's the way
 
-Only when the first section says `sax/send-key.sh`. Save the link without printing it: `mkdir -p sax/runs && rm -f sax/runs/key-link.txt && (umask 077 && jq -er .key_upload_url "$TMP/start.json" > sax/runs/key-link.txt)`, or the same with `python3`. `sax/runs/` is already kept out of git. Then write this to `sax/send-key.sh`, exactly, with plain line endings (LF, on Windows too). It holds no secret:
+Only when the first section says `sax/send-key.sh`. Save the link without printing it: `mkdir -p sax/runs && (umask 077 && jq -er .key_upload_url "$TMP/start.json" > "$TMP/key-link") && mv "$TMP/key-link" sax/runs/key-link.txt`, or the same with `python3`. `sax/runs/` is already kept out of git. Then write this to `sax/send-key.sh`, exactly, with plain line endings (LF, on Windows too). It holds no secret:
 
 ```bash
 #!/bin/bash
@@ -72,7 +74,9 @@ No box? Run this in a terminal window instead:
 
 <in a code block, alone: cd "<the project's full path>" && bash sax/send-key.sh>
 
-You have an hour. The other parts of the test are already running, and I'll carry on when you reply.
+You have an hour. The other parts of the test are already running, and I'll carry on when you reply. Your report will be at this address, and it's yours to keep:
+
+<the address, in full: https://...>
 
 **Reply with a number or a word:**
 
@@ -86,7 +90,7 @@ When you see `Your test key arrived` in the output of their `!` line, carry on a
 
 When the person sends you `!bash sax/send-key.sh` as a chat message, their app has no `!`: don't run it, show the terminal line. Never suggest a made-up key, a trial run included: agents would fail every call with it, and the report would blame the product.
 
-Delete `sax/send-key.sh` and `sax/runs/key-link.txt` once the key arrived, they said `skip`, or the hour is over, in a later session too.
+Delete `sax/send-key.sh` and `sax/runs/key-link.txt` (plain `rm`) once the key arrived, they said `skip`, or the hour is over, in a later session too.
 
 ## The long command, when you run on another machine
 

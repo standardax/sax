@@ -55,7 +55,7 @@ an account where agents may create, change and delete things (a new, empty one i
 
 ## The report link
 
-Each test creates one private, unguessable `report_url`, shown once and saved in `sax/report-link.txt`, which
+Each test creates one private, unguessable `report_url`. Your agent gives it to you when the test starts, and saves it in `sax/report-link.txt`, which
 `sax/.gitignore` keeps out of git. Anyone you forward that link to can
 read it, including the findings your agent posted. Findings are kept for 30 days from the test's start and then
 erased; hosted accepts posts and replacements until 7 days after the test ends. The 30 days apply to findings only.

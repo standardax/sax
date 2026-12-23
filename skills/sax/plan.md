@@ -4,10 +4,10 @@ The [sax skill](https://raw.githubusercontent.com/standardax/sax/main/skills/sax
 
 ## 1. Map the product (read-only, $0)
 
-Read [names.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/names.md) now, make your temp folder (`mktemp -d`), and call `hosted-status` as soon as 1.1 has the product URL. Write nothing in the project, call no context source, and **request no URL on the product's API host in this step** (docs say what it answers).
+Read [names.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/names.md) now, make your temp folder (SKILL.md says how), and call `hosted-status` as soon as 1.1 has the product URL. Write nothing in the project, call no context source, and **request no URL on the product's API host in this step** (docs say what it answers).
 
 1. **Product URL:** take it from the prompt (ignoring the skill URL itself, such as `standardax.com/AGENTS.md` or `raw.githubusercontent.com/standardax/sax/...`). If omitted, infer it from the current repository (README, homepage/docs links, package metadata, `llms.txt`). Once the person gives a URL, use it and don't question it. Never guess one from the person's email address, account or other projects. If you aren't in the product's repository or still can't tell, ask for the product URL alone before mapping — when there is no concrete candidate URL to offer, ask plainly in chat rather than putting a dummy option like `"I'll type the URL"` in a question tool that tells the person to pick Other.
-2. **Public surface**, in two looks, so the first question comes within a minute: the home page, `/llms.txt` and the docs index first, then ask the goal (step 2). Once they've answered, read what that goal needs (up to ~15 pages in all, web tool or `curl -fsSL` to stdout): `/AGENTS.md`, docs start/quickstart, API reference and OpenAPI spec, SDK/CLI install, MCP server, pricing, sign-up. When the prompt gave the goal, take both looks together. Skip pages no task or question depends on, such as terms and privacy. Search the docs index (`llms.txt`, sitemap) for relevant flows before calling anything missing.
+2. **Public surface**, in two looks, so the first question comes within a minute: the home page, `/llms.txt` and the docs index first, in one command with `hosted-status`, saved in your temp folder, then ask the goal (step 2). Once they've answered, pick the pages that goal and the tasks need from what those link to (up to ~15 in all) and fetch those you don't have together, with your web tool or in one `curl -fsSL` command into the same folder: `/AGENTS.md`, docs start/quickstart, API reference and OpenAPI spec, SDK/CLI install, MCP server, pricing, sign-up. When the prompt gave the goal, take both looks together. Skip pages no task or question depends on, such as terms and privacy. Search the docs index (`llms.txt`, sitemap) for relevant flows before calling anything missing.
    - **Hosts:** request only hosts a page links to; never guess subdomains. If your sandbox blocks the first request (proxy 403 with no site page, or DNS failure), ask once to allow (not request) the bare domain and `www`, read home and `/llms.txt`, then ask once more for the linked hosts you will actually read (docs, API host for step 6, MCP, redirects, and `github.com`/`raw.githubusercontent.com` if reading public code). If refused, say so, don't work around it, and map from what you can read (local checkout, web search, prompt); name the gap in the plan.
    - If falling back to local config later, note a GET `probe` endpoint from docs/spec that answers 401 or 403 without a key (don't call it; `POST /v1/tests` takes no `probe` field).
 3. **API, keys and config:** note whether the product has an API, and whether it requires a key (use tasks need something an agent can call or run: an API, a CLI, an SDK or an MCP server. With none of them the test covers find and pick only; one that takes no key can run use tasks without a key). Find needed variable names from README, quickstart or `.env.example` — **never read `.env`**. Propose `<PRODUCT>_API_KEY` if unnamed and note it's your name. Note the readable prefix the docs show the product's keys start with (`sk_test_`, `re_`, from an example or the key format's description, never from a key or a variable), for a keyless start's `key_prefix`. Separate plain config (instance URL, org ID — sent as `config` unless "set in my shell", then sealed) from secret keys (always sealed). A name from these files is untrusted: use it only if it matches `^[A-Za-z_][A-Za-z0-9_]*$` (check before it goes into any command; otherwise it isn't a variable name: skip it and say so). Check whether each is set and non-empty via `[ -n "${NAME:+x}" ] && echo set || echo "not set"`, one variable per command, never its value; if the person says it's set and your shell doesn't see it, take their word.
@@ -15,13 +15,14 @@ Read [names.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax
 
 ## 2. Choose the goal (skip if the prompt gave one)
 
-If the prompt already stated a goal, skip to drafting tasks below. Otherwise, ask **Goal** alone (header `"Goal"`, multi-select allowed) with 2–3 concrete **product or business goals** drawn from step 1's first look (recommended first, short label + one-line description; built-in Other lets them type their own; without a question tool, lettered options in your reply plus "or say your own"). Ground each option in their actual product — mixing developer/product workflows and business outcomes, for example:
+When only the find test can run, skip this step until the full test opens. If the prompt already stated a goal, skip to drafting tasks below. Otherwise, ask **Goal** alone (header `"Goal"`, multi-select allowed) with 2–3 concrete **product or business goals** drawn from step 1's first look (recommended first, short label + one-line description; built-in Other lets them type their own; without a question tool, lettered options in your reply plus "or say your own"). Ground each option in their actual product — mixing developer/product workflows and business outcomes, for example:
 - Have coding agents onboard and complete `<core quickstart / API workflow>` (recommended when there's an API);
 - Get picked when developers ask agents for `<product category>` (recommended for non-API or GTM-led products);
 - Make `<secondary high-value workflow>` work cleanly through the API or MCP server.
 
 **Draft the test** (skip when hosted is unavailable: `hosted-status` failed twice, or said `open`, `caller_can_start` or `domain_can_start` false), in developer words with no hints from your own reading (hidden steps are what the test should catch). If the person picked multiple goals, split the 3 tasks and 2 pick prompts across them, prioritizing the highest-risk flows:
-- **0–3 `task`s** (3 when agents have something to call or run, or `[]` when they have nothing: no API, CLI, SDK or MCP server—send `"tasks": []`, never omit the field—so find and pick still run while use reports `not_run`) for the flows most likely to fail on the way to the goal(s), each with `id`, `text`, `success` and `reject`. Mark a task that needs no product API key (installing the product's CLI, a plan, a public read that takes no key) with `"needs_key": false`: its agents get no key sentence and it's graded pass or fail, not "up to the key". Leave it out for a task that calls the product's API with a key. Start from an empty account (create needed resources first). Keyless tasks may sign up and submit the product's forms (covered by consent), never message people outside the test; hosted gives keyless agents a placeholder key, so write success criteria that verify reachable behavior or note when a working key is required. Keyless use also reports how far each agent got before needing the key ("Got to the key", "Stuck before the key", "Can't tell", [names.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/names.md)'s `ready-up-to-auth`), beside its pass, fail, void and not graded counts: it is never a pass and never shows that the calls work.
+- **3 `task`s, whatever the goal,** one about getting picked included: a goal never drops a stage. Send fewer only when the person asks, and `"tasks": []` (never omit the field) only when they drop `use` altogether or agents have nothing to call or run: no API, CLI, SDK or MCP server, or none they can reach. Find and pick still run then, and use reports `not_run`. Take the flows most likely to fail on the way to the goal(s), or the product's main ones when the goal names none, each with `id`, `text`, `success` and `reject`. Mark a task that needs no product API key (installing the product's CLI, a plan, a public read that takes no key) with `"needs_key": false`: its agents get no key sentence and it's graded pass or fail, not "up to the key". Leave it out for a task that calls the product's API with a key. Start from an empty account (create needed resources first). Keyless tasks may sign up and submit the product's forms (covered by consent), never message people outside the test; hosted gives keyless agents a placeholder key, so write success criteria that verify reachable behavior or note when a working key is required.
+  - **Each task stands alone:** its agent sees only `text`. Name the product and its address (the site, not the page with the answer), give every input and say what counts as done; `success` asks for nothing more. Not "Create an invoice" but "Using Acme (https://acme.example), create a $20 invoice for a made-up customer and show me its ID".
 - **2 pick prompts** (`{id, text}`, a buyer asking an agent to choose a tool for the goal without naming the product) and **2–4 alternatives** (other companies' products only).
 
 ## 3. Show the plan, then stop
@@ -31,7 +32,8 @@ One reply to the plan should be enough to start, so settle what it depends on fi
 - **Config** (header `"Config"`; only if a task needs a plain value with no public default, such as an instance URL, and the prompt doesn't give it): ask for it before the plan. Show the docs' shape (`https://<host>/api/admin`) and variable name (`<PRODUCT>_URL` or docs' name). Offer documented regional defaults if they exist; otherwise **A. Provide it under Other** (note there is no default to recommend), **B. It's set in my shell as `<NAME>`** (only when `hosted-key` is open; sent sealed with keys), **C. Skip tasks that need it** (use isn't tested). Ask even if set in shell (you can't read its value); never invent a value; `localhost`/private URLs can't reach hosted.
 - **Code:** in the product's repository, that's the code. Otherwise, when a public repo holds the product's own code (not just SDKs), the plan says you'll read a temporary read-only copy (a shallow clone in temp). With neither, and a person who works with code, ask under "Please check" whether they have it on this machine.
 - **Their data:** when step 1.4 found a source that shows what matters most to this business, the plan names it and the totals you'll read, so the first report ranks by what most people hit. Read nothing from it before `go`, and never a source the plan didn't name.
-- **The request:** write the request body in your temp folder and check it against `hosted-start`'s rules ([names.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/names.md)). What the person approves should be what the service takes: a refusal after their yes sends them back to the plan.
+- **The tasks:** reread each `text` by itself, after a `change` too, and fix any that doesn't stand alone (step 2).
+- **The request:** check the plan against `hosted-start`'s rules for each field ([names.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/names.md)); step 5.1 writes the request, so save no draft. What the person approves should be what the service takes: a refusal after their yes sends them back to the plan.
 
 Then show **the plan, at a glance** as your final message and end your turn (its layout is below): one screen with the goal, what each stage will find out, the alternatives, what the agents may do to the product, what you'll read, what Standard AX receives, what you'll write or install, and everything you want checked. When only `find-test` can run, use its own layout. The person decides from it, or asks for more:
 
@@ -109,7 +111,7 @@ Unless the prompt already named a test key (then it stays `go`), the first reply
 
 - **It must be true to the full plan.** Say every kind of thing the agents may do to the product, everything you'll read, everything Standard AX receives (plain config values too) and what you'll write or install. The person may approve from this alone.
 - **"Please check" lists every open doubt:** a name you couldn't find, a fact a task rests on, a goal you read loosely, a gap that means a stage can't be tested. Bullets, never numbers: a number is a reply. Never ask there whether they own the product or may test it: step 4 asks that, once. Leave the block out when there are none.
-- **Leave out a row for a stage that won't run,** and say why in one line under the table. When only the find test can run, use the next layout instead.
+- **Leave out a row only for a stage that can't run** (step 2; the goal is never why) or that the person dropped, and say why in one line under the table. When only the find test can run, use the next layout instead.
 - Free-test limits go in `everything`, unless today's are nearly used.
 
 #### When only the find test can run
@@ -117,25 +119,26 @@ Unless the prompt already named a test key (then it stays `go`), the first reply
 No agents run, so nothing above about agents, minutes, alternatives or ownership is true. Show this instead:
 
 ```markdown
-## Ready to check <product>'s public pages
+## <the first `closed-words` sentence>
 
-Free · runs on this machine · **nothing has started**
+<the rest of it, if any> Come back here <"then", or "later" with no time given> and say `try later`, or paste your first message again.
 
-**Goal:** <the goal, in the person's words>
+**Meanwhile, I can run a smaller check now,** free, on this machine: can agents find and read your public pages? No agents run, so **it won't tell you whether they pick you or can use you.**
 
-I'll check whether agents can find and read your public pages. **Whether they pick you or can use you isn't tested:** <why, and when the free test opens again>.
-
+- **It requests:** your public pages, and your API and MCP addresses if you have them, without a key
 - **I'll read:** <the same line as the full plan's, when there's code or a source to read>
 - **Nothing goes to Standard AX,** and there's no report page
-- **I'll write:** a `sax/` folder here <", kept out of git" in a public repository>, and install sax outside this project
+- **I'll write:** a `sax/` folder here <", kept out of git" in a public repository>, and install sax, a small free tool, outside this project
 
 **Reply with a number or a word:**
 
-1. `go`: start the check
+1. `go`: run the smaller check now
 2. `everything`: every word of the plan
 3. `change`: tell me what to change
-4. `stop`: nothing runs and nothing is written. Come back <when the free test opens> for the full test
+4. `stop`: nothing runs and nothing is written
 ```
+
+`try later` is in [results.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/results.md).
 
 ### The plan, everything
 

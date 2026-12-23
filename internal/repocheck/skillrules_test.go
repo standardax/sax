@@ -11,9 +11,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -265,6 +268,47 @@ func TestSkillFilesFitToolOutput(t *testing.T) {
 	}
 }
 
+// TestSkillStepsSurviveACut: Codex may cap its first read of SKILL.md itself, at as little as about 1,600 tokens, and a cap
+// keeps the start and the end. So the table of steps, and the rule to print each step's file whole, are the last things in it,
+// right after how a test picked up in progress ends.
+func TestSkillStepsSurviveACut(t *testing.T) {
+	chdirRoot(t)
+	b, err := os.ReadFile("skills/sax/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const kept = 3200 // bytes: half of 1,600 tokens, at about 4 bytes each
+	end := string(b[max(0, len(b)-kept):])
+	for _, want := range []string{"## The steps\n", "`cat \"$D/plan.md\"`", "`cat \"$D/results.md\"`", "D=$(mktemp -d)", "**Read a step's file whole",
+		"**It ends with step 7's closing message"} {
+		if !strings.Contains(end, want) {
+			t.Errorf("the last %d bytes of skills/sax/SKILL.md don't hold %q, so an agent whose read was cut never sees it", kept, want)
+		}
+	}
+}
+
+// TestSkillPickedUpTestEndsLikeAnyOther: a test picked up while in progress ends with the closing message. The go on, check
+// again or new test choice is only for one whose results the person has already seen.
+func TestSkillPickedUpTestEndsLikeAnyOther(t *testing.T) {
+	chdirRoot(t)
+	text := skillText(t, "skills/sax/SKILL.md")
+	_, rest, ok := strings.Cut(text, "- **A finished test:**")
+	finished, inProgress, ok2 := strings.Cut(rest, "- **A hosted test in progress,**")
+	inProgress, _, _ = strings.Cut(inProgress, "## The steps")
+	if !ok || !ok2 {
+		t.Fatal("skills/sax/SKILL.md doesn't say apart what to do with a test in progress and with a finished one")
+	}
+	if !strings.Contains(inProgress, `run its "Picking up a test" command first and exactly`) {
+		t.Error("a test picked up in progress doesn't start with the command that prints the report's address")
+	}
+	if !strings.Contains(inProgress, "step 7's closing message") || strings.Contains(inProgress, "**check again**") {
+		t.Error("a test picked up in progress doesn't end with step 7's closing message alone")
+	}
+	if !strings.Contains(finished, "**check again**") || !strings.Contains(finished, "the report's address") {
+		t.Error("a finished test doesn't offer the report's address and the choice to go on or check again")
+	}
+}
+
 // TestSkillMessagesEndTheTurn: harnesses hide or shorten text written before a tool call, so every message the person
 // must read before answering (the plan, the key command, the closing message) ends the turn, with no question tool.
 func TestSkillMessagesEndTheTurn(t *testing.T) {
@@ -323,8 +367,8 @@ func TestSkillPlanBeforeConsent(t *testing.T) {
 	if n := strings.Count(glance, "\n"); n > 36 {
 		t.Errorf("the sax skill's plan at a glance is %d lines, want one screen (36 with its blank lines)", n)
 	}
-	find := skillLayout(t, "## Ready to check <product>'s public pages")
-	for _, want := range []string{"**I'll read:**", "**Nothing goes to Standard AX,**", "isn't tested:**", "install sax outside this project", "1. `go`:", "2. `everything`:", "3. `change`:", "4. `stop`:"} {
+	find := skillLayout(t, "**Meanwhile, I can run a smaller check now,**")
+	for _, want := range []string{"it won't tell you whether they pick you or can use you", "**It requests:**", "**I'll read:**", "**Nothing goes to Standard AX,**", "outside this project", "1. `go`:", "2. `everything`:", "3. `change`:", "4. `stop`:"} {
 		if !strings.Contains(find, want) {
 			t.Errorf("the sax skill's plan for the find test alone leaves out %q", want)
 		}
@@ -332,6 +376,58 @@ func TestSkillPlanBeforeConsent(t *testing.T) {
 	for _, not := range []string{"**Agents may:**", "**We receive:**", "minutes", "own the product"} {
 		if strings.Contains(find, not) {
 			t.Errorf("the sax skill's plan for the find test alone says %q, which isn't true of it", not)
+		}
+	}
+}
+
+// TestSkillReopeningTime: a person told when the free test opens again gets the right day and time in their own time
+// zone, from a command that works on this system, and there are words for every reason the test can't start.
+func TestSkillReopeningTime(t *testing.T) {
+	chdirRoot(t)
+	skill, names := skillText(t, "skills/sax/SKILL.md"), skillText(t, "skills/sax/names.md")
+	for _, want := range []string{
+		"ask no goal first",
+		`select(.reason != "free_check_off")`, // its wait is no reopening time: a person switches it back on
+		"none for `free_check_off`",
+	} {
+		if !strings.Contains(skill, want) {
+			t.Errorf("the sax skill doesn't say %q", want)
+		}
+	}
+	_, words, _ := strings.Cut(names, "### When the free test can't start")
+	words, _, ok := strings.Cut(words, "## Hosted calls")
+	if !ok {
+		t.Fatal("skills/sax/names.md has no closed-words section before its hosted calls")
+	}
+	for _, reason := range []string{"no answer", "`free_check_off`", "`free_check_daily_cap`", "`free_check_cap_held`", "`free_check_busy`", "`domain_can_start: false`", "`caller_can_start: false`", "anything else"} {
+		if !strings.Contains(words, reason) {
+			t.Errorf("skills/sax/names.md's closed-words has no row for %s", reason)
+		}
+	}
+	command := map[string]string{
+		"linux":  `LC_ALL=C date -d "+<seconds> seconds" '+%A at %-I:%M %p %Z'`,
+		"darwin": `LC_ALL=C /bin/date -v+<seconds>S '+%A at %-I:%M %p %Z'`,
+	}
+	for _, c := range command {
+		if !strings.Contains(skill, "`"+c+"`") {
+			t.Errorf("skills/sax/SKILL.md doesn't give the command %s", c)
+		}
+	}
+	c, ok := command[runtime.GOOS]
+	if !ok {
+		return
+	}
+	pst := time.FixedZone("PST", -8*60*60)
+	for _, wait := range []int{480, 63660, 90000} { // minutes, hours, and past a day
+		cmd := exec.Command("/bin/sh", "-c", strings.ReplaceAll(c, "<seconds>", strconv.Itoa(wait)))
+		cmd.Env = append(os.Environ(), "TZ=PST8", "LC_ALL=de_DE.UTF-8") // a 24-hour locale prints no AM or PM
+		at := func() string {
+			return time.Now().In(pst).Add(time.Duration(wait) * time.Second).Format("Monday at 3:04 PM MST")
+		}
+		before := at()
+		out, err := cmd.CombinedOutput()
+		if got := strings.TrimSpace(string(out)); err != nil || got != before && got != at() {
+			t.Errorf("%s with a wait of %d seconds printed %q (%v), want %q", c, wait, got, err, before)
 		}
 	}
 }
@@ -357,11 +453,12 @@ func TestSkillClosingMessage(t *testing.T) {
 		"### Your full report is ready to share",
 		"<the address your last command printed, in full: https://...>",
 		"**A local file never takes the address's place,**",
-		"never as a link with other words for its label",
+		"**The report's address belongs to the person: always print it for them,**",
+		"What's forbidden is committing it or sending it to anyone else yourself.",
+		"Never give it as a link with other words for its label",
 		"make your last one `cat sax/report-link.txt`, alone",
 		"a link left from an earlier test isn't this one's",
 		"say in one line that the results are in and you're writing them up",
-		"say in one line that the test has finished and you're writing it up",
 		"Anyone with the link can open it",
 		"**Every number matches the report.**",
 		"**Say when the cause is your best guess.**",
@@ -371,14 +468,26 @@ func TestSkillClosingMessage(t *testing.T) {
 			t.Errorf("the sax skill doesn't say %q", want)
 		}
 	}
+	// The address comes first too, for someone who leaves before the results: in the messages shown once a test has started.
+	for _, l := range []string{"**Your test has started.**", "## Send your test key"} {
+		if !strings.Contains(skillLayout(t, l), "<the address, in full: https://...>") {
+			t.Errorf("the message with %q doesn't give the report's address", l)
+		}
+	}
+	// A careful agent keeps a "private" link from the very person it belongs to.
+	for _, f := range []string{"skills/sax/SKILL.md", "skills/sax/names.md", "skills/sax/findings.md"} {
+		if m := regexp.MustCompile(`(?i)private (report )?link|link[^.|;)]{0,20} (is )?private|report-link\.txt` + "`" + ` \(private`).FindString(skillText(t, f)); m != "" {
+			t.Errorf("%s calls the report's link private (%q): say it's the person's, and what not to do with it", f, m)
+		}
+	}
 	_, table, ok := strings.Cut(skillRaw(t, "skills/sax/SKILL.md"), "| Case | Reply words, in order |")
 	if !ok {
 		t.Fatal("skills/sax/SKILL.md has no table of reply words")
 	}
 	table, _, _ = strings.Cut(table, "\n\n")
 	rows := strings.Split(strings.TrimSpace(table), "\n")[1:]
-	if len(rows) < 10 {
-		t.Fatalf("read %d rows from skills/sax/SKILL.md's table, want at least 10", len(rows))
+	if len(rows) < 9 {
+		t.Fatalf("read %d rows from skills/sax/SKILL.md's table, want at least 9", len(rows))
 	}
 	for _, row := range rows {
 		cells := strings.Split(strings.Trim(row, "| "), " | ")
@@ -409,7 +518,7 @@ func TestSkillClosingMessage(t *testing.T) {
 	if strings.Contains(skill, "offer `fix`") || strings.Contains(skill, "`fix` before shipping") {
 		t.Error("the sax skill offers `fix`, a reply nothing handles")
 	}
-	for _, w := range []string{"Consent was no", "nothing_to_fix", "worth_checking", "top_fix", "`run it myself` this session", "open again within the hour", "unavailable for longer"} {
+	for _, w := range []string{"Consent was no", "nothing_to_fix", "worth_checking", "top_fix", "`run it myself` this session", "Hosted unavailable"} {
 		if !strings.Contains(table, w) {
 			t.Errorf("skills/sax/SKILL.md's reply words have no row for %q", w)
 		}
@@ -490,6 +599,52 @@ func TestSkillKeyCommandBeforePolling(t *testing.T) {
 	} {
 		if !strings.Contains(skill, want) {
 			t.Errorf("skills/sax/SKILL.md doesn't say %q", want)
+		}
+	}
+}
+
+// TestSkillTasksStandAlone: the start request agents copy keeps the rule plan.md gives for its tasks (each one's text names
+// the product and its address) and for its pick prompts (none holds its name or address), and the rule for a failure our own
+// wording or setup caused is in the file that owns it.
+func TestSkillTasksStandAlone(t *testing.T) {
+	chdirRoot(t)
+	var start struct {
+		ProductURL  string `json:"product_url"`
+		ProductName string `json:"product_name"`
+		Tasks       []struct{ ID, Text, Success string }
+		Pick        struct{ Prompts []struct{ ID, Text string } }
+	}
+	for _, m := range regexp.MustCompile("(?s)```json\\n(.*?)\\n```").FindAllStringSubmatch(skillRaw(t, "skills/sax/names.md"), -1) {
+		if strings.Contains(m[1], `"attestation"`) {
+			if err := json.Unmarshal([]byte(m[1]), &start); err != nil {
+				t.Fatalf("skills/sax/names.md's start request: %v", err)
+			}
+		}
+	}
+	if start.ProductName == "" || start.ProductURL == "" || len(start.Tasks) == 0 || len(start.Pick.Prompts) == 0 {
+		t.Fatalf("skills/sax/names.md has no start request with a product, tasks and pick prompts: %+v", start)
+	}
+	for _, task := range start.Tasks {
+		if !strings.Contains(task.Text, start.ProductName) || !strings.Contains(task.Text, start.ProductURL) {
+			t.Errorf("the start request's task %s doesn't name %s and %s: %q", task.ID, start.ProductName, start.ProductURL, task.Text)
+		}
+	}
+	for _, p := range start.Pick.Prompts {
+		for _, name := range []string{start.ProductName, strings.TrimPrefix(start.ProductURL, "https://")} {
+			if strings.Contains(strings.ToLower(p.Text), strings.ToLower(name)) {
+				t.Errorf("the start request's pick prompt %s names the product (%s): %q", p.ID, name, p.Text)
+			}
+		}
+	}
+	for _, c := range []struct{ file, want string }{
+		{"skills/sax/plan.md", "a goal never drops a stage"},
+		{"skills/sax/plan.md", "Each task stands alone"},
+		{"skills/sax/plan.md", "without naming the product"},
+		{"skills/sax/findings.md", "Never change a count"},
+		{"skills/sax/findings.md", "When in doubt, it's a product finding"},
+	} {
+		if text, err := os.ReadFile(c.file); err != nil || !strings.Contains(string(text), c.want) {
+			t.Errorf("%s doesn't say %q (%v)", c.file, c.want, err)
 		}
 	}
 }
@@ -671,7 +826,7 @@ func TestSkillFailuresStayHonest(t *testing.T) {
 		{"skills/sax/SKILL.md", "**Unavailable after their yes**"},
 		{"skills/sax/SKILL.md", "whether to check their public pages from this machine meanwhile: it installs sax outside the project"},
 		{"skills/sax/SKILL.md", "only if `data.state` is `done` or `failed`"},
-		{"skills/sax/SKILL.md", "If it shows a hosted test **in progress**, whatever files are there"},
+		{"skills/sax/SKILL.md", "**A hosted test in progress,** whatever files are there"},
 		{"skills/sax/SKILL.md", "when they're ready, call `hosted-status` again"},
 		{"skills/sax/SKILL.md", "When they couldn't be posted, or changed since, name it after the address"},
 		{"skills/sax/names.md", "ask before you install sax for the local `find-test`"},
@@ -939,7 +1094,7 @@ func TestSkillSendKey(t *testing.T) {
 }
 
 // TestSkillWait runs run.md's wait.sh as written against a stand-in for the service: it ends when a part finishes, when
-// only the key is missing and when the test ends, asks only for what's new and never past its time limit, says so when it
+// only the key is missing and when the test ends (with all, only the last two), asks only for what's new and never past its time limit, says so when it
 // can't read the test and keeps the last good read, and reads the results with jq or without it.
 func TestSkillWait(t *testing.T) {
 	for _, tool := range []string{"sh", "curl", "python3"} {
@@ -958,7 +1113,7 @@ func TestSkillWait(t *testing.T) {
 	// tools is a PATH without jq, with python3 or a stub that fails, as macOS's is before its developer tools are installed.
 	tools := func(t *testing.T, stub bool) string {
 		dir := t.TempDir()
-		for _, tool := range []string{"sh", "curl", "python3", "date", "dirname", "cat", "mv", "grep", "wc", "sleep"} {
+		for _, tool := range []string{"sh", "curl", "python3", "date", "dirname", "cat", "mv", "grep", "wc", "sleep", "sed", "mktemp"} {
 			p, err := exec.LookPath(tool)
 			if err != nil {
 				t.Skipf("%s isn't installed", tool)
@@ -1031,6 +1186,15 @@ func TestSkillWait(t *testing.T) {
 				t.Errorf("wait.sh left report.json as %q (%v), want the last read", b, err)
 			}
 
+			n := 0
+			_, all := setup(t, path, func(w http.ResponseWriter, _ *http.Request) {
+				n++
+				_, _ = io.WriteString(w, []string{reads[0], read(2, "running", "done", "running", "queued", "null"), reads[4]}[min(n, 3)-1])
+			})
+			if out, err := all("all"); err != nil || !regexp.MustCompile(`^a part finished: .*\nthe test ended: .*\n$`).MatchString(out) {
+				t.Errorf("wait.sh all printed %q (%v), want a line for the part that finished, then the test's end", out, err)
+			}
+
 			for _, c := range []struct {
 				name, body string
 				status     int
@@ -1068,10 +1232,155 @@ func TestSkillWait(t *testing.T) {
 		})
 	}
 
+	t.Run("two at once", func(t *testing.T) {
+		var both sync.WaitGroup
+		both.Add(2)
+		dir, run := setup(t, tools(t, false), func(w http.ResponseWriter, _ *http.Request) {
+			both.Done()
+			both.Wait()
+			_, _ = io.WriteString(w, read(1, "done", "done", "done", "done", "null"))
+		})
+		outs := make(chan string, 2)
+		for range 2 {
+			go func() {
+				out, _ := run("30")
+				outs <- out
+			}()
+		}
+		for range 2 {
+			if out := <-outs; !strings.HasPrefix(out, "the test ended: ") || strings.Count(out, "\n") != 1 {
+				t.Errorf("with two at once, wait.sh printed %q", out)
+			}
+		}
+		if left, _ := filepath.Glob(filepath.Join(dir, "next.*")); len(left) > 0 {
+			t.Errorf("wait.sh left %q", left)
+		}
+	})
+
+	// A test picked up without its temp folder: run.md's command prints the report's address first, reads it without a
+	// token, and shows no more of it.
+	for name, c := range map[string]struct {
+		saved string   // after the stand-in's address, or as it is after "="
+		reads []string // an empty one is a bad read
+		want  string
+	}{
+		"done at once":             {"/r/sax_fl_made-up", []string{read(9, "done", "done", "done", "done", "null")}, "^the test ended: .*\n$"},
+		"still running":            {"/r/sax_fl_made-up", []string{read(1, "running", "running", "queued", "queued", "null"), read(9, "failed", "done", "done", "failed", "null")}, "^the test ended: .*\n$"},
+		"only the key is missing":  {"/r/sax_fl_made-up", []string{read(3, "running", "done", "done", "queued", `{"state":"awaiting"}`)}, "^only the key is missing: .*\n$"},
+		"two bad reads":            {"/r/sax_fl_made-up", []string{"", "", read(9, "done", "done", "done", "done", "null")}, "^the test ended: .*\n$"},
+		"every read is bad":        {"/r/sax_fl_made-up", []string{"", "", "", ""}, "^can't read the test: HTTP 503\n$"},
+		"no saved address":         {"", nil, ""},
+		"something else is saved":  {"/r/a \"b\"\n-o x", nil, ""},
+		"a token is saved":         {"=sax_fl_made-up", nil, ""},
+		"a word is saved":          {"=pending", nil, ""},
+		"100 seconds, a part done": {"/r/sax_fl_made-up", []string{read(2, "running", "done", "running", "queued", "null"), read(9, "done", "done", "done", "done", "null")}, "^a part finished: .*\nthe test ended: .*\n$"},
+	} {
+		for tool, path := range map[string]string{"without jq": tools(t, false), "with jq": paths["with jq"]} {
+			if path == "" {
+				continue
+			}
+			t.Run(name+", "+tool, func(t *testing.T) {
+				n := 0
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					n++
+					if r.Header.Get("Authorization") != "" || r.Header.Get("Accept") != "application/json" || r.URL.String() != c.saved || n > len(c.reads) {
+						t.Errorf("read %d asked for %s with %v", n, r.URL, r.Header)
+					}
+					if n > len(c.reads) || c.reads[n-1] == "" {
+						w.WriteHeader(http.StatusServiceUnavailable)
+						return
+					}
+					_, _ = io.WriteString(w, c.reads[n-1])
+				}))
+				defer srv.Close()
+				project, tmp, bin := t.TempDir(), t.TempDir(), t.TempDir()
+				log := filepath.Join(tmp, "curl.log")
+				curl, _ := exec.LookPath("curl")
+				for f, text := range map[string]string{
+					"sleep": "#!/bin/sh\necho \"$1\" >> '" + log + "'\n",
+					"curl":  "#!/bin/sh\necho \"$@\" >> '" + log + "'\nexec '" + curl + "' \"$@\"\n",
+				} {
+					if err := os.WriteFile(filepath.Join(bin, f), []byte(text), 0o700); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := os.Mkdir(filepath.Join(project, "sax"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				saved, raw := strings.CutPrefix(c.saved, "=")
+				if !raw {
+					saved = srv.URL + saved
+				}
+				if c.saved != "" {
+					if err := os.WriteFile(filepath.Join(project, "sax", "report-link.txt"), []byte(saved+"\n"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				skill, err := filepath.Abs("skills/sax")
+				if err != nil {
+					t.Fatal(err)
+				}
+				script := skillCommand(t, "T=$(mktemp", "<that folder>", skill)
+				if strings.HasPrefix(name, "100 seconds") {
+					script = strings.Replace(script, `/wait.sh" link`, `/wait.sh" link 100`, 1)
+				}
+				cmd := exec.Command("sh", "-c", script)
+				cmd.Dir, cmd.Env = project, []string{"PATH=" + bin + ":" + path, "HOME=" + tmp, "TMPDIR=" + tmp}
+				b, err := cmd.CombinedOutput()
+				out := string(b)
+				if len(c.reads) == 0 {
+					if err == nil || n != 0 || strings.Count(out, "\n") != 1 || !strings.Contains(out, "sax/report-link.txt") || strings.Contains(out, "/r/") || strings.Contains(out, "made-up") || strings.Contains(out, "pending") {
+						t.Errorf("it printed %q (%v) after %d reads, want one line on the missing address", out, err, n)
+					}
+					return
+				}
+				lines := strings.SplitAfterN(out, "\n", 4)
+				if len(lines) != 4 || !strings.Contains(lines[0], "The person's report") || lines[1] != srv.URL+c.saved+"\n" {
+					t.Fatalf("it printed %q (%v), want the person's address first", out, err)
+				}
+				if !regexp.MustCompile(c.want).MatchString(lines[3]) || strings.Contains(lines[3], "made-up") || (err != nil) != strings.Contains(c.want, "can't") {
+					t.Errorf("after the address it printed %q (%v), want %s", lines[3], err, c.want)
+				}
+				results := strings.TrimSpace(strings.TrimPrefix(lines[2], "Its newest results go in "))
+				if ok, _ := filepath.Match(filepath.Join(tmp, "sax-test.??????", "report.json"), results); !ok {
+					t.Errorf("it saves the results in %q", results)
+				}
+				if b, _ := os.ReadFile(results); err == nil && string(b) != c.reads[len(c.reads)-1] {
+					t.Errorf("it saved %q, want the last read", b)
+				}
+				used, _ := os.ReadFile(log)
+				if strings.Contains(string(used), "made-up") {
+					t.Errorf("the address shows in curl's arguments:\n%s", used)
+				}
+				if len(c.reads) == 2 && !strings.Contains(string(used), "\n60\n") {
+					t.Errorf("it didn't wait a minute between two reads:\n%s", used)
+				}
+			})
+		}
+	}
+
+	// A run.md that's missing, or cut before wait.sh ends, runs nothing and says so.
+	for name, text := range map[string]string{"missing": "", "cut short": "```sh\n" + m[1][:len(m[1])/2]} {
+		t.Run("a run.md that's "+name, func(t *testing.T) {
+			dir := t.TempDir()
+			if text != "" {
+				if err := os.WriteFile(filepath.Join(dir, "run.md"), []byte(text), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cmd := exec.Command("sh", "-c", skillCommand(t, "T=$(mktemp", "<that folder>", dir))
+			cmd.Dir, cmd.Env = dir, []string{"PATH=" + tools(t, false), "TMPDIR=" + dir}
+			if out, err := cmd.CombinedOutput(); err == nil || !strings.HasSuffix(string(out), "run.md is missing or cut short: download it again\n") || strings.Contains(string(out), "saved address") {
+				t.Errorf("it printed %q (%v), want it to say run.md is cut", out, err)
+			}
+		})
+	}
+
 	// A clock that only sleep and curl move, to check every limit against a service that never answers in time.
-	for _, answer := range []string{"000", "503", "200"} {
-		for _, limit := range []int{10, 16, 17, 35, 36, 41, 60, 100, 170, 540} {
+	for _, answer := range []string{"000", "503", "200", "200 by its address"} {
+		for _, limit := range []int{10, 16, 17, 35, 36, 41, 60, 100, 170, 540, 1500} {
 			t.Run(fmt.Sprintf("%d seconds, HTTP %s", limit, answer), func(t *testing.T) {
+				answer, link := strings.CutSuffix(answer, " by its address")
 				path := tools(t, false)
 				clock := filepath.Join(path, "clock")
 				for f, text := range map[string]string{
@@ -1094,13 +1403,31 @@ echo "$BODY" > "$out"; printf %s "$ANSWER"
 						t.Fatal(err)
 					}
 				}
-				cmd := exec.Command("sh", filepath.Join(dir, "wait.sh"), strconv.Itoa(limit))
+				arg := strconv.Itoa(limit)
+				if limit == 1500 {
+					arg = "all" // the whole test in one command
+				}
+				args := []string{filepath.Join(dir, "wait.sh"), arg}
+				if link {
+					args = []string{args[0], "link", arg}
+					if err := os.Mkdir(filepath.Join(dir, "sax"), 0o700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(filepath.Join(dir, "sax", "report-link.txt"), []byte("https://share.example/r/made-up\n"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				cmd := exec.Command("sh", args...)
+				cmd.Dir = dir
 				cmd.Env = []string{"PATH=" + path, "CLOCK=" + clock, "ANSWER=" + answer, "BODY=" + read(1, "running", "running", "queued", "queued", "null")}
 				out, err := cmd.CombinedOutput()
 				b, _ := os.ReadFile(clock)
 				now, _ := strconv.Atoi(strings.TrimSpace(string(b)))
 				if took := now - 1000; took > limit {
 					t.Errorf("wait.sh ran for %d seconds of a %d-second limit", took, limit)
+				}
+				if lines := strings.SplitAfterN(string(out), "\n", 4); link && len(lines) == 4 {
+					out = []byte(lines[3]) // what follows the address and the results' folder
 				}
 				if ok := answer == "200" && limit > 15; ok != strings.HasPrefix(string(out), "still running: {") || ok != (err == nil) {
 					t.Errorf("wait.sh printed %q (%v)", out, err)
