@@ -173,7 +173,7 @@ func TestSkillStartCommand(t *testing.T) {
 
 // TestSkillStartAndWaitInOneCommand runs run.md's start command with its lines that wait for the test, as an agent that
 // can read a running command sends them, so the person approves one command: it starts the test, goes on when the copy of
-// the code fails, waits to the end, and saves each file the results cite once. The token goes to the service alone, never to
+// the code fails, waits to the end, and saves each file the results cite once, before the results that name it. The token goes to the service alone, never to
 // the host of a download link, and shows nowhere. A refused start waits for nothing.
 func TestSkillStartAndWaitInOneCommand(t *testing.T) {
 	chdirRoot(t)
@@ -211,7 +211,8 @@ func TestSkillStartAndWaitInOneCommand(t *testing.T) {
 					t.Errorf("it followed a link that isn't https: %s", r.URL)
 				}))
 				defer plain.Close()
-				reads := 0
+				parent := t.TempDir()
+				dir, reads := filepath.Join(parent, "a folder"), 0
 				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					if r.Method == http.MethodPost {
 						w.WriteHeader(status)
@@ -234,16 +235,17 @@ func TestSkillStartAndWaitInOneCommand(t *testing.T) {
 						return
 					}
 					reads++
-					state, pick, more := "running", "running", ""
+					state, pick, more := "running", "running", `,{"evidence":[{"transcript":"pick/early/record.json"}]}`
 					if reads > 1 {
-						state, pick, more = "done", "done", `,{"evidence":[{"transcript":"pick/pick_Acme Send/$(id)/record.json"},{"transcript":"pick/../../../out.json"}]}`
+						if _, err := os.Stat(filepath.Join(dir, "cited", "pick_early_record.json")); err != nil {
+							t.Errorf("the results named a file of a part still running before it was saved: %v", err)
+						}
+						state, pick, more = "done", "done", more+`,{"evidence":[{"transcript":"pick/pick_Acme Send/$(id)/record.json"},{"transcript":"pick/../../../out.json"}]}`
 					}
 					_, _ = io.WriteString(w, `{"data":{"version":`+strconv.Itoa(reads)+`,"state":"`+state+`","status":{"find":"done","pick":"`+pick+`","use":"`+pick+`"},"cases":[`+
 						`{"evidence":[{"file":"find/probe.json#tls"},{"file":"find/probe.json#dns"},{"file":"find/withheld.json"},{"file":"find/plain.json"},{"request":"GET https://acme.example"}]},{}`+more+`]}}`)
 				}))
 				defer srv.Close()
-				parent := t.TempDir()
-				dir := filepath.Join(parent, "a folder")
 				if err := os.Mkdir(dir, 0o700); err != nil {
 					t.Fatal(err)
 				}
@@ -273,7 +275,7 @@ func TestSkillStartAndWaitInOneCommand(t *testing.T) {
 				for _, f := range saved {
 					got = append(got, filepath.Base(f))
 				}
-				if want := "find_probe.json pick_.._.._.._out.json pick_pick_Acme_Send___id__record.json"; strings.Join(got, " ") != want {
+				if want := "find_probe.json pick_.._.._.._out.json pick_early_record.json pick_pick_Acme_Send___id__record.json"; strings.Join(got, " ") != want {
 					t.Errorf("it saved %q, want %q", got, want)
 				}
 				if b, _ := os.ReadFile(filepath.Join(dir, "cited", "find_probe.json")); string(b) != "the file /find/probe.json" {
