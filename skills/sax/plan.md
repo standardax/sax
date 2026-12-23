@@ -15,7 +15,7 @@ Read [names.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax
 
 ## 2. Choose the goal (skip if the prompt gave one)
 
-If the prompt already stated a goal, skip to drafting tasks below. Otherwise, ask **Goal** alone (header `"Goal"`, multi-select allowed) with 2–3 concrete **product or business goals** drawn from step 1's first look (recommended first, short label + one-line description; built-in Other lets them type their own; without a question tool, lettered options in your reply plus "or say your own"). Ground each option in their actual product — mixing developer/product workflows and business outcomes, for example:
+When only the find test can run, skip this step until the full test opens. If the prompt already stated a goal, skip to drafting tasks below. Otherwise, ask **Goal** alone (header `"Goal"`, multi-select allowed) with 2–3 concrete **product or business goals** drawn from step 1's first look (recommended first, short label + one-line description; built-in Other lets them type their own; without a question tool, lettered options in your reply plus "or say your own"). Ground each option in their actual product — mixing developer/product workflows and business outcomes, for example:
 - Have coding agents onboard and complete `<core quickstart / API workflow>` (recommended when there's an API);
 - Get picked when developers ask agents for `<product category>` (recommended for non-API or GTM-led products);
 - Make `<secondary high-value workflow>` work cleanly through the API or MCP server.
@@ -117,25 +117,26 @@ Unless the prompt already named a test key (then it stays `go`), the first reply
 No agents run, so nothing above about agents, minutes, alternatives or ownership is true. Show this instead:
 
 ```markdown
-## Ready to check <product>'s public pages
+## <the `closed-words` sentence, without its time, such as "Today's free tests are all taken">
 
-Free · runs on this machine · **nothing has started**
+The full test opens again **<when, such as "Wednesday at 4:00 PM PST">**. Come back here then and say `try later`, or paste your first message again.
 
-**Goal:** <the goal, in the person's words>
+**Meanwhile, I can run a smaller check now,** free, on this machine: can agents find and read your public pages? No agents run, so **it won't tell you whether they pick you or can use you.**
 
-I'll check whether agents can find and read your public pages. **Whether they pick you or can use you isn't tested:** <why, and when the free test opens again>.
-
+- **It requests:** your public pages, and your API and MCP addresses if you have them, without a key
 - **I'll read:** <the same line as the full plan's, when there's code or a source to read>
 - **Nothing goes to Standard AX,** and there's no report page
-- **I'll write:** a `sax/` folder here <", kept out of git" in a public repository>, and install sax outside this project
+- **I'll write:** a `sax/` folder here <", kept out of git" in a public repository>, and install sax, a small free tool, outside this project
 
 **Reply with a number or a word:**
 
-1. `go`: start the check
+1. `go`: run the smaller check now
 2. `everything`: every word of the plan
 3. `change`: tell me what to change
-4. `stop`: nothing runs and nothing is written. Come back <when the free test opens> for the full test
+4. `stop`: nothing runs and nothing is written
 ```
+
+With no reopening time (`free_check_off`, or no answer), the rest of the `closed-words` sentence takes the place of "The full test opens again".
 
 ### The plan, everything
 

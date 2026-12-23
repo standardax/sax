@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -323,8 +324,8 @@ func TestSkillPlanBeforeConsent(t *testing.T) {
 	if n := strings.Count(glance, "\n"); n > 36 {
 		t.Errorf("the sax skill's plan at a glance is %d lines, want one screen (36 with its blank lines)", n)
 	}
-	find := skillLayout(t, "## Ready to check <product>'s public pages")
-	for _, want := range []string{"**I'll read:**", "**Nothing goes to Standard AX,**", "isn't tested:**", "install sax outside this project", "1. `go`:", "2. `everything`:", "3. `change`:", "4. `stop`:"} {
+	find := skillLayout(t, "**Meanwhile, I can run a smaller check now,**")
+	for _, want := range []string{"The full test opens again **<when", "it won't tell you whether they pick you or can use you", "**It requests:**", "**I'll read:**", "**Nothing goes to Standard AX,**", "outside this project", "1. `go`:", "2. `everything`:", "3. `change`:", "4. `stop`:"} {
 		if !strings.Contains(find, want) {
 			t.Errorf("the sax skill's plan for the find test alone leaves out %q", want)
 		}
@@ -333,6 +334,40 @@ func TestSkillPlanBeforeConsent(t *testing.T) {
 		if strings.Contains(find, not) {
 			t.Errorf("the sax skill's plan for the find test alone says %q, which isn't true of it", not)
 		}
+	}
+}
+
+// TestSkillReopeningTime: a person told when the free test opens again gets a day and time in their own time zone, from
+// a command that works on this system, and the words for every reason the test can't start.
+func TestSkillReopeningTime(t *testing.T) {
+	chdirRoot(t)
+	skill, names := skillText(t, "skills/sax/SKILL.md"), skillText(t, "skills/sax/names.md")
+	if strings.Contains(skill, "after 00:00 UTC") {
+		t.Error("the sax skill gives the person a reopening time in UTC")
+	}
+	for _, reason := range []string{"free_check_off", "free_check_daily_cap", "free_check_cap_held", "free_check_busy", "domain_can_start: false", "caller_can_start: false"} {
+		if _, words, _ := strings.Cut(names, "### When the free test can't start"); !strings.Contains(words, "`"+reason+"`") {
+			t.Errorf("skills/sax/names.md's closed-words has no row for %s", reason)
+		}
+	}
+	command := map[string]string{
+		"linux":  `date -d "+<seconds> seconds" '+%A at %-I:%M %p %Z'`,
+		"darwin": `date -v+<seconds>S '+%A at %-I:%M %p %Z'`,
+	}
+	for _, c := range command {
+		if !strings.Contains(skill, "`"+c+"`") {
+			t.Errorf("skills/sax/SKILL.md doesn't give the command %s", c)
+		}
+	}
+	c, ok := command[runtime.GOOS]
+	if !ok {
+		return
+	}
+	cmd := exec.Command("/bin/sh", "-c", strings.ReplaceAll(c, "<seconds>", "6060"))
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	out, err := cmd.CombinedOutput()
+	if err != nil || !regexp.MustCompile(`^[A-Z][a-z]+day at [0-9]{1,2}:[0-9]{2} [AP]M \S+\n$`).Match(out) {
+		t.Errorf("%s printed %q (%v), want a day and a time", c, out, err)
 	}
 }
 
