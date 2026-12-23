@@ -41,7 +41,7 @@ SAX="${XDG_DATA_HOME:-$HOME/.local/share}/standardax/sax"; SKILLS="${CLAUDE_CONF
 
 ## 2. The folder and the config
 
-Set up `sax/`'s ignore rules first, then write `sax/AGENTS.md` if this session hasn't: read "The files in `sax/`" and "The notes file" in run.md, and copy that template, every line, saying what ran ("hosted unavailable" or "consent declined" for the find test alone).
+Print files.md whole if this session hasn't. Set up `sax/`'s ignore rules first (`sax/.gitignore` lists `report-link.txt` and `runs/`), then write `sax/AGENTS.md` if this session hasn't, from that file's template, every line, saying what ran ("hosted unavailable" or "consent declined" for the find test alone).
 
 - **Find test only:** no config is needed.
 - **Run it yourself:** follow [sax-setup](https://raw.githubusercontent.com/standardax/sax/main/skills/sax-setup/SKILL.md) from [step 2](https://raw.githubusercontent.com/standardax/sax/main/skills/sax-setup/SKILL.md#2-the-brief-first-0): the brief, then the hand-off to sax-author. Write `sax/sax.yaml` one case at a time, with `sax config check --config sax/sax.yaml` until clean after each. Use the confirmed tasks as its cases, in the developer's words. The pick study goes in `sax/pick.yaml` (sax-setup step 5.4). With no tasks, write only `sax/pick.yaml`, and check it with `sax config check --config sax/pick.yaml`.

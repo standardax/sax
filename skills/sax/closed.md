@@ -10,7 +10,7 @@ Keep it for step 7. From `hosted-status` it's the larger of `retry_after` and `c
 jq '.free_tests | select(.reason != "free_check_off") | [.retry_after, .caller_retry_after | numbers | select(. > 0)] | max // empty' "<your temp folder>/status.json"
 ```
 
-From a refused `hosted-start` it's `error.retry_after_seconds`, with the same exception.
+From a refused `hosted-start` it's `error.retry_after_seconds` (or the `Retry-After` header in `start.h`), with the same exception.
 
 Say it in the person's own time zone, never in UTC: right after the call that gave the wait, run `LC_ALL=C date -d "+<seconds> seconds" '+%A at %-I:%M %p %Z'` (macOS: `LC_ALL=C /bin/date -v+<seconds>S '+%A at %-I:%M %p %Z'`) and keep what it prints. Say it as printed, never as "today" or "tomorrow". For 15 minutes or less, or when it ends in `UTC` (this machine may not be on their time), say "in about <n> minutes" (at least 1) or "hours" instead.
 
@@ -30,11 +30,11 @@ Key `closed-words`. Say the first row that fits (`<when>` is the wait, as above)
 
 ## Before the plan
 
-1. **A short wait first,** only when `reason` is `free_check_cap_held` or `free_check_busy`, `retry_after` is 15 minutes or less, and neither `caller_can_start` nor `domain_can_start` is false. Under a minute, wait without asking. For longer, ask, opening with the `closed-words` sentence, whether to wait or go on without the free test (ask the goal meanwhile). Then call `hosted-status` once more, with `domain`, and decide from that answer.
+1. **A short wait first,** only when `reason` is `free_check_cap_held` or `free_check_busy`, `retry_after` is 15 minutes or less, and neither `caller_can_start` nor `domain_can_start` is false. Under a minute, wait without asking. For longer, ask, opening with the `closed-words` sentence, whether to wait or go on without the free test (ask the goal meanwhile). After the wait, call `hosted-status` once more, with `domain`, and decide from that answer.
 2. **Otherwise show the smaller check's plan** below, and ask no goal first. Draft no tasks or pick prompts, offer no test key and ask nothing about ownership: this check only reads public pages.
 3. **After its `go`,** call `hosted-status` once more, with `domain`, before you run anything:
    - **Available now:** say so in one line, ask the goal if you haven't, draft the tasks and pick prompts (plan.md step 2) and show the full plan (step 3), its counts from this newer answer. Once they say yes, ask consent alone (step 4).
-   - **Still closed:** keep its new wait and say so in one line. Their yes covers the smaller check: write `sax/AGENTS.md` ("hosted unavailable"; ignore rules first: run.md, "The files in `sax/`"), then read local.md and run `find-test` only.
+   - **Still closed:** keep its new wait and say so in one line. Their yes covers the smaller check: print local.md whole and run `find-test` only (it says how to set up `sax/`).
 
 ### The smaller check's plan
 
@@ -65,12 +65,12 @@ The replies work as plan.md step 3 says. `everything` describes `find-test` in f
 ## After their yes to the full plan
 
 - **Full or busy** (`hosted-start` answered `free_check_cap_held` or `free_check_busy`, with a wait of 15 minutes or less): nothing started. Under a minute, wait it out and send the same request once more yourself. For longer, say "The free test got busy before yours could start. Nothing started, and your plan still stands. A place should open in about <n> minutes", and ask whether to wait. On a yes, wait, call `hosted-status`, and once it's available send the same request, without asking about the plan or ownership again. On a no, or if it still can't start, go on as in the next item.
-- **Unavailable after their yes** (any other `429`/`503`, or `wait.sh` couldn't read the test 3 times in a row with no stage landed): the plan they approved didn't install anything. For a refused start, say the `closed-words` sentence and that nothing started; otherwise say what happened and when the free test opens again. Then ask, as its own question, whether to check their public pages from this machine meanwhile: it installs sax outside the project and writes `sax/`. On a yes, go on as in "Still closed" above. On a no, remove your temp folder (results.md, "Removing the temp folder") and end with `try later`. When some stages landed, keep them and go on to step 6 instead.
+- **Unavailable after their yes** (any other `429`/`503`, or `wait.sh` couldn't read the test 3 times in a row with no stage landed): the plan they approved didn't install anything. For a refused start, say the `closed-words` sentence and that nothing started; otherwise say what happened and when the free test opens again. Then ask, as its own question, whether to check their public pages from this machine meanwhile: it installs sax outside the project and writes `sax/`. On a yes, go on as in "Still closed" above. On a no, remove your temp folder (files.md has the command) and end with `try later`. When some stages landed, keep them and go on to step 6 instead.
 
 Either way, end on step 7's closing message (results.md, its "Hosted unavailable" row), never on the find test's summary.
 
 ## When they say `try later`
 
-- **`try later`:** if the saved time is still ahead, say it (offer to wait if minutes away), and that nothing starts by itself. Otherwise, or when they're ready, call `hosted-status` again (with `domain`), and say its `closed-words` sentence if it's still closed. Once it's open, do step 1 if this session hasn't mapped the product yet, ask the goal and draft the tasks and pick prompts if you haven't (step 2), show the plan (step 3) and wait for their yes, then step 4.
+- **`try later`:** if the saved time is still ahead, say it (offer to wait if minutes away), and that nothing starts by itself. Otherwise, or when they're ready, call `hosted-status` again (with `domain`; print plan.md whole if this session hasn't, for the command), and say its `closed-words` sentence if it's still closed. Once it's open, do step 1 if this session hasn't mapped the product yet, ask the goal and draft the tasks and pick prompts if you haven't (step 2), show the plan (step 3) and wait for their yes, then step 4.
 
 End of closed.md

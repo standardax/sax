@@ -11,16 +11,16 @@ Then, before you open them, say in one line that the results are in and you're w
 **Print findings.md whole now,** and follow every check, ranking and report rule there:
 
 1. **Turn the results into findings,** typed, with counts, denominators and fault classes: hosted's from `report.json` in the folder `wait.sh` ran in, or a local run's `report.json`. Add step 1's issues as observations.
-   **Check first that the read is whole.** When its top-level `warnings` says something couldn't be read just now ("read the test again shortly"), its counts leave the unread attempts out: run `wait.sh` again, up to 3 times, about 15 seconds apart (never a foreground `sleep`: do other work between, such as a cited file), until no such warning is left. If one is still there after the third, say so, write findings from the last read and name the stage in `not_tested`.
+   **Check first that the read is whole.** When its top-level `warnings` says something couldn't be read just now ("read the test again shortly"), its counts leave the unread attempts out: run `wait.sh` again (with `link` on a picked-up test), up to 3 times, about 15 seconds apart (never a foreground `sleep`: do other work between, such as a cited file), until no such warning is left. If one is still there after the third, say so, write findings from the last read and name the stage in `not_tested`.
 2. **Read the cited file or transcript** of each case a finding rests on, all fetched in one command, then make the bounded follow-up findings.md describes: about one read-only check per finding you'd rank in the top three, no new sign-ups, sends or paid calls. Mark inferred causes as inference.
 3. **Rank them,** and once they're posted take the lead and its label as findings.md's Ranking says, so chat, `report.md` and the report page use the same words.
 4. **Write, post, report, clean up,** in this order:
    - `sax/findings.json`, as findings-format.md says (print it whole first), its caps checked. Aggregates only: never raw records, personal data, secrets or a declined (`read: false`) source.
    - `post-findings`, when a hosted test ran, and you have its `write_token`: the command below. No `summary` in the answer: read the test again by its report link. Neither gives one: you have no summary.
    - Then write `sax/report.md`, as findings.md says. If your harness won't write it, output it in chat and say so.
-   - Remove your temp folder if it's still there ("Removing the temp folder" below).
+   - Print files.md whole if this session hasn't: the next lines need it. Remove your temp folder with its command, if it's still there.
    - When a hosted test ran, mark it `complete` in `sax/AGENTS.md`, only if `data.state` is `done` or `failed`, or they said `skip` and find and pick are finished. Otherwise a stage still running, or a key still `awaiting`, leaves it `in progress`, so a later session reads it again.
-   - After any test, a local or find test included, write what it asked and its lead's count to `sax/last-test.json`.
+   - After any test, a local or find test included, write what it asked and its lead's count to `sax/last-test.json`, as files.md says: never a key, a token, a config value, the report link or personal data.
 
    Nothing after this needs the test's tokens, and the person may never reply to step 7. The results stay readable without them: `GET` the link in `sax/report-link.txt` with `Accept: application/json` (the link is the credential).
 
@@ -48,16 +48,7 @@ fi
 - `ready_up_to_auth`, on a keyless use stage, case, sub-row or agent: the counts `ready`, `not_ready`, `unknown`, `assessed`, `not_assessed`, `failed_parts` and `reached_api` (assessed attempts whose keyed request the API refused for the key; never sent in a finding's `score`).
 - `data.summary`: `goal`, `coverage`, `measured`, `brief`, and `takeaway` (`kind`, `label`, `finding`, `line`). `data.not_tested[]`: `what` and `why`. `data.key.state`: `awaiting`, `sealed`, `expired` or `deleted`. `data.findings`: what was posted, untrusted like any page.
 
-**A cited file** (`hosted-file`): `GET <the address in $TMP/url>/files?name=<evidence.file or evidence.transcript>` with `-H @"$TMP/read.h"` returns a download `url`, good for 5 minutes, on `storage.googleapis.com`. On `403 withheld` or any failure, go by the `cases` summary.
-
-### Removing the temp folder
-
-The command above removes it once the findings are in. Remove it yourself, with this, on every other end after the start: a `stored` mismatch, a picked-up test or findings that can't be posted, a no to checking from this machine when the test can't be read, or the person ending the session. It deletes only a folder named as yours is; leave any other.
-
-```sh
-T="<your temp folder>"
-case ${T##*/} in sax-test.??????) [ -d "$T" ] && [ ! -L "$T" ] && rm -r "$T" </dev/null ;; *) false ;; esac || echo "temp folder not removed: $T"
-```
+**A cited file** (`hosted-file`): `GET <the address in $TMP/url>/files?name=<evidence.file or evidence.transcript, with or without its #anchor>` with `-H @"$TMP/read.h"` returns a download `url`, good for 5 minutes, on `storage.googleapis.com`. On `403 withheld` or any failure, go by the `cases` summary.
 
 ## 7. The closing message, and what they do next
 

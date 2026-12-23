@@ -51,20 +51,17 @@ func TestSkillHostedSecrets(t *testing.T) {
 	if regexp.MustCompile("(?s)write `sax/AGENTS.md`[^.]{0,120}report_url").MatchString(skillRaw(t, "skills/sax/SKILL.md")) {
 		t.Error("the sax skill writes the report link into sax/AGENTS.md")
 	}
-	if !strings.Contains(read("skills/sax/run.md"), "- **`report-link.txt`:** the report's address, alone on one line, never copied into another file.") {
-		t.Error("run.md doesn't keep the report's address in its own file")
+	if !strings.Contains(read("skills/sax/files.md"), "- **`report-link.txt`:** the report's address, alone on one line, never copied into another file.") {
+		t.Error("files.md doesn't keep the report's address in its own file")
 	}
-	for _, name := range []string{"skills/sax/run.md", "skills/sax-setup/SKILL.md"} {
+	for _, name := range []string{"skills/sax/files.md", "skills/sax/local.md", "skills/sax/resume.md", "skills/sax-setup/SKILL.md"} {
 		text := read(name)
 		if !strings.Contains(text, "report-link.txt") || !strings.Contains(text, "runs/") {
 			t.Errorf("%s: sax/.gitignore must list report-link.txt and runs/", name)
 		}
 	}
-	// Every other path that writes in sax/ sends the agent there first.
-	for _, name := range []string{"skills/sax/closed.md", "skills/sax/local.md", "skills/sax/plan.md", "skills/sax/resume.md"} {
-		if !regexp.MustCompile("(?s)ignore rules.{0,120}\"The files in `sax/`\"").MatchString(read(name)) {
-			t.Errorf("%s writes in sax/ without its ignore rules", name)
-		}
+	if !strings.Contains(read("skills/sax/results.md"), `-H @"$T/write.h"`) {
+		t.Error("results.md no longer passes the write token as a header file")
 	}
 	if !strings.Contains(skillRaw(t, "skills/sax/SKILL.md"), `-H @"$TMP/read.h"`) {
 		t.Error("run.md step 5.1 no longer passes the read token as a header file")

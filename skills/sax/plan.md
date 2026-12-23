@@ -184,7 +184,7 @@ Straight after the plan's yes, and only once the plan you're about to run was sh
 **Ask it once for a product in a session.** A yes holds for every later start on the same product: after a refused start, for `test with a key` and for `check again`. Send the same `answer`, `via` and `at` again. Ask again only for another product, in a new session, or when `at` is more than 24 hours old.
 
 - **Yes:** step 5 (run.md). Never call `hosted-start` before it.
-- **No:** no hosted call. Say in one line that nothing goes to Standard AX after all and there's no report page (the plan you showed said otherwise). Offer the find test alone, as its own question: it reads the public pages from this machine, installs sax outside the project and writes `sax/`. On a yes, read local.md and run `find-test` only, write `sax/AGENTS.md` (ignore rules first: run.md, "The files in `sax/`"), then steps 6 and 7 (no `post-findings`, no report link; step 7's "Consent was no" row).
+- **No:** no hosted call. Say in one line that nothing goes to Standard AX after all and there's no report page (the plan you showed said otherwise). Offer the find test alone, as its own question: it reads the public pages from this machine, installs sax outside the project and writes `sax/`. On a yes, print local.md whole and run `find-test` only (it says how to set up `sax/`), then steps 6 and 7 (no `post-findings`, no report link; step 7's "Consent was no" row).
 - **Unclear:** ask once more.
 
 End of plan.md
