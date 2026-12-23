@@ -494,26 +494,45 @@ func TestSkillKeyCommandBeforePolling(t *testing.T) {
 	}
 }
 
-// TestSkillOwnFailureNeverLeads: a use task stands alone (it names the product and its address) while a pick prompt never
-// names the product, the tasks are reread before the plan is shown, and a failure our own wording or setup caused never
-// leads the report, the headline or a count.
-func TestSkillOwnFailureNeverLeads(t *testing.T) {
+// TestSkillTasksStandAlone: the start request agents copy keeps the rule plan.md gives for its tasks (each one's text names
+// the product and its address) and for its pick prompts (none names the product), and the rule for a failure our own
+// wording or setup caused is in the file that owns it.
+func TestSkillTasksStandAlone(t *testing.T) {
 	chdirRoot(t)
-	skill, findings := skillText(t, "skills/sax/SKILL.md"), skillText(t, "skills/sax/findings.md")
-	for _, c := range []struct{ file, text, want string }{
-		{"skills/sax/plan.md", skill, "**Each task stands alone.**"},
-		{"skills/sax/plan.md", skill, "`text` names the product and its address"},
-		{"skills/sax/plan.md", skill, "unlike a task, it never names the product"},
-		{"skills/sax/plan.md", skill, "reread each task's `text` by itself"},
-		{"skills/sax/results.md", skill, "Our own failure is never the headline"},
-		{"skills/sax/results.md", skill, "Leave the brief out if it still counts our own failure"},
-		{"skills/sax/findings.md", findings, "**Our own failure never leads** the report, the headline or a count."},
-		{"skills/sax/findings.md", findings, "One that got past that and failed on the product is a product finding."},
-		{"skills/sax/findings.md", findings, "leave its attempts out of every count"},
-		{"skills/sax/findings.md", findings, "the headline says the test didn't measure it, never that the product failed"},
+	var start struct {
+		ProductURL  string `json:"product_url"`
+		ProductName string `json:"product_name"`
+		Tasks       []struct{ ID, Text, Success string }
+		Pick        struct{ Prompts []struct{ ID, Text string } }
+	}
+	for _, m := range regexp.MustCompile("(?s)```json\\n(.*?)\\n```").FindAllStringSubmatch(skillRaw(t, "skills/sax/names.md"), -1) {
+		if strings.Contains(m[1], `"attestation"`) {
+			if err := json.Unmarshal([]byte(m[1]), &start); err != nil {
+				t.Fatalf("skills/sax/names.md's start request: %v", err)
+			}
+		}
+	}
+	if start.ProductName == "" || start.ProductURL == "" || len(start.Tasks) == 0 || len(start.Pick.Prompts) == 0 {
+		t.Fatalf("skills/sax/names.md has no start request with a product, tasks and pick prompts: %+v", start)
+	}
+	for _, task := range start.Tasks {
+		if !strings.Contains(task.Text, start.ProductName) || !strings.Contains(task.Text, start.ProductURL) {
+			t.Errorf("the start request's task %s doesn't name %s and %s: %q", task.ID, start.ProductName, start.ProductURL, task.Text)
+		}
+	}
+	for _, p := range start.Pick.Prompts {
+		if strings.Contains(strings.ToLower(p.Text), strings.ToLower(start.ProductName)) {
+			t.Errorf("the start request's pick prompt %s names the product: %q", p.ID, p.Text)
+		}
+	}
+	for _, c := range []struct{ file, want string }{
+		{"skills/sax/plan.md", "Each task stands alone"},
+		{"skills/sax/plan.md", "without naming the product"},
+		{"skills/sax/findings.md", "Never change a count"},
+		{"skills/sax/findings.md", "When in doubt, it's a product finding"},
 	} {
-		if !strings.Contains(c.text, c.want) {
-			t.Errorf("%s doesn't say %q", c.file, c.want)
+		if text, err := os.ReadFile(c.file); err != nil || !strings.Contains(string(text), c.want) {
+			t.Errorf("%s doesn't say %q (%v)", c.file, c.want, err)
 		}
 	}
 }
