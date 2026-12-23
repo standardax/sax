@@ -350,6 +350,9 @@ func TestSkillReopeningTime(t *testing.T) {
 			t.Errorf("skills/sax/names.md's closed-words has no row for %s", reason)
 		}
 	}
+	if !strings.Contains(names, `| anything else | "The free test can't start right now.`) {
+		t.Error("skills/sax/names.md's closed-words has no row for a reason it doesn't list, one that claims no cause")
+	}
 	command := map[string]string{
 		"linux":  `date -d "+<seconds> seconds" '+%A at %-I:%M %p %Z'`,
 		"darwin": `date -v+<seconds>S '+%A at %-I:%M %p %Z'`,

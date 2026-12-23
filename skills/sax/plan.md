@@ -136,7 +136,7 @@ The full test opens again **<when, such as "Wednesday at 4:00 PM PST">**. Come b
 4. `stop`: nothing runs and nothing is written
 ```
 
-With no reopening time (`free_check_off`, or no answer), the rest of the `closed-words` sentence takes the place of "The full test opens again".
+With no reopening time (`free_check_off`, no answer, or no wait given), the rest of the `closed-words` sentence takes the place of "The full test opens again".
 
 ### The plan, everything
 

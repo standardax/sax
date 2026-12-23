@@ -41,8 +41,9 @@ Key `closed-words`. Say the first row that fits, with `<when>` as "Dates and tem
 | `free_check_off` | "Free tests are paused for now, and I can't see when they'll be back. Try again tomorrow." Never give its `retry_after` as a reopening time |
 | `domain_can_start: false`, `free_check_domain_limit` | "<Product> has had its free tests for today. They open again <when>." |
 | `caller_can_start: false` with `domain_can_start: true`, `free_check_ip_limit` | "Today's free tests from your network are used. Anyone on the same office network or VPN counts. They open again <when>." |
-| `free_check_cap_held`, `free_check_busy` | "The free test is busy with other people's tests. A place should open in about <n> minutes." |
-| `free_check_daily_cap`, or anything else | "Today's free tests are all taken. They open again <when>." |
+| `free_check_cap_held`, `free_check_busy` | "The free test is busy with tests that are already running. A place should open <when>." For 15 minutes or less, `<when>` is "in about <n> minutes" |
+| `free_check_daily_cap` | "Today's free tests are all taken. They open again <when>." |
+| anything else | "The free test can't start right now. It should open again <when>." With no wait given: "Try again later." in place of the time |
 
 ## Hosted calls
 
