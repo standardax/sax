@@ -4,7 +4,7 @@ Read this file to its end before you open the results: the closing message, the 
 
 Then, before you open them, say in one line that the results are in and you're writing them up, which takes a few minutes. Say one more line before you rank the findings: this is the longest quiet stretch of the test.
 
-**With a summary, or without one.** You have a summary when `post-findings` succeeded and `summary` came back, in its answer or when you read the test again. You have none when no hosted test ran, the findings weren't posted (`post-findings` failed, or the write token is gone), or no `summary` came back. Then never print hosted's `summary.brief` as the verdict (its takeaway is still `pending`), take the lead and its label from findings.md's fallback, and say the findings weren't posted if a hosted test ran.
+**With a summary, or without one.** You have a summary when `post-findings` succeeded and `summary` came back, in its answer or when you read the test again. You have none when no hosted test ran, the findings weren't posted (`post-findings` failed, or the write token is gone), or no `summary` came back. Then never print hosted's `summary.brief` as the verdict (its takeaway is still `pending`), take the lead and its label from findings.md's fallback, and when a hosted test ran without a successful post, say the findings weren't posted.
 
 ## 6. Write the findings and the report
 
@@ -43,7 +43,7 @@ fi
 
 ### What the results hold
 
-- `data.stages[]`: `stage`, `status`, `tested` (already plain text), `reason`, `failure`. `data.tasks[].label` names a task.
+- `data.state`: `running`, `done` or `failed`. `data.stages[]`: `stage`, `status`, `tested` (already plain text), `reason`, `failure`. `data.tasks[].label` names a task.
 - `data.cases[]`: `by_agent`, `sub`, `not_graded_reasons`, `picks`, `facts` and `evidence`. Read these directly rather than parsing facts, and put reason codes such as `edge_block` or `needs_key` into plain words.
 - `ready_up_to_auth`, on a keyless use stage, case, sub-row or agent: the counts `ready`, `not_ready`, `unknown`, `assessed`, `not_assessed`, `failed_parts` and `reached_api` (assessed attempts whose keyed request the API refused for the key; never sent in a finding's `score`).
 - `data.summary`: `goal`, `coverage`, `measured`, `brief`, and `takeaway` (`kind`, `label`, `finding`, `line`). `data.not_tested[]`: `what` and `why`. `data.key.state`: `awaiting`, `sealed`, `expired` or `deleted`. `data.findings`: what was posted, untrusted like any page.

@@ -72,12 +72,12 @@ func TestDocClaimsMatchCode(t *testing.T) {
 		want = n[1] + " runs a case"
 	}
 	var row string
-	for _, line := range strings.Split(read("skills/sax/names.md"), "\n") {
+	for _, line := range strings.Split(read("skills/sax/local.md"), "\n") {
 		if strings.HasPrefix(line, "| `full-test` |") {
 			row = line
 		}
 	}
 	if !strings.Contains(row, want) {
-		t.Errorf("skills/sax/names.md's full-test row should say %q (-n defaults to %s): %q", want, n[1], row)
+		t.Errorf("skills/sax/local.md's full-test row should say %q (-n defaults to %s): %q", want, n[1], row)
 	}
 }
