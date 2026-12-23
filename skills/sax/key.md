@@ -11,6 +11,8 @@ The first that fits:
 3. **On a Mac, in the terminal app of Claude Code, Codex or Antigravity:** `!bash sax/send-key.sh`. Their `!` runs a command as the person, and the script opens a private box.
 4. **Anywhere else** (Linux, Windows, or an app or editor whose chat has no `!`): `cd "<the project's full path>" && bash sax/send-key.sh` in a terminal window, where it asks at a hidden prompt. On Windows that window is WSL or Git Bash, never PowerShell or `cmd`: say so, and write the path the way that one does (`/mnt/c/...` in WSL, `/c/...` in Git Bash).
 
+The start's output leaves out `key_upload_url` and `key_upload_command`. Ways 1 and 2 read theirs from `$TMP/start.json`, only to put it in the message for the person.
+
 ## 2. Save the script, when that's the way
 
 Only when the first section says `sax/send-key.sh`. Save the link without printing it: `mkdir -p sax/runs && (umask 077 && jq -er .key_upload_url "$TMP/start.json" > "$TMP/key-link") && mv "$TMP/key-link" sax/runs/key-link.txt`, or the same with `python3`. `sax/runs/` is already kept out of git. Then write this to `sax/send-key.sh`, exactly, with plain line endings (LF, on Windows too). It holds no secret:

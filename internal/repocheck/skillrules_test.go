@@ -450,7 +450,9 @@ func TestSkillClosingMessage(t *testing.T) {
 		"### Your full report is ready to share",
 		"<the address your last command printed, in full: https://...>",
 		"**A local file never takes the address's place,**",
-		"never as a link with other words for its label",
+		"**The report's address belongs to the person: always print it for them,**",
+		"What's forbidden is committing it or sending it to anyone else yourself.",
+		"Never give it as a link with other words for its label",
 		"make your last one `cat sax/report-link.txt`, alone",
 		"a link left from an earlier test isn't this one's",
 		"say in one line that the results are in and you're writing them up",
@@ -461,6 +463,12 @@ func TestSkillClosingMessage(t *testing.T) {
 	} {
 		if !strings.Contains(skill, want) {
 			t.Errorf("the sax skill doesn't say %q", want)
+		}
+	}
+	// A careful agent keeps a "private" link from the very person it belongs to.
+	for _, f := range []string{"skills/sax/SKILL.md", "skills/sax/names.md", "skills/sax/findings.md"} {
+		if m := regexp.MustCompile(`(?i)private (report )?link|link[^.|;)]{0,20} (is )?private|report-link\.txt` + "`" + ` \(private`).FindString(skillText(t, f)); m != "" {
+			t.Errorf("%s calls the report's link private (%q): say it's the person's, and what not to do with it", f, m)
 		}
 	}
 	_, table, ok := strings.Cut(skillRaw(t, "skills/sax/SKILL.md"), "| Case | Reply words, in order |")

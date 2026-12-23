@@ -1,6 +1,7 @@
 package repocheck
 
 import (
+	"cmp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -68,7 +69,7 @@ func TestSkillStartCommand(t *testing.T) {
 	chdirRoot(t)
 	log := filepath.Join(t.TempDir(), "curl.log")
 	const body = `{"goal": "it's $HOME and $(date)"}`
-	const answer = `{"test_id":"t1","token":"made-up-read","write_token":"made-up-write","report_url":"https://share.example/r/made-up-link","key_upload_url":"https://share.example/k/made-up-link","stored":{"task_count":3}}`
+	const answer = `{"test_id":"t1","token":"made-up-read","write_token":"made-up-write","report_url":"https://share.example/r/made-up-link","key_upload_url":"https://share.example/k/made-up-link","key_upload_command":"sax key upload --url https://share.example/k/made-up-link","stored":{"task_count":3}}`
 	for name, path := range skillTools(t, log) {
 		for _, c := range []struct {
 			name   string
@@ -80,6 +81,7 @@ func TestSkillStartCommand(t *testing.T) {
 			{"refused", 400, false, `{"error":{"field":"goal"}}`},
 			{"cut short", 201, true, answer},
 			{"no write token", 201, false, `{"test_id":"t1","token":"made-up-read","write_token":null}`},
+			{"an empty write token", 201, false, `{"test_id":"t1","token":"made-up-read","write_token":""}`},
 		} {
 			t.Run(name+", "+c.name, func(t *testing.T) {
 				var sent string
@@ -147,7 +149,7 @@ func TestSkillStartCommand(t *testing.T) {
 }
 
 // TestSkillPostCommand runs results.md's post command against a stand-in for the service: once the findings are
-// accepted, the same command removes the temp folder that holds the test's tokens. A refusal, an answer cut short, a
+// accepted, the same command removes the temp folder that holds the test's tokens. A refusal, an answer cut short or not JSON, a
 // link and a folder not named as the skill names its own all keep it.
 func TestSkillPostCommand(t *testing.T) {
 	chdirRoot(t)
@@ -158,10 +160,13 @@ func TestSkillPostCommand(t *testing.T) {
 			status       int
 			cut, link    bool
 			removed      bool
+			body         string
 		}{
 			{name: "accepted", folder: "sax-test.Ab3dE9", status: 200, removed: true},
 			{name: "refused", folder: "sax-test.Ab3dE9", status: 422},
 			{name: "cut short", folder: "sax-test.Ab3dE9", status: 200, cut: true},
+			{name: "not JSON", folder: "sax-test.Ab3dE9", status: 200, body: "<html>Sign in</html>"},
+			{name: "empty", folder: "sax-test.Ab3dE9", status: 200, body: " "},
 			{name: "another folder", folder: "project", status: 200},
 			{name: "a longer name", folder: "sax-test.Ab3dE9-notes", status: 200},
 			{name: "a trailing slash", folder: "sax-test.Ab3dE9/", status: 200},
@@ -177,7 +182,7 @@ func TestSkillPostCommand(t *testing.T) {
 						w.Header().Set("Content-Length", "9999")
 					}
 					w.WriteHeader(c.status)
-					_, _ = io.WriteString(w, `{"findings":["a long list"],"summary":{"brief":"in short"},"problems":["a count"]}`)
+					_, _ = io.WriteString(w, cmp.Or(c.body, `{"findings":["a long list"],"summary":{"brief":"in short"},"problems":["a count"]}`))
 				}))
 				defer srv.Close()
 				project, dir := t.TempDir(), t.TempDir()+"/"+c.folder
@@ -207,7 +212,7 @@ func TestSkillPostCommand(t *testing.T) {
 				cmd.Dir, cmd.Env = project, []string{"PATH=" + path, "HOME=" + project}
 				b, _ := cmd.CombinedOutput()
 				out := string(b)
-				if !strings.Contains(out, "HTTP "+strconv.Itoa(c.status)) || !strings.Contains(out, "in short") || !strings.Contains(out, "a count") || strings.Contains(out, "a long list") {
+				if !strings.Contains(out, "HTTP "+strconv.Itoa(c.status)) || c.body == "" && (!strings.Contains(out, "in short") || !strings.Contains(out, "a count")) || strings.Contains(out, "a long list") {
 					t.Errorf("it printed %q, want the answer without the findings", out)
 				}
 				if args, _ := os.ReadFile(log); strings.Contains(string(args), "made-up") {
@@ -216,7 +221,7 @@ func TestSkillPostCommand(t *testing.T) {
 				if _, err := os.Stat(filepath.Join(real, "write.h")); os.IsNotExist(err) != c.removed {
 					t.Errorf("the temp folder's token file: %v, want it removed: %v", err, c.removed)
 				}
-				if kept := !c.removed && c.status == 200 && !c.cut; strings.Contains(out, "temp folder not removed: "+dir) != kept {
+				if kept := !c.removed && c.status == 200 && !c.cut && c.body == ""; strings.Contains(out, "temp folder not removed: "+dir) != kept {
 					t.Errorf("it printed %q, want it to say the folder was kept: %v", out, kept)
 				}
 			})
