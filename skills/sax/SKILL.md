@@ -74,4 +74,12 @@ Use a question tool only when it waits for the answer, and the question and its 
 
 If `sax/AGENTS.md` already exists, read it first. If it holds a report link (an older session wrote it there, whatever its status), set up `sax/`'s ignore rules first ([names.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/names.md#files)), then move the link to `sax/report-link.txt` and take it out of `AGENTS.md`; if that `AGENTS.md` was ever committed, tell the person the link is in git history, where anyone who can read the repository can open the report, and that you can't revoke it from here. If it shows a hosted test **in progress**, whatever files are there, resume waiting at step 5.4 if you still have the temp folder with its token; otherwise read the saved report link (`sax/report-link.txt`) with `Accept: application/json` (no token needed; it takes no `wait`, so re-read about once a minute) and, once it's done, say in one line that the test has finished and you're writing it up, which takes a few minutes, and go on from step 6 without posting (the write token is gone) and without `hosted-file` (use its fallback, the `cases` summary), or ask whether to test again. When `sax/report.md` is already there, it covers only the stages that had finished: bring it and `sax/findings.json` up to date with what landed since, and say the findings on the report page are the earlier ones. Otherwise read `sax/report.md` and `sax/findings.json` (they stay the record even if hosted's link expired; say so in one line if a call fails), summarize in two lines what was tested, the top fix, and their last choice if any, then ask: **go on** (step 7, omitting what's done) or **check again** (the same test, step 7's `check again`) or a new test (step 1). When they open with `check again`, go straight to it. Editing files needs no consent; running agents or hosted asks consent again.
 
+## If your copy of this file was cut
+
+Read the rest first (the top says how). These are the rules people notice most when they're missed:
+
+- **Start each step by printing its file whole,** with the command in the table under "The steps". Searching it for keywords skips the layout you have to copy.
+- **Nothing starts without two answers:** a yes to the plan, then a yes to owning the product or having its owner's consent.
+- **The closing message and `share it` show the report's address itself,** in full, alone on its line. Run `cat sax/report-link.txt` last and copy it: "Full report attached" gives them nothing to open.
+
 End of SKILL.md
