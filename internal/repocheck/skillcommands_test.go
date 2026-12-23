@@ -177,9 +177,9 @@ func TestSkillStartCommand(t *testing.T) {
 // the host of a download link, and shows nowhere. A refused start waits for nothing.
 func TestSkillStartAndWaitInOneCommand(t *testing.T) {
 	chdirRoot(t)
-	m := regexp.MustCompile("(?s)```sh\n(#!/bin/sh\n.*?)```").FindStringSubmatch(skillRaw(t, "skills/sax/SKILL.md"))
-	if m == nil {
-		t.Fatal("skills/sax/run.md has no wait.sh")
+	script, err := os.ReadFile("skills/sax/wait.sh")
+	if err != nil {
+		t.Fatal(err)
 	}
 	log := filepath.Join(t.TempDir(), "curl.log")
 	for name, path := range skillTools(t, log) {
@@ -249,7 +249,7 @@ func TestSkillStartAndWaitInOneCommand(t *testing.T) {
 				if err := os.Mkdir(dir, 0o700); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.WriteFile(filepath.Join(dir, "wait.sh"), []byte(m[1]), 0o600); err != nil {
+				if err := os.WriteFile(filepath.Join(dir, "wait.sh"), script, 0o600); err != nil {
 					t.Fatal(err)
 				}
 				start := skillCommand(t, "(cd ", "<your temp folder>", dir, "<the request body, as JSON>", "{}", "<base URL>", srv.URL)

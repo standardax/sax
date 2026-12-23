@@ -26,7 +26,7 @@ func TestSkillHostedSecrets(t *testing.T) {
 	// A token expanded into curl's arguments: `-H "Authorization: Bearer $(jq …)"` or `Bearer $TOKEN`. The one
 	// sentence that names the form to forbid it is the one exception.
 	bearerArg := regexp.MustCompile(`Bearer \$[({A-Za-z_]`)
-	const forbid = "Never `-H \"Authorization: "
+	const forbid = "ever `-H \"Authorization: "
 	// `${NAME+x}` on a name read from a file: bash evaluates an array subscript in it, and it passes an empty value.
 	plusX := regexp.MustCompile(`\$\{[A-Za-z_][A-Za-z0-9_]*\+x\}`)
 	// The report link saved anywhere but report-link.txt.
@@ -51,15 +51,17 @@ func TestSkillHostedSecrets(t *testing.T) {
 	if regexp.MustCompile("(?s)write `sax/AGENTS.md`[^.]{0,120}report_url").MatchString(skillRaw(t, "skills/sax/SKILL.md")) {
 		t.Error("the sax skill writes the report link into sax/AGENTS.md")
 	}
-	names := read("skills/sax/names.md")
-	if !strings.Contains(names, "| `report-link` | `sax/report-link.txt` |") {
-		t.Error("names.md's Files table has no report-link row")
+	if !strings.Contains(read("skills/sax/files.md"), "- **`report-link.txt`:** the report's address, alone on one line, never copied into another file.") {
+		t.Error("files.md doesn't keep the report's address in its own file")
 	}
-	for _, name := range []string{"skills/sax/names.md", "skills/sax/local.md", "skills/sax-setup/SKILL.md"} {
+	for _, name := range []string{"skills/sax/files.md", "skills/sax/local.md", "skills/sax/resume.md", "skills/sax-setup/SKILL.md"} {
 		text := read(name)
 		if !strings.Contains(text, "report-link.txt") || !strings.Contains(text, "runs/") {
 			t.Errorf("%s: sax/.gitignore must list report-link.txt and runs/", name)
 		}
+	}
+	if !strings.Contains(read("skills/sax/results.md"), `-H @"$T/write.h"`) {
+		t.Error("results.md no longer passes the write token as a header file")
 	}
 	if !strings.Contains(skillRaw(t, "skills/sax/SKILL.md"), `-H @"$TMP/read.h"`) {
 		t.Error("run.md step 5.1 no longer passes the read token as a header file")
