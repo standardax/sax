@@ -6,9 +6,9 @@ If `sax/AGENTS.md` holds a report link, set up `sax/`'s ignore rules first (run.
 
 ## A finished test
 
-Read `sax/report.md` and `sax/findings.json`. They stay the record even if the service's link expired; say so in one line if a call fails. Summarize in two lines what was tested, the top fix, and their last choice if any, and give the report's address (`cat sax/report-link.txt`) when that test has a report page. Then ask: **go on** (step 7, omitting what's done), **check again** (the same test, step 7's `check again`) or a new test (step 1).
+Read `sax/report.md` and `sax/findings.json`. They stay the record even if the service's link expired; say so in one line if a call fails. Summarize in two lines what was tested, the top fix, and their last choice if any, and give the report's address (`cat sax/report-link.txt`) when that test has a report page. Then ask: **go on** (step 7's reply words, omitting what's done), **check again** (the same test) or a new test (step 1).
 
-When they open with `check again`, print results.md whole and follow that item; with `try later`, print closed.md whole.
+When they choose one, or open with a reply word such as `check again`, print next.md whole and follow it; with `try later`, print closed.md whole.
 
 ## A hosted test in progress
 
