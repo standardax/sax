@@ -298,8 +298,8 @@ func TestSkillPickedUpTestEndsLikeAnyOther(t *testing.T) {
 	if !ok || !ok2 {
 		t.Fatal("skills/sax/SKILL.md doesn't say apart what to do with a test in progress and with a finished one")
 	}
-	if !strings.Contains(inProgress, "First run `cat sax/report-link.txt`") {
-		t.Error("a test picked up in progress doesn't start with the report's address")
+	if !strings.Contains(inProgress, `run its "Picking up a test" command first and exactly`) {
+		t.Error("a test picked up in progress doesn't start with the command that prints the report's address")
 	}
 	if !strings.Contains(inProgress, "step 7's closing message") || strings.Contains(inProgress, "**check again**") {
 		t.Error("a test picked up in progress doesn't end with step 7's closing message alone")
@@ -1113,7 +1113,7 @@ func TestSkillWait(t *testing.T) {
 	// tools is a PATH without jq, with python3 or a stub that fails, as macOS's is before its developer tools are installed.
 	tools := func(t *testing.T, stub bool) string {
 		dir := t.TempDir()
-		for _, tool := range []string{"sh", "curl", "python3", "date", "dirname", "cat", "mv", "grep", "wc", "sleep"} {
+		for _, tool := range []string{"sh", "curl", "python3", "date", "dirname", "cat", "mv", "grep", "wc", "sleep", "sed", "mktemp"} {
 			p, err := exec.LookPath(tool)
 			if err != nil {
 				t.Skipf("%s isn't installed", tool)
@@ -1257,10 +1257,102 @@ func TestSkillWait(t *testing.T) {
 		}
 	})
 
+	// A test picked up without its temp folder: run.md's command prints the report's address first, reads it without a
+	// token, and shows no more of it.
+	for name, c := range map[string]struct {
+		saved string
+		reads []string // an empty one is a bad read
+		want  string
+	}{
+		"done at once":            {"/r/sax_fl_made-up", []string{read(9, "done", "done", "done", "done", "null")}, "^the test ended: .*\n$"},
+		"still running":           {"/r/sax_fl_made-up", []string{read(1, "running", "running", "queued", "queued", "null"), read(9, "failed", "done", "done", "failed", "null")}, "^the test ended: .*\n$"},
+		"only the key is missing": {"/r/sax_fl_made-up", []string{read(3, "running", "done", "done", "queued", `{"state":"awaiting"}`)}, "^only the key is missing: .*\n$"},
+		"two bad reads":           {"/r/sax_fl_made-up", []string{"", "", read(9, "done", "done", "done", "done", "null")}, "^the test ended: .*\n$"},
+		"every read is bad":       {"/r/sax_fl_made-up", []string{"", "", "", ""}, "^can't read the test: HTTP 503\n$"},
+		"no saved address":        {"", nil, ""},
+		"something else is saved": {"/r/a \"b\"\n-o x", nil, ""},
+	} {
+		for tool, path := range map[string]string{"without jq": tools(t, false), "with jq": paths["with jq"]} {
+			if path == "" {
+				continue
+			}
+			t.Run(name+", "+tool, func(t *testing.T) {
+				n := 0
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					n++
+					if r.Header.Get("Authorization") != "" || r.Header.Get("Accept") != "application/json" || r.URL.String() != c.saved || n > len(c.reads) {
+						t.Errorf("read %d asked for %s with %v", n, r.URL, r.Header)
+					}
+					if n > len(c.reads) || c.reads[n-1] == "" {
+						w.WriteHeader(http.StatusServiceUnavailable)
+						return
+					}
+					_, _ = io.WriteString(w, c.reads[n-1])
+				}))
+				defer srv.Close()
+				project, tmp, bin := t.TempDir(), t.TempDir(), t.TempDir()
+				log := filepath.Join(tmp, "curl.log")
+				curl, _ := exec.LookPath("curl")
+				for f, text := range map[string]string{
+					"sleep": "#!/bin/sh\necho \"$1\" >> '" + log + "'\n",
+					"curl":  "#!/bin/sh\necho \"$@\" >> '" + log + "'\nexec '" + curl + "' \"$@\"\n",
+				} {
+					if err := os.WriteFile(filepath.Join(bin, f), []byte(text), 0o700); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := os.Mkdir(filepath.Join(project, "sax"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if c.saved != "" {
+					if err := os.WriteFile(filepath.Join(project, "sax", "report-link.txt"), []byte(srv.URL+c.saved+"\n"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				skill, err := filepath.Abs("skills/sax")
+				if err != nil {
+					t.Fatal(err)
+				}
+				cmd := exec.Command("sh", "-c", skillCommand(t, "T=$(mktemp", "<that folder>", skill))
+				cmd.Dir, cmd.Env = project, []string{"PATH=" + bin + ":" + path, "HOME=" + tmp, "TMPDIR=" + tmp}
+				b, err := cmd.CombinedOutput()
+				out := string(b)
+				if len(c.reads) == 0 {
+					if err == nil || n != 0 || strings.Count(out, "\n") != 1 || !strings.Contains(out, "sax/report-link.txt") || strings.Contains(out, "/r/") {
+						t.Errorf("it printed %q (%v) after %d reads, want one line on the missing address", out, err, n)
+					}
+					return
+				}
+				lines := strings.SplitAfterN(out, "\n", 4)
+				if len(lines) != 4 || !strings.Contains(lines[0], "The person's report") || lines[1] != srv.URL+c.saved+"\n" {
+					t.Fatalf("it printed %q (%v), want the person's address first", out, err)
+				}
+				if !regexp.MustCompile(c.want).MatchString(lines[3]) || strings.Contains(lines[3], "made-up") || (err != nil) != strings.Contains(c.want, "can't") {
+					t.Errorf("after the address it printed %q (%v), want %s", lines[3], err, c.want)
+				}
+				results := strings.TrimSpace(strings.TrimPrefix(lines[2], "Its newest results go in "))
+				if ok, _ := filepath.Match(filepath.Join(tmp, "sax-test.??????", "report.json"), results); !ok {
+					t.Errorf("it saves the results in %q", results)
+				}
+				if b, _ := os.ReadFile(results); err == nil && string(b) != c.reads[len(c.reads)-1] {
+					t.Errorf("it saved %q, want the last read", b)
+				}
+				used, _ := os.ReadFile(log)
+				if strings.Contains(string(used), "made-up") {
+					t.Errorf("the address shows in curl's arguments:\n%s", used)
+				}
+				if name == "still running" && !strings.Contains(string(used), "\n60\n") {
+					t.Errorf("it didn't wait a minute between two reads:\n%s", used)
+				}
+			})
+		}
+	}
+
 	// A clock that only sleep and curl move, to check every limit against a service that never answers in time.
-	for _, answer := range []string{"000", "503", "200"} {
+	for _, answer := range []string{"000", "503", "200", "200 by its address"} {
 		for _, limit := range []int{10, 16, 17, 35, 36, 41, 60, 100, 170, 540, 1500} {
 			t.Run(fmt.Sprintf("%d seconds, HTTP %s", limit, answer), func(t *testing.T) {
+				answer, link := strings.CutSuffix(answer, " by its address")
 				path := tools(t, false)
 				clock := filepath.Join(path, "clock")
 				for f, text := range map[string]string{
@@ -1287,13 +1379,27 @@ echo "$BODY" > "$out"; printf %s "$ANSWER"
 				if limit == 1500 {
 					arg = "all" // the whole test in one command
 				}
-				cmd := exec.Command("sh", filepath.Join(dir, "wait.sh"), arg)
+				args := []string{filepath.Join(dir, "wait.sh"), arg}
+				if link {
+					args = []string{args[0], "link", arg}
+					if err := os.Mkdir(filepath.Join(dir, "sax"), 0o700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(filepath.Join(dir, "sax", "report-link.txt"), []byte("https://share.example/r/made-up\n"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				cmd := exec.Command("sh", args...)
+				cmd.Dir = dir
 				cmd.Env = []string{"PATH=" + path, "CLOCK=" + clock, "ANSWER=" + answer, "BODY=" + read(1, "running", "running", "queued", "queued", "null")}
 				out, err := cmd.CombinedOutput()
 				b, _ := os.ReadFile(clock)
 				now, _ := strconv.Atoi(strings.TrimSpace(string(b)))
 				if took := now - 1000; took > limit {
 					t.Errorf("wait.sh ran for %d seconds of a %d-second limit", took, limit)
+				}
+				if lines := strings.SplitAfterN(string(out), "\n", 4); link && len(lines) == 4 {
+					out = []byte(lines[3]) // what follows the address and the results' folder
 				}
 				if ok := answer == "200" && limit > 15; ok != strings.HasPrefix(string(out), "still running: {") || ok != (err == nil) {
 					t.Errorf("wait.sh printed %q (%v)", out, err)

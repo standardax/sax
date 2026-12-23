@@ -42,6 +42,16 @@ show)
 ```sh
 #!/bin/sh
 # Waits for a part of the free test to finish. Safe to stop and to run again.
+limit=${1:-540} all= gap=2 link= accept=@read.h
+if [ "$limit" = link ]; then # a test picked up later, read at its report's address
+  link=$(cat sax/report-link.txt 2>/dev/null)
+  case $link in
+    '') echo "no saved address: sax/report-link.txt isn't here"; exit 1 ;;
+    *[!A-Za-z0-9._~:/?=%\&-]*) echo "sax/report-link.txt doesn't hold one address"; exit 1 ;;
+  esac
+  printf "The person's report is at this address. Give it to them, in full:\n%s\n" "$link"
+  limit=${2:-all} gap=60 accept='Accept: application/json'
+fi
 cd "$(dirname "$0")" || exit 1
 umask 077
 command -v jq >/dev/null 2>&1 || python3 -c 'import json' 2>/dev/null || { echo "can't wait: this needs jq or python3"; exit 1; }
@@ -57,12 +67,13 @@ print(d["version"], d["state"], (d.get("key") or {}).get("state"), json.dumps(d[
 saved() { n=$(cat "$1" 2>/dev/null); case $n in ''|*[!0-9]*) n=0 ;; esac; echo "$n"; }
 left() { echo $((end - $(date +%s))); }
 pause() { [ "$(left)" -gt $(($1 + 15)) ] && sleep "$1"; } # fails when no time is left for another read
-limit=${1:-540} all=
+[ -z "$link" ] || echo "Its newest results go in $PWD/report.json"
 [ "$limit" = all ] && limit=1500 all=1 # goes on after each part
 code=none parts= bad=0 end=$(($(date +%s) + limit))
 while l=$(left); [ "$l" -gt 15 ]; do
   hold=$((l - 10)); [ "$hold" -gt 50 ] && hold=50
-  code=$(curl -sS -m $((hold + 9)) -H @read.h -o "$next" -w '%{http_code}' "$(cat url)?wait=$hold&since=$(saved since)" 2>/dev/null)
+  at=${link:-$(cat url)?wait=$hold&since=$(saved since)}
+  code=$(printf 'url = "%s"\n' "$at" | curl -sS -m $((hold + 9)) -H "$accept" -o "$next" -w '%{http_code}' -K - 2>/dev/null)
   set -- none
   [ "$code" = 200 ] && set -- $(parse)
   case $1 in ''|*[!0-9]*) set -- none ;; esac
@@ -80,7 +91,7 @@ while l=$(left); [ "$l" -gt 15 ]; do
   case $2 in done|failed) echo 0 > since; echo "the test ended: $parts. Next, before you open report.json, print results.md down to its last line, End of results.md, with an output limit of at least 10,000 tokens: cat \"\$D/results.md\""; exit 0 ;; esac
   [ "$3" = awaiting ] && [ "$fin" -ge 2 ] && { echo "only the key is missing: $parts. Next: item 7"; exit 0; }
   [ "$fin" -gt "$(saved parts)" ] && { echo "$fin" > parts; echo "a part finished: $parts"; [ "$all" ] || exit 0; }
-  pause 2 || break
+  pause $gap || break
 done
 [ -n "$parts" ] || { echo "can't read the test: HTTP $code"; exit 1; }
 echo "still running: $parts"
@@ -96,6 +107,16 @@ echo "still running: $parts"
 5. **Meanwhile,** read what the plan said you'd read: the code, and the totals from each source it named. Hold their data in memory only: write none to files, print no raw records or personal data.
 6. **When it ended,** check that the read is whole. A read whose top-level `warnings` says something couldn't be read just now ("read the test again shortly") is partial: its counts leave the unread attempts out. Run `wait.sh` again, up to 3 times, about 15 seconds apart (never a foreground `sleep`: do other work between, such as a cited file), until no such warning is left, and write findings from that read; if one is still there after the third, say so, write findings from the last read and name the stage in `not_tested`. Use `hosted-file` (passing `evidence.file` or `evidence.transcript` as `?name=`; stripping `#anchor` is optional) when you need a cited file or transcript in step 6.
 7. **When only the key is missing** (or a stage hadn't finished at the time limit or on "stop"), write and post findings for the landed stages (`stages_covered` lists only landed stages; note `use: awaiting test key upload` or any missing/timed-out stage in `not_tested`). Unless they said `skip`, say in the closing message that the results aren't final yet, and leave the test `in progress` (step 6.4). If they come back after uploading, read the test again and update `sax/findings.json` and `sax/report.md` to match, and say that the findings on the report page are the earlier ones.
+
+## Picking up a test
+
+From the project's root, with the folder you saved run.md in:
+
+```sh
+T=$(mktemp -d "${TMPDIR:-/tmp}/sax-test.XXXXXX") && sed -n '/^#!\/bin\/sh/,/^echo "still running/p' "<that folder>/run.md" > "$T/wait.sh" && sh "$T/wait.sh" link
+```
+
+It prints the report's address first, then waits like `wait.sh all` (5.4). In the background, read its first lines before you end your turn on the message below. Under a time limit, add it: `link 100`.
 
 ## While it runs
 
