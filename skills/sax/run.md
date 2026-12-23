@@ -4,7 +4,36 @@ The [sax skill](https://raw.githubusercontent.com/standardax/sax/main/skills/sax
 
 ## 5. Run the free test
 
-1. **Start it.** The request body is the one the plan was checked with, in your temp folder (a fresh `mktemp -d` if step 6.4 removed the last one; never in the project) — including `api_url` / `mcp_url` when step 1 confirmed them on the product's domain, plus `key_env`, `key_class: "test"`, and optional `key_hosts`/`key_auth` if the person chose a test key and `hosted-key` is open, or else, on a keyless test, `key_prefix` when step 1.3 found one. Add `attestation`, and call `hosted-start`, saving raw response bytes directly to a `chmod 600` temp file before any parsing and printing only the HTTP status (`umask 077 && curl -sS -o "$TMP/start.json" -D "$TMP/start.h" -w '%{http_code}\n' ...`), so the one-time `token` and `write_token` never print to stdout or chat (on `429`/`503`, `Retry-After` is in `start.h`). If the call fails mid-response (ambiguous start), halt, remove your temp folder, and tell the person — never silently retry. Inspect the saved file only with tokens stripped (`jq 'del(.token, .write_token, .key_upload_url, .report_url)' <file>`). On `201`, write each token into its own header file, never onto a command line: `(umask 077 && jq -er '"Authorization: Bearer " + .token' "$TMP/start.json" > "$TMP/read.h")`, and the same with `.write_token` into `$TMP/write.h`; and the test's address into `$TMP/url` (`<base URL>/v1/tests/<test_id>`, nothing else in it); every hosted call then passes `-H @"$TMP/read.h"` (`write.h` for `post-findings`). Never `-H "Authorization: Bearer $(…)"` (a token in a command's arguments is visible to other processes) and never shell tracing (`set -x`). Without `jq`, use `python3 -c` with the same reads, creating each file with mode 0600 (`os.umask(0o77)` first). Check `stored` echoes your `product_url` (normalizing scheme/host case and trailing slash), `task_count`, `pick_prompt_count`, `config_names`, `key_env_names`, and any `api_url`/`mcp_url` (different display name is fine); if not, stop, remove your temp folder, and show the mismatch rather than starting another test. **Never write `token` or `write_token` to `sax/AGENTS.md` or any project file, `report_url` to any but `sax/report-link.txt`, or `key_upload_url` to any but `sax/runs/key-link.txt`, while the key is awaited ([key.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/key.md)).** (An earlier test's link moves to `sax/runs/`, as names.md's Files says.)
+1. **Start it** with the one command below, so the person approves the start once and sees what it sends. The request body is the plan they approved, word for word, including `api_url` / `mcp_url` when step 1 confirmed them on the product's domain, plus `key_env`, `key_class: "test"`, and optional `key_hosts`/`key_auth` if the person chose a test key and `hosted-key` is open, or else, on a keyless test, `key_prefix` when step 1.3 found one; and `attestation`. Your temp folder is step 1's (a fresh `mktemp -d` if step 6.4 removed it; never in the project).
+
+```sh
+(cd "<your temp folder>" && umask 077 || exit 1
+cat > request.json <<'END_OF_REQUEST'
+<the request body, as JSON>
+END_OF_REQUEST
+base="<base URL>"
+if command -v jq >/dev/null 2>&1; then
+  get() { jq -er ".$1" start.json; }
+  show() { jq 'del(.token, .write_token, .key_upload_url, .report_url)' start.json; }
+elif python3 -c 'import json' 2>/dev/null; then
+  get() { python3 -c 'import json, sys; print(json.load(open("start.json"))[sys.argv[1]])' "$1"; }
+  show() { python3 -c 'import json
+d = json.load(open("start.json"))
+for k in "token", "write_token", "key_upload_url", "report_url": d.pop(k, None)
+print(json.dumps(d))'; }
+else echo "not started: this needs jq or python3"; exit 1; fi
+code=$(curl -sS -o start.json -D start.h -w '%{http_code}' -H 'Content-Type: application/json' --data-binary @request.json "$base/v1/tests") ||
+  { echo "no whole answer: curl exit $?"; rm start.json 2>/dev/null; exit 1; }
+echo "HTTP $code"
+if [ "$code" = 201 ]; then
+  printf 'Authorization: Bearer %s\n' "$(get token)" > read.h
+  printf 'Authorization: Bearer %s\n' "$(get write_token)" > write.h
+  echo "$base/v1/tests/$(get test_id)" > url
+fi
+show)
+```
+
+   It prints the answer without its one-time tokens and private links, and leaves each token in a header file only you can read: every hosted call then passes `-H @"$TMP/read.h"` (`write.h` for `post-findings`). Never `-H "Authorization: Bearer $(…)"` (a token in a command's arguments is visible to other processes) and never shell tracing (`set -x`). On `429`/`503`, `Retry-After` is in `start.h`. On `no whole answer` the test may have started: halt and tell the person, never silently retry (curl exit 5, 6 or 7 sent nothing: run it again once). Check `stored` echoes your `product_url` (normalizing scheme/host case and trailing slash), `task_count`, `pick_prompt_count`, `config_names`, `key_env_names`, and any `api_url`/`mcp_url` (different display name is fine); if not, stop, remove your temp folder, and show the mismatch rather than starting another test. **Never write `token` or `write_token` to `sax/AGENTS.md` or any project file, `report_url` to any but `sax/report-link.txt`, or `key_upload_url` to any but `sax/runs/key-link.txt`, while the key is awaited ([key.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/key.md)).** (An earlier test's link moves to `sax/runs/`, as names.md's Files says.)
 2. **Save what's shown once.** At once, in this order: `sax/`'s ignore rules ([names.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/names.md#files)), an earlier test's link out of the way (the same section: it's shown once, so never write over it), `sax/report-link.txt` holding only the `report_url` (`(umask 077 && jq -er .report_url "$TMP/start.json" > sax/report-link.txt)`; the private link, shown once: keep it), `sax/AGENTS.md` from the template below, whole, with `test_id` and status `in progress`, and `sax/last-test.json`, what this test asked ([names.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/names.md#files)).
 3. **The key, on a test with one.** If `hosted-start` returned `key_upload_url`, do not start waiting yet: show **the key command** as your final message and end your turn, for the person to run themselves, never through you. First print all of `cat "$D/key.md"` ([key.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/key.md)): it has the script to save, and which command to show. `find` and `pick` are running, and `use` waits until `data.key.state` becomes `sealed`. Whatever they say and however late, read the test first and go by what it says, not by their word or the clock: a key `sealed` or already `deleted` arrived, so go on (straight to step 6 when the test is done); `awaiting` after `done` means it hasn't, so say so and show the command again; `expired` means `use` wasn't tested. **`skip`** means no key this time: wait for find and pick only, and report `use` as not tested. Call no tool after printing the command: a harness that shortens text before a tool call would hide it.
 4. **Say it's running** ("While it runs" below), then wait with one command. Write this to `$TMP/wait.sh`, exactly:
@@ -26,7 +55,9 @@ print(d["version"], d["state"], (d.get("key") or {}).get("state"), json.dumps(d[
 saved() { n=$(cat "$1" 2>/dev/null); case $n in ''|*[!0-9]*) n=0 ;; esac; echo "$n"; }
 left() { echo $((end - $(date +%s))); }
 pause() { [ "$(left)" -gt $(($1 + 15)) ] && sleep "$1"; } # fails when no time is left for another read
-code=none parts= bad=0 end=$(($(date +%s) + ${1:-540}))
+limit=${1:-540} all=
+[ "$limit" = all ] && limit=1500 all=1 # goes on after each part
+code=none parts= bad=0 end=$(($(date +%s) + limit))
 while l=$(left); [ "$l" -gt 15 ]; do
   hold=$((l - 10)); [ "$hold" -gt 50 ] && hold=50
   code=$(curl -sS -m $((hold + 9)) -H @read.h -o next.json -w '%{http_code}' "$(cat url)?wait=$hold&since=$(saved since)" 2>/dev/null)
@@ -46,19 +77,20 @@ while l=$(left); [ "$l" -gt 15 ]; do
   fin=$(($(printf '%s' "$parts" | grep -oE '"(done|failed)"' | wc -l)))
   case $2 in done|failed) echo 0 > since; echo "the test ended: $parts. Next, before you open report.json, print results.md down to its last line, End of results.md, with an output limit of at least 10,000 tokens: cat \"\$D/results.md\""; exit 0 ;; esac
   [ "$3" = awaiting ] && [ "$fin" -ge 2 ] && { echo "only the key is missing: $parts. Next: item 7"; exit 0; }
-  [ "$fin" -gt "$(saved parts)" ] && { echo "$fin" > parts; echo "a part finished: $parts"; exit 0; }
+  [ "$fin" -gt "$(saved parts)" ] && { echo "$fin" > parts; echo "a part finished: $parts"; [ "$all" ] || exit 0; }
   pause 2 || break
 done
 [ -n "$parts" ] || { echo "can't read the test: HTTP $code"; exit 1; }
 echo "still running: $parts"
 ```
 
-   It ends when a part finishes, when the test ends, or after 9 minutes, and leaves the newest results in `$TMP/report.json`. Stopping it loses nothing. Run the same command again until it says the test ended. When it says it can't read the test, wait a minute first, and after 3 times in a row go to "When it can't start or can't be read" below:
+   It ends when a part finishes, when the test ends, or after 9 minutes (with `all`, only when the test ends or after 25), and leaves the newest results in `$TMP/report.json`. Stopping it loses nothing. Run the same command again until it says the test ended. When it says it can't read the test, wait a minute first, and after 3 times in a row go to "When it can't start or can't be read" below:
 
    - **Your harness starts a new turn by itself when a background command ends** (Claude Code and Antigravity do): do the work in item 5 first, then run `sh "$TMP/wait.sh"` in the background, with the longest time limit your tool takes, and end your turn. The person gets their session back, and you're woken for each part. Never do this when you aren't sure you'll be woken: the test would finish with nobody told.
-   - **Otherwise** (Codex, a headless run), stay in the turn and run it in the foreground. When your shell tool stops a command at a time limit, pass that limit less a few seconds, at most 170, the same number every time (it always ends by then) (`sh "$TMP/wait.sh" 100`), so the person sees a line every few minutes.
+   - **Otherwise, when your shell tool hands back a command that's still running and lets you read it later** (Codex), stay in the turn and run `sh "$TMP/wait.sh" all` once: the person approves one wait. When the plan has you read a copy of public code, put its clone in the same command (`git clone -q --depth 1 <repository> "$TMP/src"; sh "$TMP/wait.sh" all`). Do item 5 while it runs, and read its output every 2 minutes or so (an empty `write_stdin` in Codex, which needs no approval), so the person sees a line for each part.
+   - **When your shell tool stops a command at a time limit,** run it in the foreground with that limit less a few seconds, at most 170, the same number every time (it always ends by then) (`sh "$TMP/wait.sh" 100`): a command that never changes is one the person can approve for good.
 
-   Each time it ends, say so in one line (`report-words`: no raw case IDs, internal field names, or zero counts except the whole `ready-up-to-auth` sentence). `still running` needs a line only in the foreground, naming what's still running. Show `not_run` once as `"not tested"`. If every case says a host didn't answer, allow hosts and re-read before showing. If a stage contradicts step 1, show it as-is and say step 6 checks it. After about 25 minutes altogether, or on "stop", go on with the stages that landed.
+   Each time it ends or a part finishes, say so in one line (`report-words`: no raw case IDs, internal field names, or zero counts except the whole `ready-up-to-auth` sentence). `still running` needs a line only in the foreground, naming what's still running. Show `not_run` once as `"not tested"`. If every case says a host didn't answer, allow hosts and re-read before showing. If a stage contradicts step 1, show it as-is and say step 6 checks it. After about 25 minutes altogether, or on "stop", go on with the stages that landed.
 5. **Meanwhile,** read what the plan said you'd read: the code, and the totals from each source it named. Hold their data in memory only: write none to files, print no raw records or personal data.
 6. **When it ended,** check that the read is whole. A read whose top-level `warnings` says something couldn't be read just now ("read the test again shortly") is partial: its counts leave the unread attempts out. Run `wait.sh` again, up to 3 times, about 15 seconds apart (never a foreground `sleep`: do other work between, such as a cited file), until no such warning is left, and write findings from that read; if one is still there after the third, say so, write findings from the last read and name the stage in `not_tested`. Use `hosted-file` (passing `evidence.file` or `evidence.transcript` as `?name=`; stripping `#anchor` is optional) when you need a cited file or transcript in step 6.
 7. **When only the key is missing** (or a stage hadn't finished at the time limit or on "stop"), write and post findings for the landed stages (`stages_covered` lists only landed stages; note `use: awaiting test key upload` or any missing/timed-out stage in `not_tested`). Unless they said `skip`, say in the closing message that the results aren't final yet, and leave the test `in progress` (step 6.4). If they come back after uploading, read the test again and update `sax/findings.json` and `sax/report.md` to match, and say that the findings on the report page are the earlier ones.

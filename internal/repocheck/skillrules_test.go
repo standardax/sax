@@ -939,7 +939,7 @@ func TestSkillSendKey(t *testing.T) {
 }
 
 // TestSkillWait runs run.md's wait.sh as written against a stand-in for the service: it ends when a part finishes, when
-// only the key is missing and when the test ends, asks only for what's new and never past its time limit, says so when it
+// only the key is missing and when the test ends (with all, only the last two), asks only for what's new and never past its time limit, says so when it
 // can't read the test and keeps the last good read, and reads the results with jq or without it.
 func TestSkillWait(t *testing.T) {
 	for _, tool := range []string{"sh", "curl", "python3"} {
@@ -1031,6 +1031,15 @@ func TestSkillWait(t *testing.T) {
 				t.Errorf("wait.sh left report.json as %q (%v), want the last read", b, err)
 			}
 
+			n := 0
+			_, all := setup(t, path, func(w http.ResponseWriter, _ *http.Request) {
+				n++
+				_, _ = io.WriteString(w, []string{reads[0], read(2, "running", "done", "running", "queued", "null"), reads[4]}[min(n, 3)-1])
+			})
+			if out, err := all("all"); err != nil || !regexp.MustCompile(`^a part finished: .*\nthe test ended: .*\n$`).MatchString(out) {
+				t.Errorf("wait.sh all printed %q (%v), want a line for the part that finished, then the test's end", out, err)
+			}
+
 			for _, c := range []struct {
 				name, body string
 				status     int
@@ -1070,7 +1079,7 @@ func TestSkillWait(t *testing.T) {
 
 	// A clock that only sleep and curl move, to check every limit against a service that never answers in time.
 	for _, answer := range []string{"000", "503", "200"} {
-		for _, limit := range []int{10, 16, 17, 35, 36, 41, 60, 100, 170, 540} {
+		for _, limit := range []int{10, 16, 17, 35, 36, 41, 60, 100, 170, 540, 1500} {
 			t.Run(fmt.Sprintf("%d seconds, HTTP %s", limit, answer), func(t *testing.T) {
 				path := tools(t, false)
 				clock := filepath.Join(path, "clock")
@@ -1094,7 +1103,11 @@ echo "$BODY" > "$out"; printf %s "$ANSWER"
 						t.Fatal(err)
 					}
 				}
-				cmd := exec.Command("sh", filepath.Join(dir, "wait.sh"), strconv.Itoa(limit))
+				arg := strconv.Itoa(limit)
+				if limit == 1500 {
+					arg = "all" // the whole test in one command
+				}
+				cmd := exec.Command("sh", filepath.Join(dir, "wait.sh"), arg)
 				cmd.Env = []string{"PATH=" + path, "CLOCK=" + clock, "ANSWER=" + answer, "BODY=" + read(1, "running", "running", "queued", "queued", "null")}
 				out, err := cmd.CombinedOutput()
 				b, _ := os.ReadFile(clock)
