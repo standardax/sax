@@ -670,18 +670,21 @@ func TestSkillKeyPaste(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	command := regexp.MustCompile(`(?ms)^bash -c 'K=;[^']*' _ '<key_upload_url>'$`).FindString(string(b))
+	command := regexp.MustCompile(`(?ms)^bash -c 'unset K;[^']*' _ '<key_upload_url>'$`).FindString(string(b))
 	if !strings.Contains(command, "read -rsp ") {
 		t.Fatalf("skills/sax/names.md has no key-paste command with a hidden prompt: %q", command)
 	}
 	var requests int
 	var method, path, contentType string
 	var body []byte
-	status, answer := http.StatusOK, `{"sealed":true}`
+	status, answer, location := http.StatusOK, `{"sealed":true}`, ""
 	stand := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests++
 		method, path, contentType = r.Method, r.URL.Path, r.Header.Get("Content-Type")
 		body, _ = io.ReadAll(r.Body)
+		if location != "" {
+			w.Header().Set("Location", location)
+		}
 		w.WriteHeader(status)
 		_, _ = io.WriteString(w, answer)
 	})
@@ -694,14 +697,24 @@ func TestSkillKeyPaste(t *testing.T) {
 	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, ".curlrc"), []byte("verbose\nproxy = http://127.0.0.1:1\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ".curlrc"), []byte("verbose\nlocation\nproxy = http://127.0.0.1:1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A curl first on PATH that records its arguments and environment, then runs the real one: the key is in neither.
+	curl, err := exec.LookPath("curl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := filepath.Join(dir, "seen")
+	wrapper := "#!/bin/sh\n{ printf '%s\\n' \"$@\"; env; } > '" + seen + "'\nexec '" + curl + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "curl"), []byte(wrapper), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	run := func(base, input string) (string, error) {
 		requests, body = 0, nil
 		cmd := exec.Command("bash", "-c", strings.Replace(command, "<key_upload_url>", base+"/keys/a/b", 1))
 		cmd.Stdin = strings.NewReader(input)
-		cmd.Env = append(os.Environ(), "CURL_CA_BUNDLE="+ca, "CURL_HOME="+dir, "HOME="+dir, "K=left-over-value",
+		cmd.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"), "CURL_CA_BUNDLE="+ca, "CURL_HOME="+dir, "HOME="+dir, "K=left-over-value",
 			"HTTPS_PROXY=http://127.0.0.1:1", "https_proxy=http://127.0.0.1:1", "ALL_PROXY=http://127.0.0.1:1")
 		out, err := cmd.CombinedOutput()
 		return string(out), err
@@ -724,20 +737,28 @@ func TestSkillKeyPaste(t *testing.T) {
 		if strings.Contains(out, key) || !strings.Contains(out, answer) || !strings.Contains(out, "HTTP 200") {
 			t.Errorf("%s: key-paste printed %q, want the service's answer and never the key", name, out)
 		}
+		if ran, err := os.ReadFile(seen); err != nil || !strings.Contains(string(ran), "/keys/a/b") || strings.Contains(string(ran), key) {
+			t.Errorf("%s: curl's arguments and environment hold the key, or weren't recorded (%v)", name, err)
+		}
 	}
 
 	for name, input := range map[string]string{
 		"closed input": "", "only Enter": "\n", "a quote": key + "\"x\n", "a backslash": key + "\\n\n",
 		"a carriage return": key + "\r\n", "a space": key + " x\n", "a second field": `a","class":"live` + "\n",
 	} {
-		if out, err := run(srv.URL, input); err == nil || requests != 0 || strings.Contains(out, key) {
-			t.Errorf("%s: err %v, %d requests, printed %q; want a failure that sends nothing", name, err, requests, out)
+		if out, err := run(srv.URL, input); err == nil || requests != 0 || strings.Contains(out, key) || !strings.Contains(out, "Nothing sent: ") {
+			t.Errorf("%s: err %v, %d requests, printed %q; want a failure that sends nothing and says so", name, err, requests, out)
 		}
 	}
 	if out, err := run(plain.URL, key+"\n"); err == nil || requests != 0 {
 		t.Errorf("an http link: err %v, %d requests, printed %q; want a failure that sends nothing", err, requests, out)
 	}
-	status, answer = http.StatusBadGateway, ""
+	location = plain.URL + "/elsewhere"
+	status, answer = http.StatusTemporaryRedirect, ""
+	if out, _ := run(srv.URL, key+"\n"); requests != 1 || !strings.Contains(out, "HTTP 307") {
+		t.Errorf("a redirect: %d requests, printed %q; want one request and its status", requests, out)
+	}
+	location, status = "", http.StatusBadGateway
 	if out, _ := run(srv.URL, key+"\n"); !strings.Contains(out, "HTTP 502") {
 		t.Errorf("an empty 502: printed %q, want its status", out)
 	}

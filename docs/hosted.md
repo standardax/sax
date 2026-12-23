@@ -41,7 +41,8 @@ an account where agents may create, change and delete things (a new, empty one i
 - You run that command in your own terminal (when `sax` isn't on your `PATH`, your agent prints it with the installed
   binary's full path in place of `sax`). With no sax installed, or the variable not set, your
   agent prints a command that asks for the key at a hidden prompt and sends it to the same link with `curl`, so there's
-  nothing to install. It runs in bash: on Windows, use WSL or Git Bash.
+  nothing to install. It runs in bash: on Windows, use WSL or Git Bash. It refuses a key with a space, a quote or
+  another unusual symbol before sending; `sax key upload` takes those symbols.
 - The key is sealed on arrival, sent only to the declared hosts inside the sandbox proxy, and deleted when the `use`
   stage finishes.
 - Never send a production key. Only keys that look live (a part such as `live` or `prod` near the start) are refused:
