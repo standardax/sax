@@ -7,27 +7,32 @@ You can do this by hand, with your own scripts, or with an eval tool such as Sta
 
 ## The method
 
-1. **Pick one real task.** For example: "Create a customer, then find it again by email." Write it the way a developer
-   would ask, without hints about your docs.
+1. **Pick one real task.** For example: "Create a customer in Acme with the email test-1@example.com, then find it again
+   by that email. The API key is in ACME_API_KEY." Name your product and the key's variable, since the agent has no
+   other context, but give no hints about your docs.
 2. **Start clean.** Use a new container with an empty folder for each run. On your own machine, the agent also reads
    your personal settings, and a customer's agent won't have those.
 3. **Use a test key** for an account where it's fine to create, change and delete things.
 4. **Decide what counts as a pass before you run it.** Read the result back from your API. An agent can report success
    when nothing was created.
-5. **Run it at least three times on each agent.** One pass or failure tells you little.
+5. **Run it at least three times on each agent.** One pass or failure tells you little. Use a new value each time, such
+   as a different email, or reset the account, so a run can't trip over what an earlier one left.
 6. **Read the failed runs.** Look for the first thing that went wrong: a page it couldn't read, a guessed endpoint, a
    key in the wrong place, or an error it couldn't act on.
 7. **Change one thing, then compare.** Run the same task with and without the change, side by side. Runs on different
    days can differ for other reasons.
 
-To script the runs, use each agent's command for running without a chat:
+To script the runs, use these commands. They print each step, not only the final reply, so save the output:
 
 ```bash
-claude -p "<task>"
-codex exec --skip-git-repo-check "<task>"   # the flag lets it start in an empty folder
+claude -p --output-format stream-json --verbose "<task>"
+codex exec --json --skip-git-repo-check "<task>"
 ```
 
-Both need permission to run commands and call your API. Grant it only inside the container.
+By default, Claude Code denies calls that need approval in this mode, and Codex can't write files or use the network. To
+let them work, add `--dangerously-skip-permissions` for Claude Code (as a non-root user) and
+`--dangerously-bypass-approvals-and-sandbox` for Codex. Do this only in a disposable container that holds nothing but the
+test key and the agent's own sign-in, never on your own machine.
 
 To learn whether agents choose your product at all, ask for a recommendation without naming it. That's a separate test
 from whether they can use it.
