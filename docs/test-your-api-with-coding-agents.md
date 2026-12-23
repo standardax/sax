@@ -47,6 +47,9 @@ account, Docker or model keys, and it typically takes 10 to 15 minutes. Before a
 and confirm that you own the product or have its owner's consent. [How the free test works](hosted.md) says what is sent
 and what happens when it's unavailable.
 
+Have a test key ready if you can. With one, the test agents make real calls, and you learn whether they work. You send
+the key yourself, so your own coding agent never sees it ([how](hosted.md#test-keys-and-sax-key-upload)).
+
 ### Then run it yourself
 
 Do this for your own tasks, more runs, or CI. You need Docker and your own model keys, and you pay for the model calls.
@@ -67,6 +70,6 @@ and its estimated cost. This runs no agents:
 ## What it won't tell you
 
 - Without a test key, agents stop when your API rejects the placeholder. You learn how far they get, not whether real
-  calls work. The free test runs this way unless you upload a test key.
+  calls work.
 - A few runs show big problems, not small differences.
 - The free test covers Claude Code and Codex. Other agents need [a local run](run/harnesses.md).
