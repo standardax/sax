@@ -43,8 +43,6 @@ It saves and downloads nothing, and says in plain words whether the key arrived.
 
 **The key is already in a variable they named, and sax is installed:** `key_upload_command` from `$TMP/start.json`, for them to run, exactly as returned but for `sax`: when `command -v sax` finds none, the installed binary's full path (`"${XDG_DATA_HOME:-$HOME/.local/share}/standardax/sax/.bin/sax"`, written out as it expands here). If it says the shell sends web traffic through a proxy, tell them in one line: a proxy that inspects traffic could read the key, so sax goes around it; they can use a shell with direct internet access, or add `--via-proxy` themselves. Never add it for them.
 
-**A box on their Mac,** only in the terminal app of Claude Code, Codex or Antigravity on that Mac: save the link and the script with `mkdir -p sax/runs && (umask 077 && jq -er .key_upload_url "$TMP/start.json" > sax/runs/key-link.txt) && cp "$D/send-key.sh" sax/`, or the same with `python3`, then have them type `!bash sax/send-key.sh`. When it comes to you as a chat message, their app has no `!`: don't run it, and point them back to the page. Delete both files (plain `rm`) once the key arrived, they said `skip`, or the hour is over, in a later session too.
-
 ## 3. What no way can do
 
 Catch every production key: only one with a part such as `live` or `prod` near its start is refused, and not kept.
