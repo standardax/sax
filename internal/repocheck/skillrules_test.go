@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"unicode/utf8"
 )
@@ -1076,6 +1077,31 @@ func TestSkillWait(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("two at once", func(t *testing.T) {
+		var both sync.WaitGroup
+		both.Add(2)
+		dir, run := setup(t, tools(t, false), func(w http.ResponseWriter, _ *http.Request) {
+			both.Done()
+			both.Wait()
+			_, _ = io.WriteString(w, read(1, "done", "done", "done", "done", "null"))
+		})
+		outs := make(chan string, 2)
+		for range 2 {
+			go func() {
+				out, _ := run("30")
+				outs <- out
+			}()
+		}
+		for range 2 {
+			if out := <-outs; !strings.HasPrefix(out, "the test ended: ") || strings.Count(out, "\n") != 1 {
+				t.Errorf("with two at once, wait.sh printed %q", out)
+			}
+		}
+		if left, _ := filepath.Glob(filepath.Join(dir, "next.*")); len(left) > 0 {
+			t.Errorf("wait.sh left %q", left)
+		}
+	})
 
 	// A clock that only sleep and curl move, to check every limit against a service that never answers in time.
 	for _, answer := range []string{"000", "503", "200"} {

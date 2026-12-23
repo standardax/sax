@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -73,7 +74,13 @@ func TestSkillStartCommand(t *testing.T) {
 			name   string
 			status int
 			cut    bool
-		}{{"started", 201, false}, {"refused", 400, false}, {"cut short", 201, true}} {
+			answer string
+		}{
+			{"started", 201, false, answer},
+			{"refused", 400, false, `{"error":{"field":"goal"}}`},
+			{"cut short", 201, true, answer},
+			{"no write token", 201, false, `{"test_id":"t1","token":"made-up-read","write_token":null}`},
+		} {
 			t.Run(name+", "+c.name, func(t *testing.T) {
 				var sent string
 				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -83,11 +90,7 @@ func TestSkillStartCommand(t *testing.T) {
 						w.Header().Set("Content-Length", "9999")
 					}
 					w.WriteHeader(c.status)
-					if c.status == 201 {
-						_, _ = io.WriteString(w, answer)
-					} else {
-						_, _ = io.WriteString(w, `{"error":{"field":"goal"}}`)
-					}
+					_, _ = io.WriteString(w, c.answer)
 				}))
 				defer srv.Close()
 				dir := filepath.Join(t.TempDir(), "a folder")
@@ -113,6 +116,10 @@ func TestSkillStartCommand(t *testing.T) {
 				case c.cut:
 					if _, statErr := os.Stat(filepath.Join(dir, "start.json")); err == nil || !os.IsNotExist(statErr) || !strings.Contains(out, "no whole answer: curl exit 18") {
 						t.Errorf("after half an answer it printed %q (%v) and start.json is there (%v)", out, err, statErr)
+					}
+				case c.answer != answer && c.status == 201:
+					if err == nil || !strings.Contains(out, "incomplete answer") || file("read.h")+file("write.h") != "" {
+						t.Errorf("an answer without a token printed %q (%v)", out, err)
 					}
 				case c.status != 201:
 					if err != nil || !strings.Contains(out, "HTTP 400") || !strings.Contains(out, "goal") || file("read.h") != "" {
@@ -140,28 +147,49 @@ func TestSkillStartCommand(t *testing.T) {
 }
 
 // TestSkillPostCommand runs results.md's post command against a stand-in for the service: once the findings are
-// accepted, the same command removes the temp folder that holds the test's tokens; a refusal keeps it, for the retry.
+// accepted, the same command removes the temp folder that holds the test's tokens. A refusal, an answer cut short, a
+// link and a folder not named as the skill names its own all keep it.
 func TestSkillPostCommand(t *testing.T) {
 	chdirRoot(t)
 	log := filepath.Join(t.TempDir(), "curl.log")
 	for name, path := range skillTools(t, log) {
-		for _, status := range []int{200, 422} {
-			t.Run(name+", HTTP "+http.StatusText(status), func(t *testing.T) {
+		for _, c := range []struct {
+			name, folder string
+			status       int
+			cut, link    bool
+			removed      bool
+		}{
+			{name: "accepted", folder: "sax-test.Ab3dE9", status: 200, removed: true},
+			{name: "refused", folder: "sax-test.Ab3dE9", status: 422},
+			{name: "cut short", folder: "sax-test.Ab3dE9", status: 200, cut: true},
+			{name: "another folder", folder: "project", status: 200},
+			{name: "a longer name", folder: "sax-test.Ab3dE9-notes", status: 200},
+			{name: "a trailing slash", folder: "sax-test.Ab3dE9/", status: 200},
+			{name: "a link", folder: "sax-test.Ab3dE9", status: 200, link: true},
+		} {
+			t.Run(name+", "+c.name, func(t *testing.T) {
 				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					if r.Method != http.MethodPut || r.URL.Path != "/v1/tests/t1/findings" || r.Header.Get("Authorization") != "Bearer made-up-write" {
 						w.WriteHeader(http.StatusForbidden)
 						return
 					}
-					w.WriteHeader(status)
+					if c.cut {
+						w.Header().Set("Content-Length", "9999")
+					}
+					w.WriteHeader(c.status)
 					_, _ = io.WriteString(w, `{"findings":["a long list"],"summary":{"brief":"in short"},"problems":["a count"]}`)
 				}))
 				defer srv.Close()
-				project, dir := t.TempDir(), filepath.Join(t.TempDir(), "a folder")
+				project, dir := t.TempDir(), t.TempDir()+"/"+c.folder
+				real := dir
+				if c.link {
+					real = filepath.Join(t.TempDir(), "elsewhere")
+				}
 				for f, text := range map[string]string{
 					filepath.Join(project, "sax", "findings.json"): "{}",
-					filepath.Join(dir, "write.h"):                  "Authorization: Bearer made-up-write\n",
-					filepath.Join(dir, "url"):                      srv.URL + "/v1/tests/t1\n",
-					filepath.Join(dir, "src", "pack"):              "a clone's read-only file",
+					filepath.Join(real, "write.h"):                 "Authorization: Bearer made-up-write\n",
+					filepath.Join(real, "url"):                     srv.URL + "/v1/tests/t1\n",
+					filepath.Join(real, "src", "pack"):             "a clone's read-only file",
 				} {
 					if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
 						t.Fatal(err)
@@ -170,42 +198,80 @@ func TestSkillPostCommand(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				cmd := exec.Command("sh", "-c", skillCommand(t, "T=", "<your temp folder>", dir))
+				if c.link {
+					if err := os.Symlink(real, dir); err != nil {
+						t.Fatal(err)
+					}
+				}
+				cmd := exec.Command("sh", "-c", skillCommand(t, "T=\"<your temp folder>\"\ncode=", "<your temp folder>", dir))
 				cmd.Dir, cmd.Env = project, []string{"PATH=" + path, "HOME=" + project}
 				b, _ := cmd.CombinedOutput()
 				out := string(b)
-				if !strings.Contains(out, "in short") || !strings.Contains(out, "a count") || strings.Contains(out, "a long list") {
+				if !strings.Contains(out, "HTTP "+strconv.Itoa(c.status)) || !strings.Contains(out, "in short") || !strings.Contains(out, "a count") || strings.Contains(out, "a long list") {
 					t.Errorf("it printed %q, want the answer without the findings", out)
 				}
 				if args, _ := os.ReadFile(log); strings.Contains(string(args), "made-up") {
 					t.Errorf("the write token shows in curl's arguments:\n%s", args)
 				}
-				if _, err := os.Stat(dir); os.IsNotExist(err) != (status == 200) {
-					t.Errorf("after HTTP %d the temp folder's state is %v", status, err)
+				if _, err := os.Stat(filepath.Join(real, "write.h")); os.IsNotExist(err) != c.removed {
+					t.Errorf("the temp folder's token file: %v, want it removed: %v", err, c.removed)
 				}
 			})
 		}
 	}
 }
 
-// TestSkillAsksForFewApprovals: each approval has its own reason, local reads need none, and no command of the skill's
-// main path forces a removal, which Codex asks about every time, inside its sandbox too.
+// TestSkillRemovesOnlyItsFolder runs run.md's removal command on a folder made by the skill's own mktemp line, and on
+// one with another name.
+func TestSkillRemovesOnlyItsFolder(t *testing.T) {
+	chdirRoot(t)
+	const mk = `mktemp -d "${TMPDIR:-/tmp}/sax-test.XXXXXX"`
+	if !strings.Contains(skillRaw(t, "skills/sax/SKILL.md"), "`"+mk+"`") {
+		t.Fatalf("SKILL.md doesn't make its temp folder with %s", mk)
+	}
+	tmp := t.TempDir()
+	cmd := exec.Command("sh", "-c", mk)
+	cmd.Env = append(os.Environ(), "TMPDIR="+tmp)
+	b, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(tmp, "project")
+	if err := os.Mkdir(other, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for dir, removed := range map[string]bool{strings.TrimSpace(string(b)): true, other: false} {
+		_ = exec.Command("sh", "-c", skillCommand(t, "T=\"<your temp folder>\"\ncase", "<your temp folder>", dir)).Run()
+		if _, err := os.Stat(dir); os.IsNotExist(err) != removed {
+			t.Errorf("%s: %v, want it removed: %v", dir, err, removed)
+		}
+	}
+}
+
+// TestSkillAsksForFewApprovals: each approval has its own reason, which names all the command does, local reads need
+// none, and no file of the skill forces a removal, which Codex asks about every time, inside its sandbox too.
 func TestSkillAsksForFewApprovals(t *testing.T) {
 	chdirRoot(t)
 	skill := skillText(t, "skills/sax/SKILL.md")
 	for _, want := range []string{
-		"Ask for approval only when a command needs it,",
+		"Ask for approval only when a command needs it:",
 		"never an earlier command's",
-		`run ` + "`sh \"$TMP/wait.sh\" all`" + ` once`,
+		"Post the findings to Standard AX and delete this test's temporary folder",
+		"run `sh \"$TMP/wait.sh\" all` once",
 		"so save no draft",
 	} {
 		if !strings.Contains(skill, want) {
 			t.Errorf("the sax skill doesn't say %q", want)
 		}
 	}
-	for _, f := range []string{"SKILL.md", "plan.md", "run.md", "results.md"} {
-		if strings.Contains(skillText(t, "skills/sax/"+f), "rm -rf") {
-			t.Errorf("skills/sax/%s forces a removal: use rm -r with </dev/null", f)
+	files, err := filepath.Glob("skills/sax/*.md")
+	if err != nil || len(files) < 9 {
+		t.Fatalf("found %d skill files (%v)", len(files), err)
+	}
+	forced := regexp.MustCompile(`\brm\s+(-\S+\s+)*(-[a-zA-Z]*f|--force)`)
+	for _, f := range files {
+		if m := forced.FindString(skillText(t, f)); m != "" {
+			t.Errorf("%s forces a removal (%q): use plain rm, or rm -r with </dev/null", f, m)
 		}
 	}
 }
