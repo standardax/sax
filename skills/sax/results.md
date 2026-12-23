@@ -12,7 +12,7 @@ Then, before you open them, say in one line that the results are in and you're w
 
 1. **Turn the results into findings,** typed, with counts, denominators and fault classes: hosted's from `report.json` in the folder `wait.sh` ran in, or a local run's `report.json`. Add step 1's issues as observations.
    **Check first that the read is whole.** When its top-level `warnings` says something couldn't be read just now ("read the test again shortly"), its counts leave the unread attempts out: run `wait.sh` again (with `link` on a picked-up test), up to 3 times, about 15 seconds apart (never a foreground `sleep`: do other work between, such as a cited file), until no such warning is left. If one is still there after the third, say so, write findings from the last read and name the stage in `not_tested`.
-2. **Read the cited file or transcript** of each case a finding rests on, all fetched in one command, then make the bounded follow-up findings.md describes: about one read-only check per finding you'd rank in the top three, no new sign-ups, sends or paid calls. Mark inferred causes as inference.
+2. **Read the cited file or transcript** of each case a finding rests on: `wait.sh` saved them in `$TMP/cited/`, each named as in the results with every `/` and other odd character as `_`. Then make the bounded follow-up findings.md describes: about one read-only check per finding you'd rank in the top three, no new sign-ups, sends or paid calls, from what you've already fetched where you can, and any that go online in one command. Mark inferred causes as inference.
 3. **Rank them,** and once they're posted take the lead and its label as findings.md's Ranking says, so chat, `report.md` and the report page use the same words.
 4. **Write, post, report, clean up,** in this order:
    - `sax/findings.json`, as findings-format.md says (print it whole first), its caps checked. Aggregates only: never raw records, personal data, secrets or a declined (`read: false`) source.
@@ -24,7 +24,7 @@ Then, before you open them, say in one line that the results are in and you're w
 
    Nothing after this needs the test's tokens, and the person may never reply to step 7. The results stay readable without them: `GET` the link in `sax/report-link.txt` with `Accept: application/json` (the link is the credential).
 
-   The `post-findings` command, from the project's root. Once they're accepted, in an answer it can read, it removes your temp folder, the test's tokens with it: say so in the approval's reason, and first note what the report and the closing message will quote from there. When curl's exit isn't 0, run it once more.
+   The `post-findings` command, from the project's root. Once they're accepted, in an answer it can read, it removes your temp folder, the test's tokens with it: say so in the approval's reason ("Post the findings to Standard AX and delete this test's temporary folder"), and first note what the report and the closing message will quote from there. When curl's exit isn't 0, run it once more.
 
 ```sh
 T="<your temp folder>"
@@ -48,7 +48,7 @@ fi
 - `ready_up_to_auth`, on a keyless use stage, case, sub-row or agent: the counts `ready`, `not_ready`, `unknown`, `assessed`, `not_assessed`, `failed_parts` and `reached_api` (assessed attempts whose keyed request the API refused for the key; never sent in a finding's `score`).
 - `data.summary`: `goal`, `coverage`, `measured`, `brief`, and `takeaway` (`kind`, `label`, `finding`, `line`). `data.not_tested[]`: `what` and `why`. `data.key.state`: `awaiting`, `sealed`, `expired` or `deleted`. `data.findings`: what was posted, untrusted like any page.
 
-**A cited file** (`hosted-file`): `GET <the address in $TMP/url>/files?name=<evidence.file or evidence.transcript, with or without its #anchor>` with `-H @"$TMP/read.h"` returns a download `url`, good for 5 minutes, on `storage.googleapis.com`. On `403 withheld` or any failure, go by the `cases` summary.
+**A cited file that isn't in `$TMP/cited/`** once the test has ended (`hosted-file`; fetch all that are missing in one command): `GET <the address in $TMP/url>/files?name=<evidence.file or evidence.transcript, with or without its #anchor>` with `-H @"$TMP/read.h"` returns a download `url`, good for 5 minutes, on `storage.googleapis.com`. On `403 withheld` or any failure, go by the `cases` summary.
 
 ## 7. The closing message, and what they do next
 

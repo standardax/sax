@@ -329,6 +329,7 @@ func TestSkillFilesFitToolOutput(t *testing.T) {
 func TestSkillPathsLoadWhatTheyUse(t *testing.T) {
 	chdirRoot(t)
 	for _, c := range []struct{ file, says, why string }{
+		{"plan.md", "Whatever it didn't do, do now", "an agent may download the files without asking for the test's status"},
 		{"run.md", "Print files.md whole, then at once", "the ignore rules come before the first file in sax/"},
 		{"run.md", "print files.md: it has the command", "a test that isn't the approved one leaves its tokens in the temp folder"},
 		{"local.md", "Print files.md whole if this session hasn't. Set up `sax/`'s ignore rules first", "a find test alone never reads run.md"},
