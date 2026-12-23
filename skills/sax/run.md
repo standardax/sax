@@ -37,66 +37,7 @@ show)
    It prints the answer without its one-time tokens and links, and leaves each token in a header file only you can read: every hosted call then passes `-H @"$TMP/read.h"` (`write.h` for `post-findings`). Never `-H "Authorization: Bearer $(…)"` (a token in a command's arguments is visible to other processes) and never shell tracing (`set -x`). On `429`/`503`, `Retry-After` is in `start.h`. On `no whole answer` or `incomplete answer` the test may have started: halt and tell the person, never silently retry (curl exit 5, 6 or 7 sent nothing: run it again once). Check `stored` echoes your `product_url` (normalizing scheme/host case and trailing slash), `task_count`, `pick_prompt_count`, `config_names`, `key_env_names`, and any `api_url`/`mcp_url` (different display name is fine); if not, stop, remove your temp folder, and show the mismatch rather than starting another test. **Never write `token` or `write_token` to `sax/AGENTS.md` or any project file, `report_url` to any but `sax/report-link.txt` (except `sax/runs/earlier-reports.txt` for an earlier test), or `key_upload_url` to any but `sax/runs/key-link.txt`, while the key is awaited ([key.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/key.md)).**
 2. **Save what's shown once.** At once, in this order: `sax/`'s ignore rules ([names.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/names.md#files)), an earlier test's link out of the way (the same section: it's shown once, so never write over it), `sax/report-link.txt` holding only the `report_url` (`(umask 077 && jq -er .report_url "$TMP/start.json" | tee sax/report-link.txt)`, or the same with `python3` under `umask 077`; it prints the address for items 3 and 4), `sax/AGENTS.md` from the template below, whole, with `test_id` and status `in progress`, and `sax/last-test.json`, what this test asked ([names.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/names.md#files)).
 3. **The key, on a test with one.** When `hosted-start` returned `key_upload_expires_seconds` (`key_upload_url` stays in `$TMP/start.json`), do not start waiting yet: show **the key command** as your final message and end your turn, for the person to run themselves, never through you. First print all of `cat "$D/key.md"` ([key.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/key.md)): it has the script to save, and which command to show. `find` and `pick` are running, and `use` waits until `data.key.state` becomes `sealed`. Whatever they say and however late, read the test first and go by what it says, not by their word or the clock: a key `sealed` or already `deleted` arrived, so go on (straight to step 6 when the test is done); `awaiting` after `done` means it hasn't, so say so and show the command again; `expired` means `use` wasn't tested. **`skip`** means no key this time: wait for find and pick only, and report `use` as not tested. Call no tool after printing the command.
-4. **Write `wait.sh`, say it has started, then wait.** Write this to `$TMP/wait.sh`, exactly. Then show "While it runs" below, with the report's address, right before the one command that waits:
-
-```sh
-#!/bin/sh
-# Waits for a part of the free test to finish. Safe to stop and to run again.
-limit=${1:-540} all= gap=2 link= accept=@read.h
-if [ "$limit" = link ]; then # a test picked up later, read at its report's address
-  link=$(cat sax/report-link.txt 2>/dev/null)
-  case $link in
-    '') echo "no saved address: sax/report-link.txt isn't here"; exit 1 ;;
-    *[!A-Za-z0-9._~:/?=%\&-]*) link= ;;
-  esac
-  case $link in https://?*|http://?*) ;; *) echo "sax/report-link.txt doesn't hold one address"; exit 1 ;; esac
-  printf "The person's report is at this address. Give it to them, in full:\n%s\n" "$link"
-  limit=${2:-1500} all=1 gap=60 accept='Accept: application/json'
-fi
-cd "$(dirname "$0")" || exit 1
-umask 077
-command -v jq >/dev/null 2>&1 || python3 -c 'import json' 2>/dev/null || { echo "can't wait: this needs jq or python3"; exit 1; }
-next=next.$$.json # its own, so two waits at once don't mix their reads
-parse() { # the version, state, key state and parts of a read, on one line
-  if command -v jq >/dev/null 2>&1; then
-    jq -r '.data | [.version, .state, (.key.state // "none"), (.status | tojson)] | map(tostring) | join(" ")' "$next"
-  else python3 -c 'import json, sys
-d = json.load(open(sys.argv[1]))["data"]
-print(d["version"], d["state"], (d.get("key") or {}).get("state"), json.dumps(d["status"], separators=(",", ":")))' "$next"
-  fi 2>/dev/null
-}
-saved() { n=$(cat "$1" 2>/dev/null); case $n in ''|*[!0-9]*) n=0 ;; esac; echo "$n"; }
-left() { echo $((end - $(date +%s))); }
-pause() { [ "$(left)" -gt $(($1 + 15)) ] && sleep "$1"; } # fails when no time is left for another read
-[ -z "$link" ] || echo "Its newest results go in $PWD/report.json"
-[ "$limit" = all ] && limit=1500 all=1 # goes on after each part
-code=none parts= bad=0 end=$(($(date +%s) + limit))
-while l=$(left); [ "$l" -gt 15 ]; do
-  hold=$((l - 10)); [ "$hold" -gt 50 ] && hold=50
-  at=${link:-$(cat url)?wait=$hold&since=$(saved since)}
-  code=$(printf 'url = "%s"\n' "$at" | curl -sS -m $((hold + 9)) -H "$accept" -o "$next" -w '%{http_code}' -K - 2>/dev/null)
-  set -- none
-  [ "$code" = 200 ] && set -- $(parse)
-  case $1 in ''|*[!0-9]*) set -- none ;; esac
-  case "$1 $2 $4" in
-    [0-9]*" running {"*|[0-9]*" done {"*|[0-9]*" failed {"*) bad=0 parts=$4 ;;
-    *) # busy, refused, unreachable, cut short or another page
-      bad=$((bad + 1))
-      case $code in 401|403|404|410) bad=3 ;; esac
-      [ "$bad" -ge 3 ] && { parts=; break; }
-      pause 20 && continue
-      break ;; # out of time: one bad read after a good one is still running
-  esac
-  mv "$next" report.json; echo "$1" > since
-  fin=$(($(printf '%s' "$parts" | grep -oE '"(done|failed)"' | wc -l)))
-  case $2 in done|failed) echo 0 > since; echo "the test ended: $parts. Next, before you open report.json, print results.md down to its last line, End of results.md, with an output limit of at least 10,000 tokens: cat \"\$D/results.md\""; exit 0 ;; esac
-  [ "$3" = awaiting ] && [ "$fin" -ge 2 ] && { echo "only the key is missing: $parts. Next: item 7"; exit 0; }
-  [ "$fin" -gt "$(saved parts)" ] && { echo "$fin" > parts; echo "a part finished: $parts"; [ "$all" ] || exit 0; }
-  pause $gap || break
-done
-[ -n "$parts" ] || { echo "can't read the test: HTTP $code"; exit 1; }
-echo "still running: $parts"
-```
+4. **Say it has started, then wait.** `cp "$D/wait.sh" "$TMP/"` first: it's one of the files you downloaded at step 1, and you don't need to read it. Then show "While it runs" below, with the report's address, right before the one command that waits, `wait.sh`.
 
    It ends when a part finishes, when the test ends, or after 9 minutes (with `all`, only when the test ends or after 25), and leaves the newest results in `$TMP/report.json`. Stopping it loses nothing. Run the same command again until it says the test ended. When it says it can't read the test, wait a minute first, and after 3 times in a row go to "When it can't start or can't be read" below:
 
@@ -111,11 +52,11 @@ echo "still running: $parts"
 
 ## Picking up a test
 
-From the project's root, with the folder you saved run.md in:
+From the project's root, with the folder you downloaded the skill's files to:
 
 ```sh
-T=$(mktemp -d "${TMPDIR:-/tmp}/sax-test.XXXXXX") && sed -n -e '/^#!\/bin\/sh/,/^echo "still running/p' -e '/^echo "still running/q' "<that folder>/run.md" > "$T/wait.sh"
-if grep -q '^echo "still running' "$T/wait.sh"; then sh "$T/wait.sh" link; else echo "run.md is missing or cut short: download it again"; false; fi
+T=$(mktemp -d "${TMPDIR:-/tmp}/sax-test.XXXXXX") && cp "<that folder>/wait.sh" "$T/"
+if grep -q '^echo "still running' "$T/wait.sh"; then sh "$T/wait.sh" link; else echo "wait.sh is missing or cut short: download it again"; false; fi
 ```
 
 It prints the report's address first, then waits like `wait.sh all` (5.4). In the background, read its first lines, then end your turn by telling them you found their test, with that address on its own line. Under a time limit, add it: `link 540` for Claude Code's background commands, `link 100` for a shorter one.

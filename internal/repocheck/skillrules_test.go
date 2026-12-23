@@ -979,7 +979,7 @@ func TestSkillKeyPasteLink(t *testing.T) {
 	}
 }
 
-// TestSkillSendKey runs key.md's send-key.sh as written, with stand-ins for the Mac's box and for curl: it sends the key
+// TestSkillSendKey runs send-key.sh as it is, with stand-ins for the Mac's box and for curl: it sends the key
 // from the box or the hidden prompt once, only to Standard AX's own link, never shows it or passes it as an argument, and
 // says in plain words what happened.
 func TestSkillSendKey(t *testing.T) {
@@ -988,10 +988,11 @@ func TestSkillSendKey(t *testing.T) {
 	}
 	chdirRoot(t)
 	text := skillRaw(t, "skills/sax/key.md")
-	m := regexp.MustCompile("(?s)```bash\n(#!/bin/bash\n.*?)```").FindStringSubmatch(text)
-	if m == nil {
-		t.Fatal("skills/sax/key.md has no send-key.sh")
+	b, err := os.ReadFile("skills/sax/send-key.sh")
+	if err != nil {
+		t.Fatal(err)
 	}
+	script := string(b)
 	for _, want := range []string{"never run these commands yourself", "don't run it, show the terminal line", "Never suggest a made-up key", "carry on at once, as if they had replied `done`", "Delete `sax/send-key.sh` and `sax/runs/key-link.txt`"} {
 		if !strings.Contains(skillText(t, "skills/sax/key.md"), want) {
 			t.Errorf("skills/sax/key.md doesn't say %q", want)
@@ -1000,7 +1001,7 @@ func TestSkillSendKey(t *testing.T) {
 	if layout := skillLayout(t, "## Send your test key"); !strings.Contains(layout, "never in this chat") || strings.Contains(layout, "key_upload_url") {
 		t.Errorf("the key command's message is %q: want it to keep the key out of chat, with no upload link", layout)
 	}
-	if !strings.Contains(m[1], "read -rsp ") || strings.Count(text, `^https://share(\.staging)?\.standardax\.com/keys/[0-9a-f-]{36}/[A-Za-z0-9_-]{16,128}$`) != 2 {
+	if !strings.Contains(script, "read -rsp ") || strings.Count(text+script, `^https://share(\.staging)?\.standardax\.com/keys/[0-9a-f-]{36}/[A-Za-z0-9_-]{16,128}$`) != 2 {
 		t.Error("send-key.sh's prompt shows the key, or its link check isn't the long command's")
 	}
 	const key, good = "made-up_test:%s/100%+a==", "https://share.standardax.com/keys/0a1b2c3d-0000-4000-8000-000000000001/made_up_Ab-1Ab-1Ab-1"
@@ -1031,7 +1032,7 @@ func TestSkillSendKey(t *testing.T) {
 				t.Fatal(err)
 			}
 			files := map[string]string{
-				filepath.Join(dir, "send-key.sh"): m[1],
+				filepath.Join(dir, "send-key.sh"): script,
 				filepath.Join(bin, "answer"):      c.answer,
 				filepath.Join(bin, "curl"): "#!/bin/sh\ncd '" + bin + "' || exit 1\n" +
 					"{ printf '%s\\n' \"$@\"; env; } > seen\ncat > body\ncat answer\ncase $(cat answer) in *000) exit 7 ;; esac\n",
@@ -1093,7 +1094,7 @@ func TestSkillSendKey(t *testing.T) {
 	}
 }
 
-// TestSkillWait runs run.md's wait.sh as written against a stand-in for the service: it ends when a part finishes, when
+// TestSkillWait runs wait.sh as it is against a stand-in for the service: it ends when a part finishes, when
 // only the key is missing and when the test ends (with all, only the last two), asks only for what's new and never past its time limit, says so when it
 // can't read the test and keeps the last good read, and reads the results with jq or without it.
 func TestSkillWait(t *testing.T) {
@@ -1103,17 +1104,18 @@ func TestSkillWait(t *testing.T) {
 		}
 	}
 	chdirRoot(t)
-	m := regexp.MustCompile("(?s)```sh\n(#!/bin/sh\n.*?)```").FindStringSubmatch(skillRaw(t, "skills/sax/SKILL.md"))
-	if m == nil {
-		t.Fatal("skills/sax/run.md has no wait.sh")
+	b, err := os.ReadFile("skills/sax/wait.sh")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if strings.Contains(m[1], "Bearer") {
+	script := string(b)
+	if strings.Contains(script, "Bearer") {
 		t.Error("wait.sh names the token's header: it stays in read.h")
 	}
 	// tools is a PATH without jq, with python3 or a stub that fails, as macOS's is before its developer tools are installed.
 	tools := func(t *testing.T, stub bool) string {
 		dir := t.TempDir()
-		for _, tool := range []string{"sh", "curl", "python3", "date", "dirname", "cat", "mv", "grep", "wc", "sleep", "sed", "mktemp"} {
+		for _, tool := range []string{"sh", "curl", "python3", "date", "dirname", "cat", "mv", "grep", "wc", "sleep", "cp", "mktemp"} {
 			p, err := exec.LookPath(tool)
 			if err != nil {
 				t.Skipf("%s isn't installed", tool)
@@ -1137,7 +1139,7 @@ func TestSkillWait(t *testing.T) {
 		if err := os.Mkdir(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		for f, text := range map[string]string{"wait.sh": m[1], "read.h": "Authorization: Bearer made-up\n", "url": srv.URL + "/v1/tests/t1"} {
+		for f, text := range map[string]string{"wait.sh": script, "read.h": "Authorization: Bearer made-up\n", "url": srv.URL + "/v1/tests/t1"} {
 			if err := os.WriteFile(filepath.Join(dir, f), []byte(text), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -1320,11 +1322,11 @@ func TestSkillWait(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				script := skillCommand(t, "T=$(mktemp", "<that folder>", skill)
+				command := skillCommand(t, "T=$(mktemp", "<that folder>", skill)
 				if strings.HasPrefix(name, "100 seconds") {
-					script = strings.Replace(script, `/wait.sh" link`, `/wait.sh" link 100`, 1)
+					command = strings.Replace(command, `/wait.sh" link`, `/wait.sh" link 100`, 1)
 				}
-				cmd := exec.Command("sh", "-c", script)
+				cmd := exec.Command("sh", "-c", command)
 				cmd.Dir, cmd.Env = project, []string{"PATH=" + bin + ":" + path, "HOME=" + tmp, "TMPDIR=" + tmp}
 				b, err := cmd.CombinedOutput()
 				out := string(b)
@@ -1359,19 +1361,19 @@ func TestSkillWait(t *testing.T) {
 		}
 	}
 
-	// A run.md that's missing, or cut before wait.sh ends, runs nothing and says so.
-	for name, text := range map[string]string{"missing": "", "cut short": "```sh\n" + m[1][:len(m[1])/2]} {
-		t.Run("a run.md that's "+name, func(t *testing.T) {
+	// A wait.sh that's missing or cut short runs nothing and says so.
+	for name, text := range map[string]string{"missing": "", "cut short": script[:len(script)/2]} {
+		t.Run("a wait.sh that's "+name, func(t *testing.T) {
 			dir := t.TempDir()
 			if text != "" {
-				if err := os.WriteFile(filepath.Join(dir, "run.md"), []byte(text), 0o600); err != nil {
+				if err := os.WriteFile(filepath.Join(dir, "wait.sh"), []byte(text), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
 			cmd := exec.Command("sh", "-c", skillCommand(t, "T=$(mktemp", "<that folder>", dir))
 			cmd.Dir, cmd.Env = dir, []string{"PATH=" + tools(t, false), "TMPDIR=" + dir}
-			if out, err := cmd.CombinedOutput(); err == nil || !strings.HasSuffix(string(out), "run.md is missing or cut short: download it again\n") || strings.Contains(string(out), "saved address") {
-				t.Errorf("it printed %q (%v), want it to say run.md is cut", out, err)
+			if out, err := cmd.CombinedOutput(); err == nil || !strings.HasSuffix(string(out), "wait.sh is missing or cut short: download it again\n") || strings.Contains(string(out), "saved address") {
+				t.Errorf("it printed %q (%v), want it to say wait.sh is cut", out, err)
 			}
 		})
 	}
@@ -1398,7 +1400,7 @@ echo "$BODY" > "$out"; printf %s "$ANSWER"
 					}
 				}
 				dir := t.TempDir()
-				for f, text := range map[string]string{"wait.sh": m[1], "read.h": "", "url": "https://service.example/v1/tests/t1"} {
+				for f, text := range map[string]string{"wait.sh": script, "read.h": "", "url": "https://service.example/v1/tests/t1"} {
 					if err := os.WriteFile(filepath.Join(dir, f), []byte(text), 0o600); err != nil {
 						t.Fatal(err)
 					}
