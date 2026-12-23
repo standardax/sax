@@ -178,7 +178,7 @@ Or ask me anything about the results.
 
 ### The reply words
 
-Offer up to 4 that apply, in the order [SKILL.md step 7](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/SKILL.md#7-the-closing-message-and-what-they-do-next) gives. They stop by not replying, so don't list it.
+Offer up to 4 that apply, in the order [results.md step 7](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/results.md#7-the-closing-message-and-what-they-do-next) gives. They stop by not replying, so don't list it.
 
 | Word | What it does |
 |---|---|

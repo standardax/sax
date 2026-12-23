@@ -48,8 +48,8 @@ func TestSkillHostedSecrets(t *testing.T) {
 	if strings.Contains(read("skills/sax/repo-agents.md"), "report_url") {
 		t.Error("repo-agents.md's template holds the report link: it lives only in sax/report-link.txt")
 	}
-	if regexp.MustCompile("(?s)write `sax/AGENTS.md`[^.]{0,120}report_url").MatchString(read("skills/sax/SKILL.md")) {
-		t.Error("SKILL.md writes the report link into sax/AGENTS.md")
+	if regexp.MustCompile("(?s)write `sax/AGENTS.md`[^.]{0,120}report_url").MatchString(skillRaw(t, "skills/sax/SKILL.md")) {
+		t.Error("the sax skill writes the report link into sax/AGENTS.md")
 	}
 	names := read("skills/sax/names.md")
 	if !strings.Contains(names, "| `report-link` | `sax/report-link.txt` |") {
@@ -61,7 +61,7 @@ func TestSkillHostedSecrets(t *testing.T) {
 			t.Errorf("%s: sax/.gitignore must list report-link.txt and runs/", name)
 		}
 	}
-	if !strings.Contains(read("skills/sax/SKILL.md"), `-H @"$TMP/read.h"`) {
-		t.Error("SKILL.md step 5.1 no longer passes the read token as a header file")
+	if !strings.Contains(skillRaw(t, "skills/sax/SKILL.md"), `-H @"$TMP/read.h"`) {
+		t.Error("run.md step 5.1 no longer passes the read token as a header file")
 	}
 }

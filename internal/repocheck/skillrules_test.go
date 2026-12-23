@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -155,14 +156,8 @@ func TestSkillsCapSentenceNamesCursor(t *testing.T) {
 // prefix, and rereads a finished test whose read has warnings.
 func TestSkillHostedStatusContract(t *testing.T) {
 	chdirRoot(t)
-	read := func(f string) string {
-		b, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return strings.Join(strings.Fields(string(b)), " ")
-	}
-	skill, names := read("skills/sax/SKILL.md"), read("skills/sax/names.md")
+	read := func(f string) string { return skillText(t, f) }
+	skill, names := skillText(t, "skills/sax/SKILL.md"), read("skills/sax/names.md")
 	for _, c := range []struct{ file, text, want string }{
 		{"skills/sax/SKILL.md", skill, `--data-urlencode "domain=<product URL>"`},
 		{"skills/sax/SKILL.md", skill, "domain_can_start"},
@@ -194,14 +189,66 @@ func TestSkillHostedStatusContract(t *testing.T) {
 	}
 }
 
-// skillText is a skill file with its white space folded, so a rule can wrap.
+// skillParts are the files a skill file's text is split over, so an agent whose tools cut a long output reads all of
+// it: SKILL.md is the router, with a file per step, and findings.md leaves the JSON format to its own file.
+var skillParts = map[string][]string{
+	"skills/sax/SKILL.md":    {"skills/sax/SKILL.md", "skills/sax/plan.md", "skills/sax/run.md", "skills/sax/results.md"},
+	"skills/sax/findings.md": {"skills/sax/findings.md", "skills/sax/findings-format.md"},
+}
+
+// skillRaw is a skill file's text, with its parts.
+func skillRaw(t *testing.T, f string) string {
+	t.Helper()
+	files := skillParts[f]
+	if files == nil {
+		files = []string{f}
+	}
+	var text strings.Builder
+	for _, name := range files {
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text.Write(b)
+		text.WriteString("\n")
+	}
+	return text.String()
+}
+
+// skillText is a skill file's text, with its parts, with its white space folded, so a rule can wrap.
 func skillText(t *testing.T, f string) string {
 	t.Helper()
-	b, err := os.ReadFile(f)
+	return strings.Join(strings.Fields(skillRaw(t, f)), " ")
+}
+
+// maxSkillFile is the most bytes one of the sax skill's files may hold. Coding agents load them with a shell tool, and
+// harnesses cut a long output: Codex drops the middle past about 40,000 bytes, and Claude Code shows only the start past
+// 30,000 characters. An agent that never saw a rule can't keep it.
+const maxSkillFile = 29000
+
+// TestSkillFilesFitToolOutput: every file of the sax skill loads whole, and SKILL.md names each file with its step.
+func TestSkillFilesFitToolOutput(t *testing.T) {
+	chdirRoot(t)
+	files, err := filepath.Glob("skills/sax/*.md")
+	if err != nil || len(files) < 10 {
+		t.Fatalf("found %d skill files (%v)", len(files), err)
+	}
+	router, err := os.ReadFile("skills/sax/SKILL.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return strings.Join(strings.Fields(string(b)), " ")
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(b) > maxSkillFile {
+			t.Errorf("%s is %d bytes, want at most %d: move a part an agent needs later to its own file", f, len(b), maxSkillFile)
+		}
+		if base := filepath.Base(f); base != "SKILL.md" && base != "prompt.md" && !strings.Contains(string(router), rawMain+f) {
+			t.Errorf("skills/sax/SKILL.md never links %s, so no agent loads it", f)
+		}
+	}
 }
 
 // TestSkillMessagesEndTheTurn: harnesses hide or shorten text written before a tool call, so every message the person
@@ -307,11 +354,7 @@ func TestSkillClosingMessage(t *testing.T) {
 			t.Errorf("skills/sax/messages.md doesn't say %q", want)
 		}
 	}
-	b, err := os.ReadFile("skills/sax/SKILL.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, table, ok := strings.Cut(string(b), "| Case | Reply words, in order |")
+	_, table, ok := strings.Cut(skillRaw(t, "skills/sax/SKILL.md"), "| Case | Reply words, in order |")
 	if !ok {
 		t.Fatal("skills/sax/SKILL.md has no table of reply words")
 	}
@@ -367,14 +410,8 @@ func TestSkillFitsEveryProduct(t *testing.T) {
 // report, and never as a pass.
 func TestSkillKeylessWords(t *testing.T) {
 	chdirRoot(t)
-	read := func(f string) string {
-		b, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return strings.Join(strings.Fields(string(b)), " ")
-	}
-	names, findings := read("skills/sax/names.md"), read("skills/sax/findings.md")
+	read := func(f string) string { return skillText(t, f) }
+	names, findings := read("skills/sax/names.md"), skillText(t, "skills/sax/findings.md")
 	for _, c := range []struct{ file, text, want string }{
 		{"skills/sax/names.md", names, `"Use, without a key: N of M agent runs did everything up to the key. K got stuck before it. J couldn't be told."`},
 		{"skills/sax/names.md", names, `"Got to the key"`},
@@ -433,14 +470,8 @@ func TestSkillKeyCommandBeforePolling(t *testing.T) {
 // retired/legacy endpoints), keyless API-goal honesty, and recurring polling progress updates.
 func TestSkillReportCleanAndRanked(t *testing.T) {
 	chdirRoot(t)
-	read := func(f string) string {
-		b, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return strings.Join(strings.Fields(string(b)), " ")
-	}
-	skill, findings, names := read("skills/sax/SKILL.md"), read("skills/sax/findings.md"), read("skills/sax/names.md")
+	read := func(f string) string { return skillText(t, f) }
+	skill, findings, names := skillText(t, "skills/sax/SKILL.md"), skillText(t, "skills/sax/findings.md"), read("skills/sax/names.md")
 	for _, c := range []struct{ file, text, want string }{
 		{"skills/sax/findings.md", findings, "A test agent skipping clear, reachable docs is not a vendor-facing finding and never a top fix"},
 		{"skills/sax/findings.md", findings, "don't relabel it `unsure` to keep it"},
@@ -505,11 +536,7 @@ func TestSkillReportCleanAndRanked(t *testing.T) {
 	}
 
 	// Verify the JSON example in findings.md follows its own plain-English headline and no-effort rules.
-	raw, err := os.ReadFile("skills/sax/findings.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	m := regexp.MustCompile("(?s)```json\\n(.*?)\\n```").FindSubmatch(raw)
+	m := regexp.MustCompile("(?s)```json\\n(.*?)\\n```").FindStringSubmatch(skillRaw(t, "skills/sax/findings.md"))
 	if m == nil {
 		t.Fatal("skills/sax/findings.md has no json example block")
 	}
@@ -520,7 +547,7 @@ func TestSkillReportCleanAndRanked(t *testing.T) {
 			Suggestion map[string]any `json:"suggestion"`
 		} `json:"findings"`
 	}
-	if err := json.Unmarshal(m[1], &sample); err != nil {
+	if err := json.Unmarshal([]byte(m[1]), &sample); err != nil {
 		t.Fatalf("skills/sax/findings.md json example invalid: %v", err)
 	}
 	if len(sample.Findings) == 0 {
@@ -544,11 +571,7 @@ func TestSkillReportCleanAndRanked(t *testing.T) {
 // choice attests, and offers a keyed test again after a keyless one.
 func TestSkillTestKeyRecommended(t *testing.T) {
 	chdirRoot(t)
-	b, err := os.ReadFile("skills/sax/SKILL.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	skill := strings.Join(strings.Fields(string(b)), " ")
+	skill := skillText(t, "skills/sax/SKILL.md")
 	for _, want := range []string{
 		"**A. Yes, I have one ready** (recommended",
 		"ask everyone, not only engineers",
