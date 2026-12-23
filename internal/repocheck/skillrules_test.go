@@ -689,7 +689,7 @@ func TestSkillKeyPaste(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	command := regexp.MustCompile(`(?ms)^bash -c 'unset K;[^']*' _ '<key_upload_url>'$`).FindString(string(b))
+	command := regexp.MustCompile(`(?ms)^bash -c 'set \+axve; unset K;[^']*' _ '<key_upload_url>'$`).FindString(string(b))
 	if !strings.Contains(command, "read -rsp ") {
 		t.Fatalf("skills/sax/key.md has no key-paste command with a hidden prompt: %q", command)
 	}
@@ -734,7 +734,7 @@ func TestSkillKeyPaste(t *testing.T) {
 		cmd := exec.Command("bash", "-c", strings.Replace(command, "<key_upload_url>", base+"/keys/a/b", 1))
 		cmd.Stdin = strings.NewReader(input)
 		cmd.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"), "CURL_CA_BUNDLE="+ca, "CURL_HOME="+dir, "HOME="+dir, "K=left-over-value",
-			"HTTPS_PROXY=http://127.0.0.1:1", "https_proxy=http://127.0.0.1:1", "ALL_PROXY=http://127.0.0.1:1")
+			"SHELLOPTS=xtrace:allexport:errexit", "HTTPS_PROXY=http://127.0.0.1:1", "https_proxy=http://127.0.0.1:1", "ALL_PROXY=http://127.0.0.1:1")
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
@@ -825,7 +825,7 @@ func TestSkillSendKey(t *testing.T) {
 	if m == nil {
 		t.Fatal("skills/sax/key.md has no send-key.sh")
 	}
-	for _, want := range []string{"never run these commands yourself", "don't run it, show the terminal line", "Never suggest a made-up key", "Delete `sax/send-key.sh` and `sax/runs/key-link.txt`"} {
+	for _, want := range []string{"never run these commands yourself", "don't run it, show the terminal line", "Never suggest a made-up key", "carry on at once, as if they had replied `done`", "Delete `sax/send-key.sh` and `sax/runs/key-link.txt`"} {
 		if !strings.Contains(skillText(t, "skills/sax/key.md"), want) {
 			t.Errorf("skills/sax/key.md doesn't say %q", want)
 		}
@@ -833,26 +833,30 @@ func TestSkillSendKey(t *testing.T) {
 	if layout := skillLayout(t, "## Send your test key"); !strings.Contains(layout, "never in this chat") || strings.Contains(layout, "key_upload_url") {
 		t.Errorf("the key command's message is %q: want it to keep the key out of chat, with no upload link", layout)
 	}
+	if !strings.Contains(m[1], "read -rsp ") || strings.Count(text, `^https://share(\.staging)?\.standardax\.com/keys/[0-9a-f-]{36}/[A-Za-z0-9_-]{16,128}$`) != 2 {
+		t.Error("send-key.sh's prompt shows the key, or its link check isn't the long command's")
+	}
 	const key, good = "made-up_test:%s/100%+a==", "https://share.standardax.com/keys/0a1b2c3d-0000-4000-8000-000000000001/made_up_Ab-1Ab-1Ab-1"
 	const sealed = `{"hosts":["acme.example"],"sealed":true,"test_id":"t1"}` + "\n200"
 	for _, c := range []struct {
 		name, link, box, typed, answer, want string
 		sent, ok                             bool
 	}{
-		{name: "the box", link: good, box: "echo '" + key + "'", answer: sealed, want: "Your test key arrived.", sent: true, ok: true},
-		{name: "the box closed", link: good, box: "echo 'execution error: User canceled. (-128)' >&2; exit 1", typed: key + "\n", want: "Nothing sent: you closed the box."},
-		{name: "an empty box", link: good, box: "echo", want: "Nothing sent: no key was entered."},
+		{name: "the box", link: good, box: "echo 'IMKClient Stall detected' >&2; echo 'K:" + key + "'", answer: sealed, want: "Your test key arrived.", sent: true, ok: true},
+		{name: "the box closed", link: good, box: "echo closed", typed: key + "\n", want: "Nothing sent: you closed the box."},
+		{name: "an empty box", link: good, box: "echo K:", want: "Nothing sent: no key was entered."},
 		{name: "no screen for a box", link: good, box: "echo 'execution error: No user interaction allowed. (-1713)' >&2; exit 1", typed: key + "\n", answer: sealed, want: "Your test key arrived.", sent: true, ok: true},
 		{name: "the terminal", link: good, typed: key + "\n", answer: sealed, want: "Your test key arrived.", sent: true, ok: true},
 		{name: "no box and nowhere to type", link: good, want: "In your own terminal window, run: bash "},
-		{name: "a quote", link: good, box: `echo 'a","class":"live'`, want: "Nothing sent: the key has a space or symbol"},
-		{name: "a production key", link: good, box: "echo '" + key + "'", answer: `{"error":{"code":"live_key_refused"}}` + "\n400", want: "Refused, and not kept", sent: true},
-		{name: "a used link", link: good, box: "echo '" + key + "'", answer: `{"error":{"code":"not_found"}}` + "\n404", want: "Not sent: this link was already used", sent: true},
-		{name: "no network", link: good, box: "echo '" + key + "'", answer: "\n000", want: "Couldn't reach Standard AX.", sent: true},
-		{name: "a busy service", link: good, box: "echo '" + key + "'", answer: "\n502", want: "That didn't work (HTTP 502).", sent: true},
-		{name: "another site's link", link: strings.Replace(good, ".com/", ".com.example/", 1), box: "echo '" + key + "'", want: "Nothing sent: there's no upload link"},
-		{name: "a link with more after it", link: good + "';id;'", box: "echo '" + key + "'", want: "Nothing sent: there's no upload link"},
-		{name: "no link", box: "echo '" + key + "'", want: "Nothing sent: there's no upload link"},
+		{name: "a quote", link: good, box: `echo 'K:a","class":"live'`, want: "Nothing sent: the key has a space or symbol"},
+		{name: "a production key", link: good, box: "echo 'K:" + key + "'", answer: `{"error":{"code":"live_key_refused"}}` + "\n400", want: "Refused, and not kept", sent: true},
+		{name: "a used link", link: good, box: "echo 'K:" + key + "'", answer: `{"error":{"code":"not_found"}}` + "\n404", want: "Not sent: this link was already used", sent: true},
+		{name: "no network", link: good, box: "echo 'K:" + key + "'", answer: "\n000", want: "Couldn't reach Standard AX.", sent: true},
+		{name: "a busy service", link: good, box: "echo 'K:" + key + "'", answer: "\n502", want: "That didn't work (HTTP 502).", sent: true},
+		{name: "another site's link", link: strings.Replace(good, ".com/", ".com.example/", 1), box: "echo 'K:" + key + "'", want: "Nothing sent: there's no upload link"},
+		{name: "a link with more after it", link: good + "';id;'", box: "echo 'K:" + key + "'", want: "Nothing sent: there's no upload link"},
+		{name: "a link with a Windows line ending", link: good + "\r", box: "echo 'K:" + key + "'", answer: sealed, want: "Your test key arrived.", sent: true, ok: true},
+		{name: "no link", box: "echo 'K:" + key + "'", want: "Nothing sent: there's no upload link"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir, bin := filepath.Join(t.TempDir(), "a project", "sax"), t.TempDir()
@@ -863,7 +867,7 @@ func TestSkillSendKey(t *testing.T) {
 				filepath.Join(dir, "send-key.sh"): m[1],
 				filepath.Join(bin, "answer"):      c.answer,
 				filepath.Join(bin, "curl"): "#!/bin/sh\ncd '" + bin + "' || exit 1\n" +
-					"{ printf '%s\\n' \"$@\"; env; } > seen\ncat > body\ncat answer\n",
+					"{ printf '%s\\n' \"$@\"; env; } > seen\ncat > body\ncat answer\ncase $(cat answer) in *000) exit 7 ;; esac\n",
 			}
 			if c.link != "" {
 				files[filepath.Join(dir, "runs", "key-link.txt")] = c.link + "\n"
@@ -872,7 +876,9 @@ func TestSkillSendKey(t *testing.T) {
 			if box == "" {
 				box = "echo 'osascript: command not found' >&2; exit 127"
 			}
-			files[filepath.Join(bin, "osascript")] = "#!/bin/sh\n" + box + "\n"
+			files[filepath.Join(bin, "osascript")] = "#!/bin/sh\nprintf '%s\\n' \"$@\" > '" + filepath.Join(bin, "asked") + "'\n" + box + "\n"
+			// What a person's own shell setup may turn on: none of it may show the key or stop the script early.
+			files[filepath.Join(bin, "setup")] = "set -axe\n"
 			for f, body := range files {
 				if err := os.WriteFile(f, []byte(body), 0o700); err != nil {
 					t.Fatal(err)
@@ -880,7 +886,7 @@ func TestSkillSendKey(t *testing.T) {
 			}
 			cmd := exec.Command("bash", "sax/send-key.sh")
 			cmd.Dir = filepath.Dir(dir)
-			cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "K=left-over-value")
+			cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "K=left-over-value", "out=left-over-value", "SHELLOPTS=xtrace:allexport:errexit", "BASH_ENV="+filepath.Join(bin, "setup"))
 			cmd.Stdin = strings.NewReader(c.typed)
 			b, err := cmd.CombinedOutput()
 			out := string(b)
@@ -894,6 +900,14 @@ func TestSkillSendKey(t *testing.T) {
 					t.Errorf("it ran curl: %s", seen)
 				}
 				return
+			}
+			if asked, _ := os.ReadFile(filepath.Join(bin, "asked")); !strings.Contains(string(asked), "with hidden answer") {
+				t.Errorf("the box doesn't hide the key: %s", asked)
+			}
+			for _, arg := range []string{"-q", "--proto\n=https", "--tlsv1.2", "--noproxy\n*", "-X\nPUT", "Content-Type: application/json", "--data-binary\n@-"} {
+				if !strings.Contains("\n"+string(seen), "\n"+arg+"\n") {
+					t.Errorf("curl ran without %q", arg)
+				}
 			}
 			var sent map[string]string
 			if err := json.Unmarshal(body, &sent); err != nil || len(sent) != 2 || sent["class"] != "test" || sent["value"] != key {

@@ -39,7 +39,7 @@ an account where agents may create, change and delete things (a new, empty one i
 - Starting the test returns a one-time upload command valid for one hour:
   `sax key upload --test <id> --env <VAR> --url <upload_url>`.
 - You don't need sax installed for it. Your agent saves a short script, `sax/send-key.sh`, and you run that. On a Mac,
-  type `!bash sax/send-key.sh` in Claude Code, Codex or Antigravity: a private box opens for the key. Elsewhere, run
+  type `!bash sax/send-key.sh` in the terminal app of Claude Code, Codex or Antigravity: a private box opens for the key. Elsewhere, run
   `bash sax/send-key.sh` in your own terminal, which asks at a hidden prompt; on Windows, use WSL or Git Bash. The script
   sends the key to the same link with `curl`, and never shows or saves it. When your agent runs on another machine, it
   prints one longer command to run on yours.
