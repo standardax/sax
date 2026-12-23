@@ -216,7 +216,7 @@ func (e *skillErr) Error() string { return e.s }
 
 // skillSafe refuses a line that would spend or touch a product: one that runs agents, a fix, a pick study, a
 // record or a live validate, unless it's an estimate (or a record whose approval code can't be the config's). Only
-// a free command (help, report without --regrade, config check) is exempt, by its command word.
+// a free command (help, doctor, report without --regrade, config check) is exempt, by its command word.
 func skillSafe(args []string) error {
 	line := " " + strings.Join(args, " ") + " "
 	has := func(w ...string) bool {
@@ -232,7 +232,7 @@ func skillSafe(args []string) error {
 		cmd = args[i+1:]
 	}
 	word := strings.Join(cmd[:min(2, len(cmd))], " ")
-	free := len(cmd) > 0 && (cmd[0] == "help" || cmd[0] == "report" && !has("regrade", "rejudge", "-judges") || word == "config check")
+	free := len(cmd) > 0 && (cmd[0] == "help" || cmd[0] == "doctor" || cmd[0] == "report" && !has("regrade", "rejudge", "-judges") || word == "config check")
 	estimate := has(" --dry-run ", " -dry-run ", " -estimate-only ", " --estimate-only ")
 	switch {
 	case free:
