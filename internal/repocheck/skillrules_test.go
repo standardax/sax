@@ -548,6 +548,49 @@ func TestSkillKeyCommandBeforePolling(t *testing.T) {
 	}
 }
 
+// TestSkillTasksStandAlone: the start request agents copy keeps the rule plan.md gives for its tasks (each one's text names
+// the product and its address) and for its pick prompts (none names the product), and the rule for a failure our own
+// wording or setup caused is in the file that owns it.
+func TestSkillTasksStandAlone(t *testing.T) {
+	chdirRoot(t)
+	var start struct {
+		ProductURL  string `json:"product_url"`
+		ProductName string `json:"product_name"`
+		Tasks       []struct{ ID, Text, Success string }
+		Pick        struct{ Prompts []struct{ ID, Text string } }
+	}
+	for _, m := range regexp.MustCompile("(?s)```json\\n(.*?)\\n```").FindAllStringSubmatch(skillRaw(t, "skills/sax/names.md"), -1) {
+		if strings.Contains(m[1], `"attestation"`) {
+			if err := json.Unmarshal([]byte(m[1]), &start); err != nil {
+				t.Fatalf("skills/sax/names.md's start request: %v", err)
+			}
+		}
+	}
+	if start.ProductName == "" || start.ProductURL == "" || len(start.Tasks) == 0 || len(start.Pick.Prompts) == 0 {
+		t.Fatalf("skills/sax/names.md has no start request with a product, tasks and pick prompts: %+v", start)
+	}
+	for _, task := range start.Tasks {
+		if !strings.Contains(task.Text, start.ProductName) || !strings.Contains(task.Text, start.ProductURL) {
+			t.Errorf("the start request's task %s doesn't name %s and %s: %q", task.ID, start.ProductName, start.ProductURL, task.Text)
+		}
+	}
+	for _, p := range start.Pick.Prompts {
+		if strings.Contains(strings.ToLower(p.Text), strings.ToLower(start.ProductName)) {
+			t.Errorf("the start request's pick prompt %s names the product: %q", p.ID, p.Text)
+		}
+	}
+	for _, c := range []struct{ file, want string }{
+		{"skills/sax/plan.md", "Each task stands alone"},
+		{"skills/sax/plan.md", "without naming the product"},
+		{"skills/sax/findings.md", "Never change a count"},
+		{"skills/sax/findings.md", "When in doubt, it's a product finding"},
+	} {
+		if text, err := os.ReadFile(c.file); err != nil || !strings.Contains(string(text), c.want) {
+			t.Errorf("%s doesn't say %q (%v)", c.file, c.want, err)
+		}
+	}
+}
+
 // TestSkillReportCleanAndRanked: pins the report, polling and hosted-summary guardrails in
 // SKILL.md, findings.md and names.md: needs_key for key-free tasks, printing hosted's
 // summary.brief and following summary.takeaway.finding / kind, plain-English <=90-char finding
