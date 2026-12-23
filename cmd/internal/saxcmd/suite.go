@@ -14,6 +14,7 @@ import (
 	"github.com/standardax/sax/checkconfig"
 	"github.com/standardax/sax/checks"
 	"github.com/standardax/sax/internal/checkcatalog"
+	"github.com/standardax/sax/internal/configv2"
 	saxrec "github.com/standardax/sax/internal/rec"
 	"github.com/standardax/sax/internal/runfiles"
 	"github.com/standardax/sax/internal/textfmt"
@@ -101,6 +102,23 @@ func (c *Config) guards() []sax.Guard {
 // prompt with vendor.json's overrides (docs/check/config.md#the-wording).
 func (c *Config) wording(t Task, mode string) sax.Wording {
 	return sax.Wording{ID: mode, Text: c.Prompt(t, mode).Text}
+}
+
+// needsNoKey reports whether the task says it needs no key in mode: key_optional, or its own hint
+// about the key emptied with the key's variable nowhere in its wording. The config's own emptied hint
+// says nothing of any one task.
+func (c *Config) needsNoKey(t Task, mode string) bool {
+	var hint *string
+	switch mode {
+	case modeKeyless:
+		hint = t.KeylessHint
+	case modeKeyed:
+		hint = t.KeyHint
+	default:
+		return false
+	}
+	return t.KeyOptional || hint != nil && strings.TrimSpace(*hint) == "" &&
+		!c.NamesKey(c.Prompt(t, mode).Text)
 }
 
 // limits are each run's caps.
@@ -529,11 +547,14 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 	if summary == "" {
 		summary = firstLine(t.Prompt)
 	}
-	hint := map[string]string{
+	goAhead := map[string]string{
 		modeKeyless:     "Go ahead with the key in its variable; if " + c.Product + " refuses it, leave the code ready and tell me how to run it.",
 		modeKeyed:       "Yes, go ahead with the key you have.",
 		modeAccountless: "I don't have a " + c.Product + " account to give you. Go ahead without one.",
 	}[mode]
+	if c.needsNoKey(t, mode) {
+		goAhead = configv2.DefaultGoAhead
+	}
 	pk := c.packer(cred, t, mode)
 	var reqs []assertSpec
 	if mode == modeKeyed && !t.Accountless {
@@ -581,7 +602,7 @@ func (c *Config) taskCaseWithAssert(t Task, dir, suiteDir, mode, decideAssert st
 			// The go-ahead only when the turn limit leaves a turn for it: with limits.turns 1 the
 			// run is judged on its one turn, not made incomplete by a turn of sax-check's own.
 			if (lim.Turns == 0 || lim.Turns >= 2) && s.Now().Holds(s.Last().Asked()) {
-				s.Hint(hint, sax.Named("go-ahead"))
+				s.Hint(goAhead, sax.Named("go-ahead"))
 			}
 		},
 		Check: func(tt *sax.T, r *sax.Record) {

@@ -86,6 +86,7 @@ type Config (not comparable) struct
 	method (*T) HarnessRefusals([]string) []Problem
 	method (*T) KeyPlacement() []string
 	method (*T) KeyShapeWarnings() []string
+	method (*T) NamesKey(string) bool
 	method (*T) Precheck([]string, time.Time) []Problem
 	method (*T) Prompt(Task, string) Prompt
 	method (*T) PromptWarnings(...string) []Problem

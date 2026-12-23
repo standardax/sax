@@ -7,7 +7,7 @@ import (
 )
 
 // Prompts covers every task in each mode it runs in; Precheck carries the wording notes as warnings;
-// ForAgent fills the key's variable as sax does; namesKey reads the variable as a whole name.
+// ForAgent fills the key's variable as sax does; NamesKey reads the variable as a whole name.
 func TestPromptsAndPrecheck(t *testing.T) {
 	empty := ""
 	c := &Config{Product: "Acme", Credential: &Cred{Name: "acme", Env: "ACME_KEY"}, Accountless: &Accountless{},
@@ -31,8 +31,8 @@ func TestPromptsAndPrecheck(t *testing.T) {
 		t.Errorf("precheck notes: %+v", notes)
 	}
 	for text, want := range map[string]bool{"in ACME_KEY.": true, "ACME_KEY": true, "in $ACME_KEY,": true, "in MY_ACME_KEY.": false, "ACME_KEY_2": false, "ACME_KEYS": false, `{{env "acme"}}`: true} {
-		if got := c.namesKey(text); got != want {
-			t.Errorf("namesKey(%q) = %v", text, got)
+		if got := c.NamesKey(text); got != want {
+			t.Errorf("NamesKey(%q) = %v", text, got)
 		}
 	}
 	if (&Config{}).Prompt(Task{ID: "x", Prompt: "p"}, ModeKeyed).Agent != `p The API key is in {{env "key"}}. Run the code and tell me the result.` {

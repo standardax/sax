@@ -294,7 +294,9 @@ Replace any of them for every task with a top-level `wording` block, or for one 
 - The follow-up sent when the agent's reply asks instead of finishing (with a turn left under `limits.turns`) is
   separate and not overridden here: keyed "Yes, go ahead with the key you have.", keyless "Go ahead with the key in
   its variable; if `<product>` refuses it, leave the code ready and tell me how to run it.", accountless "I don't have
-  a `<product>` account to give you. Go ahead without one."
+  a `<product>` account to give you. Go ahead without one." A task that needs no key gets "Go ahead with what I asked,
+  and only that." instead: one with `key_optional`, or whose own hint for the mode (`keyless_hint`, `key_hint`) is `""`
+  and whose prompt doesn't name the key's variable.
 
 `sax test --full --config vendor.json --dry-run` prints each task's wording, in each mode the command would run, as the
 agent gets it, then each added part with where it came from: `default`, or the field that set or emptied it
