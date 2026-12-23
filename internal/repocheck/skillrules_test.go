@@ -2,11 +2,13 @@ package repocheck
 
 import (
 	"encoding/json"
+	"encoding/pem"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -553,6 +555,11 @@ func TestSkillTestKeyRecommended(t *testing.T) {
 		"**A. Yes, I have one ready** (recommended",
 		"ask everyone, not only engineers",
 		"They may create, change and delete things in its account.",
+		"never a production key. We can only refuse keys that look like production ones",
+		"Don't paste it in this chat.",
+		"On Windows, A needs WSL or Git Bash",
+		"the returned one when sax is installed and the variable is set, else `key-paste`",
+		"keyless with at least one task that needs a key",
 		"Only the person's own A starts a keyed test",
 		"A production key, or one they're unsure about, is never used in the free test",
 		"**Test again with a test key**",
@@ -567,7 +574,8 @@ func TestSkillTestKeyRecommended(t *testing.T) {
 }
 
 // TestSkillKeyPaste runs names.md's key-paste command as written against a stand-in for the upload link: it sends the
-// pasted key as the service's body, and prints nothing of it.
+// pasted key as the service's body and prints nothing of it, whatever .curlrc and proxy the shell names, and sends
+// nothing for an empty key, a closed input, a character that would break the JSON, or a link that isn't https.
 func TestSkillKeyPaste(t *testing.T) {
 	for _, tool := range []string{"bash", "curl"} {
 		if _, err := exec.LookPath(tool); err != nil {
@@ -579,28 +587,104 @@ func TestSkillKeyPaste(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	command := regexp.MustCompile(`(?m)^bash -c 'read -rsp .*$`).FindString(string(b))
-	if strings.Count(command, "<key_upload_url>") != 1 {
-		t.Fatalf("skills/sax/names.md has no key-paste command with one <key_upload_url>: %q", command)
+	command := regexp.MustCompile(`(?ms)^bash -c 'K=;[^']*' _ '<key_upload_url>'$`).FindString(string(b))
+	if !strings.Contains(command, "read -rsp ") {
+		t.Fatalf("skills/sax/names.md has no key-paste command with a hidden prompt: %q", command)
 	}
-	var method, contentType, body string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got, _ := io.ReadAll(r.Body)
-		method, contentType, body = r.Method, r.Header.Get("Content-Type"), string(got)
-		_, _ = io.WriteString(w, `{"sealed":true}`)
-	}))
+	var requests int
+	var method, path, contentType string
+	var body []byte
+	status, answer := http.StatusOK, `{"sealed":true}`
+	stand := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		method, path, contentType = r.Method, r.URL.Path, r.Header.Get("Content-Type")
+		body, _ = io.ReadAll(r.Body)
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, answer)
+	})
+	srv := httptest.NewTLSServer(stand)
 	defer srv.Close()
-	key := strings.Join([]string{"made", "up", "test", "value", "%s", "100%"}, "-")
-	cmd := exec.Command("bash", "-c", strings.Replace(command, "<key_upload_url>", srv.URL+"/keys/a/b", 1))
-	cmd.Stdin = strings.NewReader(key + "\n")
-	out, err := cmd.CombinedOutput()
+	plain := httptest.NewServer(stand)
+	defer plain.Close()
+	dir := t.TempDir()
+	ca := filepath.Join(dir, "ca.pem")
+	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".curlrc"), []byte("verbose\nproxy = http://127.0.0.1:1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run := func(base, input string) (string, error) {
+		requests, body = 0, nil
+		cmd := exec.Command("bash", "-c", strings.Replace(command, "<key_upload_url>", base+"/keys/a/b", 1))
+		cmd.Stdin = strings.NewReader(input)
+		cmd.Env = append(os.Environ(), "CURL_CA_BUNDLE="+ca, "CURL_HOME="+dir, "HOME="+dir, "K=left-over-value",
+			"HTTPS_PROXY=http://127.0.0.1:1", "https_proxy=http://127.0.0.1:1", "ALL_PROXY=http://127.0.0.1:1")
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+
+	key := strings.Join([]string{"made", "up", "test:value", "%s", "100%", "a/b+c=="}, "-")
+	for name, input := range map[string]string{"a key": key + "\n", "blank lines first": "\n\n" + key + "\n"} {
+		out, err := run(srv.URL, input)
+		if err != nil {
+			t.Fatalf("%s: %v\n%s", name, err, out)
+		}
+		var sent map[string]string
+		if err := json.Unmarshal(body, &sent); err != nil {
+			t.Fatalf("%s: the body isn't JSON: %v", name, err)
+		}
+		if requests != 1 || method != http.MethodPut || path != "/keys/a/b" || contentType != "application/json" ||
+			len(sent) != 2 || sent["class"] != "test" || sent["value"] != key {
+			t.Errorf("%s: key-paste sent %d requests, %s %s %q %q", name, requests, method, path, contentType, body)
+		}
+		if strings.Contains(out, key) || !strings.Contains(out, answer) || !strings.Contains(out, "HTTP 200") {
+			t.Errorf("%s: key-paste printed %q, want the service's answer and never the key", name, out)
+		}
+	}
+
+	for name, input := range map[string]string{
+		"closed input": "", "only Enter": "\n", "a quote": key + "\"x\n", "a backslash": key + "\\n\n",
+		"a carriage return": key + "\r\n", "a space": key + " x\n", "a second field": `a","class":"live` + "\n",
+	} {
+		if out, err := run(srv.URL, input); err == nil || requests != 0 || strings.Contains(out, key) {
+			t.Errorf("%s: err %v, %d requests, printed %q; want a failure that sends nothing", name, err, requests, out)
+		}
+	}
+	if out, err := run(plain.URL, key+"\n"); err == nil || requests != 0 {
+		t.Errorf("an http link: err %v, %d requests, printed %q; want a failure that sends nothing", err, requests, out)
+	}
+	status, answer = http.StatusBadGateway, ""
+	if out, _ := run(srv.URL, key+"\n"); !strings.Contains(out, "HTTP 502") {
+		t.Errorf("an empty 502: printed %q, want its status", out)
+	}
+}
+
+// TestSkillKeyPasteLink pins the shape names.md makes the agent check before it prints a link in a command.
+func TestSkillKeyPasteLink(t *testing.T) {
+	chdirRoot(t)
+	b, err := os.ReadFile("skills/sax/names.md")
 	if err != nil {
-		t.Fatalf("key-paste: %v\n%s", err, out)
+		t.Fatal(err)
 	}
-	if want := `{"class":"test","value":"` + key + `"}`; method != http.MethodPut || contentType != "application/json" || body != want {
-		t.Errorf("key-paste sent %s %q %q, want PUT application/json %q", method, contentType, body, want)
+	m := regexp.MustCompile("(?s)The whole link must match\\s+`([^`]+)`").FindSubmatch(b)
+	if m == nil {
+		t.Fatal("skills/sax/names.md doesn't give the upload link's whole shape")
 	}
-	if strings.Contains(string(out), key) || !strings.Contains(string(out), `"sealed":true`) {
-		t.Errorf("key-paste printed %q, want the service's answer and never the key", out)
+	link := regexp.MustCompile(string(m[1]))
+	id, token := "0a1b2c3d-0000-4000-8000-000000000001", "made_up_"+strings.Repeat("Ab-1", 8)
+	good := "https://share.standardax.com/keys/" + id + "/" + token
+	for u, want := range map[string]bool{
+		good: true,
+		strings.Replace(good, "share.", "share.staging.", 1): true,
+		strings.Replace(good, "https:", "http:", 1):          false,
+		strings.Replace(good, ".com/", ".com.example/", 1):   false,
+		good + "';id;'": false,
+		good + " x":     false,
+		good + "?a=b":   false,
+	} {
+		if link.MatchString(u) != want {
+			t.Errorf("the link check on %q: got %v, want %v", u, !want, want)
+		}
 	}
 }
