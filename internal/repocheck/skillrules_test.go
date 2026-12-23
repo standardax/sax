@@ -298,6 +298,9 @@ func TestSkillPickedUpTestEndsLikeAnyOther(t *testing.T) {
 	if !ok || !ok2 {
 		t.Fatal("skills/sax/SKILL.md doesn't say apart what to do with a test in progress and with a finished one")
 	}
+	if !strings.Contains(inProgress, "First run `cat sax/report-link.txt`") {
+		t.Error("a test picked up in progress doesn't start with the report's address")
+	}
 	if !strings.Contains(inProgress, "step 7's closing message") || strings.Contains(inProgress, "**check again**") {
 		t.Error("a test picked up in progress doesn't end with step 7's closing message alone")
 	}
@@ -463,6 +466,12 @@ func TestSkillClosingMessage(t *testing.T) {
 	} {
 		if !strings.Contains(skill, want) {
 			t.Errorf("the sax skill doesn't say %q", want)
+		}
+	}
+	// The address comes first too, for someone who leaves before the results: in the messages shown once a test has started.
+	for _, l := range []string{"**Your test has started.**", "## Send your test key"} {
+		if !strings.Contains(skillLayout(t, l), "<the address, in full: https://...>") {
+			t.Errorf("the message with %q doesn't give the report's address", l)
 		}
 	}
 	// A careful agent keeps a "private" link from the very person it belongs to.

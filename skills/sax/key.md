@@ -74,7 +74,9 @@ No box? Run this in a terminal window instead:
 
 <in a code block, alone: cd "<the project's full path>" && bash sax/send-key.sh>
 
-You have an hour. The other parts of the test are already running, and I'll carry on when you reply.
+You have an hour. The other parts of the test are already running, and I'll carry on when you reply. Your report will be at this address, and it's yours to keep:
+
+<the address, in full: https://...>
 
 **Reply with a number or a word:**
 

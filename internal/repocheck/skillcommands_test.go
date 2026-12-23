@@ -33,7 +33,7 @@ func skillTools(t *testing.T, log string) map[string]string {
 	t.Helper()
 	paths := map[string]string{}
 	for name, tools := range map[string][]string{
-		"with jq":    {"sh", "cat", "rm", "python3", "jq"},
+		"with jq":    {"sh", "cat", "rm", "tee", "python3", "jq"},
 		"without jq": {"sh", "cat", "rm", "python3"},
 	} {
 		dir, ok := t.TempDir(), true
@@ -64,7 +64,8 @@ func skillTools(t *testing.T, log string) map[string]string {
 
 // TestSkillStartCommand runs run.md's start command against a stand-in for the service: one command sends the plan as
 // written, leaves each token in its own private file, and shows none of them, on a command line either. An answer cut
-// short leaves no token behind.
+// short leaves no token behind. The report's address shows only in the next command, which saves it: the agent gives it to
+// the person as soon as the test has started, so someone who leaves early still has it.
 func TestSkillStartCommand(t *testing.T) {
 	chdirRoot(t)
 	log := filepath.Join(t.TempDir(), "curl.log")
@@ -141,6 +142,26 @@ func TestSkillStartCommand(t *testing.T) {
 						if info, err := os.Stat(filepath.Join(dir, f)); err != nil || info.Mode().Perm() != 0o600 {
 							t.Errorf("%s isn't private to its owner: %v (%v)", f, info, err)
 						}
+					}
+					if name != "with jq" {
+						return
+					}
+					project, save := t.TempDir(), regexp.MustCompile("`(\\(umask 077 && jq -er \\.report_url [^`]*)`").FindStringSubmatch(skillRaw(t, "skills/sax/SKILL.md"))
+					if save == nil {
+						t.Fatal("run.md has no command that saves the report's address")
+					}
+					if err := os.Mkdir(filepath.Join(project, "sax"), 0o700); err != nil {
+						t.Fatal(err)
+					}
+					cmd := exec.Command("sh", "-c", save[1])
+					cmd.Dir, cmd.Env = project, []string{"PATH=" + path, "TMP=" + dir}
+					printed, err := cmd.CombinedOutput()
+					saved, _ := os.ReadFile(filepath.Join(project, "sax", "report-link.txt"))
+					if want := "https://share.example/r/made-up-link\n"; err != nil || string(printed) != want || string(saved) != want {
+						t.Errorf("saving the report's address printed %q and saved %q (%v), want %q in both", printed, saved, err, want)
+					}
+					if info, err := os.Stat(filepath.Join(project, "sax", "report-link.txt")); err != nil || info.Mode().Perm() != 0o600 {
+						t.Errorf("the report's address isn't in a file for its owner alone: %v (%v)", info, err)
 					}
 				}
 			})
