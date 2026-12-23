@@ -67,4 +67,5 @@ Hosted's own raw test tokens stay only in a private temporary folder during the 
 - Hosted enforces daily spend caps, per-IP and per-domain rate limits, and refuses live keys, secret-shaped config
   values, and configs that cannot prove a case.
 - When hosted is closed, rate-limited or unreachable (or when you decline consent), the `sax` skill
-  falls back automatically to the local free `find` test (`sax test <domain>`). You still get a read-only probe report at $0.
+  offers the local free `find` test (`sax test <domain>`) instead: a read-only probe report at $0. It installs sax on your
+  machine, so your agent says so first.

@@ -259,10 +259,10 @@ func TestSkillMessagesEndTheTurn(t *testing.T) {
 	skill, messages := skillText(t, "skills/sax/SKILL.md"), skillText(t, "skills/sax/messages.md")
 	for _, c := range []struct{ file, text, want string }{
 		{"skills/sax/SKILL.md", skill, "ends your turn: no tool call after it, no question tool with it"},
-		{"skills/sax/SKILL.md", skill, "Show **the plan, at a glance** as your final message and end your turn"},
+		{"skills/sax/SKILL.md", skill, "show **the plan, at a glance** as your final message and end your turn"},
 		{"skills/sax/SKILL.md", skill, "as your final message and end your turn, for the person to run in their own terminal window"},
 		{"skills/sax/SKILL.md", skill, "Call no tool after printing the command"},
-		{"skills/sax/SKILL.md", skill, "show **the closing message**"},
+		{"skills/sax/SKILL.md", skill, "show **the closing message** ([messages.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/messages.md)) as your final message and end your turn"},
 		{"skills/sax/SKILL.md", skill, "Finish every tool call"},
 		{"skills/sax/messages.md", messages, "End your turn. Call no tool after it, and no question tool with it."},
 		{"skills/sax/messages.md", messages, "Silence or a headless run is never a yes."},
@@ -300,18 +300,18 @@ func TestSkillPlanBeforeConsent(t *testing.T) {
 		}
 	}
 	glance := skillLayout(t, "## Ready to test <product>")
-	for _, want := range []string{"**Goal:**", "**Compared with:**", "**Agents may:**", "**We receive:**", "your consent", "the sources and file paths they rest on",
-		"totals from the analytics", "your test key, sealed", "Anyone with the report link", "**I'll write:**", "**Test key:**",
-		"**Please check**", "- `go`:", "- `everything`:", "- `change`:", "- `stop`:"} {
+	for _, want := range []string{"**Goal:**", "**Compared with:**", "**Agents may:**", "**We receive:**", "your answer about owning the product", "the sources and file paths they rest on",
+		"the totals above", "your settings", "your test key, sealed", "Anyone with the report link", "**I'll write:**", "**Test key:**",
+		"**Please check**", "**I'll read:**", "1. `go`:", "2. `everything`:", "3. `change`:", "4. `stop`:"} {
 		if !strings.Contains(glance, want) {
 			t.Errorf("skills/sax/messages.md's plan at a glance leaves out %q", want)
 		}
 	}
-	if n := strings.Count(glance, "\n"); n > 34 {
-		t.Errorf("skills/sax/messages.md's plan at a glance is %d lines, want one screen (34 with its blank lines)", n)
+	if n := strings.Count(glance, "\n"); n > 36 {
+		t.Errorf("skills/sax/messages.md's plan at a glance is %d lines, want one screen (36 with its blank lines)", n)
 	}
 	find := skillLayout(t, "## Ready to check <product>'s public pages")
-	for _, want := range []string{"**Nothing goes to Standard AX,**", "isn't tested:**", "install sax outside this project", "- `go`:", "- `everything`:", "- `change`:", "- `stop`:"} {
+	for _, want := range []string{"**Nothing goes to Standard AX,**", "isn't tested:**", "install sax outside this project", "1. `go`:", "2. `everything`:", "3. `change`:", "4. `stop`:"} {
 		if !strings.Contains(find, want) {
 			t.Errorf("skills/sax/messages.md's plan for the find test alone leaves out %q", want)
 		}
@@ -378,6 +378,20 @@ func TestSkillClosingMessage(t *testing.T) {
 				t.Errorf("skills/sax/SKILL.md offers %q and never says what to do for it", m[1])
 			}
 		}
+	}
+	// Words offered outside the table, and every word messages.md defines, have what to do for them too.
+	for _, w := range []string{"test with a key", "add my data"} {
+		if !strings.Contains(messages, "| `"+w+"` |") {
+			t.Errorf("skills/sax/messages.md doesn't define %q", w)
+		}
+	}
+	for _, m := range regexp.MustCompile("\\| `([a-z][a-z ]+)` \\|").FindAllStringSubmatch(messages, -1) {
+		if !strings.Contains(skill, "- **`"+m[1]+"`") {
+			t.Errorf("skills/sax/messages.md defines %q and the skill never says what to do for it", m[1])
+		}
+	}
+	if strings.Contains(messages, "offer `fix`") || strings.Contains(skill, "`fix` before shipping") {
+		t.Error("the sax skill offers `fix`, a reply nothing handles")
 	}
 	for _, w := range []string{"Consent was no", "nothing_to_fix", "worth_checking", "top_fix", "`run it myself` this session", "open again within the hour", "unavailable for longer"} {
 		if !strings.Contains(table, w) {
@@ -454,7 +468,7 @@ func TestSkillKeyCommandBeforePolling(t *testing.T) {
 	chdirRoot(t)
 	skill := skillText(t, "skills/sax/SKILL.md")
 	for _, want := range []string{
-		"do not start polling yet: show **the key command**",
+		"do not start waiting yet: show **the key command**",
 		"read the test first and go by what it says, not by their word or the clock",
 		"**`skip`** means no key this time",
 	} {
@@ -501,7 +515,7 @@ func TestSkillReportCleanAndRanked(t *testing.T) {
 		{"skills/sax/names.md", names, "`not_graded_reasons`"},
 		{"skills/sax/SKILL.md", skill, `"needs_key": false`},
 		{"skills/sax/SKILL.md", skill, "ask plainly in chat rather than putting a dummy option"},
-		{"skills/sax/SKILL.md", skill, "again after every ~3 minutes without a change, naming what's still running"},
+		{"skills/sax/SKILL.md", skill, "`still running` needs a line only in the foreground, naming what's still running"},
 		{"skills/sax/SKILL.md", skill, "call `post-findings` using `write_token` from the temp file and read its returned `summary`"},
 		{"skills/sax/SKILL.md", skill, "if neither returns `summary`, use [findings.md]"},
 		{"skills/sax/SKILL.md", skill, "When no hosted test ran, the findings weren't posted (`post-findings` failed, isn't open, or the write token is gone), or hosted returned no `summary`, follow [findings.md]"},
@@ -568,30 +582,77 @@ func TestSkillReportCleanAndRanked(t *testing.T) {
 	}
 }
 
-// TestSkillTestKeyRecommended: with no key set, the hosted skill recommends a test key, asks everyone, says what the
-// choice attests, and offers a keyed test again after a keyless one.
+// TestSkillTestKeyRecommended: the plan offers a test key to everyone and first, says before the choice what it attests
+// and what a test without one can't show, and a keyless test offers a keyed one after it.
 func TestSkillTestKeyRecommended(t *testing.T) {
 	chdirRoot(t)
 	skill := skillText(t, "skills/sax/SKILL.md")
 	for _, want := range []string{
-		"**A. Yes, I have one ready** (recommended",
-		"ask everyone, not only engineers",
-		"They may create, change and delete things in its account.",
-		"never a production key. We can only refuse keys that look like production ones",
-		"Don't paste it in this chat.",
-		"On Windows, A needs WSL or Git Bash",
-		"the returned one when sax is installed and the variable is set, else `key-paste`",
-		"keyless with at least one task that needs a key",
-		"Only the person's own A starts a keyed test",
+		"**`go with a key`** comes first (recommended)",
+		"to everyone, not only engineers",
+		"Only the person's own words start a keyed test",
 		"A production key, or one they're unsure about, is never used in the free test",
+		"sending a key needs WSL or Git Bash",
 		"**Test again with a test key**",
+		"keyless with at least one task that needs a key",
 	} {
 		if !strings.Contains(skill, want) {
-			t.Errorf("skills/sax/SKILL.md doesn't say %q", want)
+			t.Errorf("the sax skill doesn't say %q", want)
 		}
 	}
-	if strings.Contains(skill, "**A. No key** (recommended") {
-		t.Error("skills/sax/SKILL.md recommends no key")
+	glance := skillLayout(t, "## Ready to test <product>")
+	for _, want := range []string{"you learn whether they work", "create, change and delete things in", "Never a production key", "we can only refuse ones that look like it", "Don't paste it here"} {
+		if !strings.Contains(glance, want) {
+			t.Errorf("skills/sax/messages.md's plan asks for a key without saying %q", want)
+		}
+	}
+	keyed := skillLayout(t, "1. `go with a key`:")
+	if !strings.Contains(keyed, "2. `go without a key`:") || !strings.Contains(keyed, "in your own terminal") {
+		t.Errorf("skills/sax/messages.md's keyed choices are %q, want both, with where the key goes", keyed)
+	}
+}
+
+// TestSkillOneReplyStarts: the plan holds every choice, so after the yes to it only the ownership question is left, and
+// that's asked once for a product: a refused start or another test never asks it again.
+func TestSkillOneReplyStarts(t *testing.T) {
+	chdirRoot(t)
+	skill := skillText(t, "skills/sax/SKILL.md")
+	for _, want := range []string{
+		"for the test and for reading the code and data it names. Go straight to step 4.",
+		"Read nothing from it before `go`, and never a source the plan didn't name.",
+		"**Ask it once for a product in a session.**",
+		"after a refused start, for `test with a key` and for `check again`",
+		"Their answer about owning the product still holds",
+		"use your question tool if it waits for the answer and gives it back to you",
+	} {
+		if !strings.Contains(skill, want) {
+			t.Errorf("the sax skill doesn't say %q", want)
+		}
+	}
+	for _, removed := range []string{`header ` + "`" + `"Context"`, `header ` + "`" + `"Code"`, `header ` + "`" + `"Key"`, "ask consent again (also when"} {
+		if strings.Contains(skill, removed) {
+			t.Errorf("the sax skill still stops after the plan's yes for %q", removed)
+		}
+	}
+}
+
+// TestSkillFailuresStayHonest: a start that fails after the yes installs nothing unasked, a change to the approved test
+// goes back to the plan wherever a file says how to retry, and a test with a part missing is never marked complete.
+func TestSkillFailuresStayHonest(t *testing.T) {
+	chdirRoot(t)
+	for _, c := range []struct{ file, want string }{
+		{"skills/sax/SKILL.md", "**Unavailable after their yes**"},
+		{"skills/sax/SKILL.md", "whether to check their public pages from this machine meanwhile: it installs sax outside the project"},
+		{"skills/sax/SKILL.md", "only if `data.state` is `done` or `failed`"},
+		{"skills/sax/SKILL.md", "If it shows a hosted test **in progress**, whatever files are there"},
+		{"skills/sax/SKILL.md", "when they're ready, call `hosted-status` again"},
+		{"skills/sax/names.md", "retry once by yourself only for a fix that leaves the approved test as it was"},
+		{"skills/sax/local.md", "With no tasks, write only `sax/pick.yaml`"},
+		{"skills/sax/local.md", "With no tasks, run only `estimate` for `pick-test`"},
+	} {
+		if !strings.Contains(skillText(t, c.file), c.want) {
+			t.Errorf("%s doesn't say %q", c.file, c.want)
+		}
 	}
 }
 
@@ -708,5 +769,83 @@ func TestSkillKeyPasteLink(t *testing.T) {
 		if link.MatchString(u) != want {
 			t.Errorf("the link check on %q: got %v, want %v", u, !want, want)
 		}
+	}
+}
+
+// TestSkillWait runs run.md's wait.sh as written against a stand-in for the service: it ends when a part finishes, when
+// only the key is missing and when the test ends, asks only for what's new, keeps the token off its command line, and
+// reads the results with jq or without it.
+func TestSkillWait(t *testing.T) {
+	for _, tool := range []string{"sh", "curl", "python3"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s isn't installed", tool)
+		}
+	}
+	chdirRoot(t)
+	m := regexp.MustCompile("(?s)```sh\n(#!/bin/sh\n.*?)```").FindStringSubmatch(skillRaw(t, "skills/sax/SKILL.md"))
+	if m == nil {
+		t.Fatal("skills/sax/run.md has no wait.sh")
+	}
+	if strings.Contains(m[1], "Bearer") {
+		t.Error("wait.sh names the token's header: it stays in read.h")
+	}
+	// A PATH without jq, so the python3 branch runs.
+	noJQ := t.TempDir()
+	for _, tool := range []string{"sh", "curl", "python3", "date", "dirname", "cat", "mv", "grep", "wc", "sleep"} {
+		p, err := exec.LookPath(tool)
+		if err != nil {
+			t.Skipf("%s isn't installed", tool)
+		}
+		if err := os.Symlink(p, filepath.Join(noJQ, tool)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	paths := map[string]string{"without jq": noJQ}
+	if _, err := exec.LookPath("jq"); err == nil {
+		paths["with jq"] = os.Getenv("PATH")
+	}
+	for name, path := range paths {
+		t.Run(name, func(t *testing.T) {
+			reads := []string{
+				`{"data":{"version":1,"state":"running","status":{"find":"running","pick":"queued","use":"queued"},"key":null}}`,
+				`{"data":{"version":2,"state":"running","status":{"find":"done","pick":"running","use":"queued"},"key":{"state":"awaiting"}}}`,
+				`{"data":{"version":3,"state":"running","status":{"find":"done","pick":"done","use":"queued"},"key":{"state":"awaiting"}}}`,
+				`{"data":{"version":3,"state":"running","status":{"find":"done","pick":"done","use":"queued"},"key":{"state":"awaiting"}}}`,
+				`{"data":{"version":4,"state":"done","status":{"find":"done","pick":"done","use":"done"},"key":{"state":"deleted"}}}`,
+			}
+			var since []string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("Authorization") != "Bearer made-up" || r.URL.Path != "/v1/tests/t1" || r.URL.Query().Get("wait") != "50" {
+					w.WriteHeader(http.StatusUnauthorized)
+					return
+				}
+				since = append(since, r.URL.Query().Get("since"))
+				_, _ = io.WriteString(w, reads[min(len(since), len(reads))-1])
+			}))
+			defer srv.Close()
+			dir := filepath.Join(t.TempDir(), "a folder")
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			for f, text := range map[string]string{"wait.sh": m[1], "read.h": "Authorization: Bearer made-up\n", "url": srv.URL + "/v1/tests/t1"} {
+				if err := os.WriteFile(filepath.Join(dir, f), []byte(text), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for i, want := range []string{"a part finished: ", "a part finished: ", "only the key is missing: ", "the test ended: "} {
+				cmd := exec.Command("sh", filepath.Join(dir, "wait.sh"), "60")
+				cmd.Env = []string{"PATH=" + path, "HOME=" + dir}
+				out, err := cmd.CombinedOutput()
+				if err != nil || !strings.HasPrefix(string(out), want) || strings.Count(string(out), "\n") != 1 {
+					t.Fatalf("run %d printed %q (%v), want one line starting %q", i+1, out, err, want)
+				}
+			}
+			if got, want := strings.Join(since, " "), "0 1 2 3 3"; got != want {
+				t.Errorf("wait.sh asked since %q, want %q", got, want)
+			}
+			if b, err := os.ReadFile(filepath.Join(dir, "report.json")); err != nil || string(b) != reads[4] {
+				t.Errorf("wait.sh left report.json as %q (%v), want the last read", b, err)
+			}
+		})
 	}
 }
