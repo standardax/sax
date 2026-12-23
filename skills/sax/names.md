@@ -96,8 +96,9 @@ prompt named staging). If it doesn't, print no command and tell the person: a li
 else in their terminal. Then put it in place of `<key_upload_url>`, exactly as returned:
 
 ```bash
-bash -c 'K=; while [ -z "$K" ]; do read -rsp "Paste your test key (it stays hidden), then press Enter: " K || exit 1; echo; done
-case "$K" in *[!A-Za-z0-9._:/+=~@%,-]*) echo "Nothing sent: the key has a space or a symbol this command cannot send."; exit 1;; esac
+bash -c 'unset K; while [ -z "$K" ]; do read -rsp "Paste your test key (it stays hidden), then press Enter: " K ||
+{ echo; echo "Nothing sent: run this in your own terminal window and paste the key there."; exit 1; }; echo; done
+case "$K" in *[!A-Za-z0-9._:/+=~@%,-]*) echo "Nothing sent: the key has a space or symbol this command cannot send. Paste it again without spaces, or use sax key upload."; exit 1;; esac
 printf "{\"class\":\"test\",\"value\":\"%s\"}" "$K" |
 curl -q -sS --proto =https --tlsv1.2 --max-time 30 --noproxy "*" -X PUT -H "Content-Type: application/json" --data-binary @- -w "\nHTTP %{http_code}\n" "$1"' _ '<key_upload_url>'
 ```
