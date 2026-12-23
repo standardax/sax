@@ -117,9 +117,9 @@ Unless the prompt already named a test key (then it stays `go`), the first reply
 No agents run, so nothing above about agents, minutes, alternatives or ownership is true. Show this instead:
 
 ```markdown
-## <the `closed-words` sentence, without its time, such as "Today's free tests are all taken">
+## <the first `closed-words` sentence>
 
-The full test opens again **<when, such as "Wednesday at 4:00 PM PST">**. Come back here then and say `try later`, or paste your first message again.
+<the rest of it, if any> Come back here <"then", or "later" with no time given> and say `try later`, or paste your first message again.
 
 **Meanwhile, I can run a smaller check now,** free, on this machine: can agents find and read your public pages? No agents run, so **it won't tell you whether they pick you or can use you.**
 
@@ -136,7 +136,7 @@ The full test opens again **<when, such as "Wednesday at 4:00 PM PST">**. Come b
 4. `stop`: nothing runs and nothing is written
 ```
 
-With no reopening time (`free_check_off`, no answer, or no wait given), the rest of the `closed-words` sentence takes the place of "The full test opens again".
+`try later` is in [results.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/results.md).
 
 ### The plan, everything
 

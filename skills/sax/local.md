@@ -22,7 +22,7 @@ Set up `sax/`'s ignore rules first ([names.md](https://raw.githubusercontent.com
 
 ## 3. Run the find test ($0, seconds)
 
-Run `find-test` ([names.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/names.md#running-sax-yourself)), with `--docs <docs URL>` when step 1 found the docs (several checks don't run without it), **outside your sandbox** on the first try if your sandbox routes web traffic through a proxy: it reads only public pages and connects directly. Check that its checks were actually answered (a run that reached nothing may still exit 0 or 1); if sax says `"This environment sends web traffic through a proxy"`, run it again outside the sandbox. Never treat an unreachable run folder as evidence.
+Run `find-test` ([names.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/names.md#running-sax-yourself)) **outside your sandbox** on the first try if your sandbox routes web traffic through a proxy: it reads only public pages and connects directly. Check that its checks were actually answered (a run that reached nothing may still exit 0 or 1); if sax says `"This environment sends web traffic through a proxy"`, run it again outside the sandbox. Never treat an unreachable run folder as evidence.
 
 For **find test only**, go back to [results.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/results.md)'s step 6 with that run folder, then show its step 7 closing message.
 

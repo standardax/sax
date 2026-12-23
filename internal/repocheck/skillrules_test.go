@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -325,7 +326,7 @@ func TestSkillPlanBeforeConsent(t *testing.T) {
 		t.Errorf("the sax skill's plan at a glance is %d lines, want one screen (36 with its blank lines)", n)
 	}
 	find := skillLayout(t, "**Meanwhile, I can run a smaller check now,**")
-	for _, want := range []string{"The full test opens again **<when", "it won't tell you whether they pick you or can use you", "**It requests:**", "**I'll read:**", "**Nothing goes to Standard AX,**", "outside this project", "1. `go`:", "2. `everything`:", "3. `change`:", "4. `stop`:"} {
+	for _, want := range []string{"it won't tell you whether they pick you or can use you", "**It requests:**", "**I'll read:**", "**Nothing goes to Standard AX,**", "outside this project", "1. `go`:", "2. `everything`:", "3. `change`:", "4. `stop`:"} {
 		if !strings.Contains(find, want) {
 			t.Errorf("the sax skill's plan for the find test alone leaves out %q", want)
 		}
@@ -337,25 +338,33 @@ func TestSkillPlanBeforeConsent(t *testing.T) {
 	}
 }
 
-// TestSkillReopeningTime: a person told when the free test opens again gets a day and time in their own time zone, from
-// a command that works on this system, and the words for every reason the test can't start.
+// TestSkillReopeningTime: a person told when the free test opens again gets the right day and time in their own time
+// zone, from a command that works on this system, and there are words for every reason the test can't start.
 func TestSkillReopeningTime(t *testing.T) {
 	chdirRoot(t)
 	skill, names := skillText(t, "skills/sax/SKILL.md"), skillText(t, "skills/sax/names.md")
-	if strings.Contains(skill, "after 00:00 UTC") {
-		t.Error("the sax skill gives the person a reopening time in UTC")
+	for _, want := range []string{
+		"ask no goal first",
+		`select(.reason != "free_check_off")`, // its wait is no reopening time: a person switches it back on
+		"none for `free_check_off`",
+	} {
+		if !strings.Contains(skill, want) {
+			t.Errorf("the sax skill doesn't say %q", want)
+		}
 	}
-	for _, reason := range []string{"free_check_off", "free_check_daily_cap", "free_check_cap_held", "free_check_busy", "domain_can_start: false", "caller_can_start: false"} {
-		if _, words, _ := strings.Cut(names, "### When the free test can't start"); !strings.Contains(words, "`"+reason+"`") {
+	_, words, _ := strings.Cut(names, "### When the free test can't start")
+	words, _, ok := strings.Cut(words, "## Hosted calls")
+	if !ok {
+		t.Fatal("skills/sax/names.md has no closed-words section before its hosted calls")
+	}
+	for _, reason := range []string{"no answer", "`free_check_off`", "`free_check_daily_cap`", "`free_check_cap_held`", "`free_check_busy`", "`domain_can_start: false`", "`caller_can_start: false`", "anything else"} {
+		if !strings.Contains(words, reason) {
 			t.Errorf("skills/sax/names.md's closed-words has no row for %s", reason)
 		}
 	}
-	if !strings.Contains(names, `| anything else | "The free test can't start right now.`) {
-		t.Error("skills/sax/names.md's closed-words has no row for a reason it doesn't list, one that claims no cause")
-	}
 	command := map[string]string{
-		"linux":  `date -d "+<seconds> seconds" '+%A at %-I:%M %p %Z'`,
-		"darwin": `date -v+<seconds>S '+%A at %-I:%M %p %Z'`,
+		"linux":  `LC_ALL=C date -d "+<seconds> seconds" '+%A at %-I:%M %p %Z'`,
+		"darwin": `LC_ALL=C /bin/date -v+<seconds>S '+%A at %-I:%M %p %Z'`,
 	}
 	for _, c := range command {
 		if !strings.Contains(skill, "`"+c+"`") {
@@ -366,11 +375,18 @@ func TestSkillReopeningTime(t *testing.T) {
 	if !ok {
 		return
 	}
-	cmd := exec.Command("/bin/sh", "-c", strings.ReplaceAll(c, "<seconds>", "6060"))
-	cmd.Env = append(os.Environ(), "LC_ALL=C")
-	out, err := cmd.CombinedOutput()
-	if err != nil || !regexp.MustCompile(`^[A-Z][a-z]+day at [0-9]{1,2}:[0-9]{2} [AP]M \S+\n$`).Match(out) {
-		t.Errorf("%s printed %q (%v), want a day and a time", c, out, err)
+	pst := time.FixedZone("PST", -8*60*60)
+	for _, wait := range []int{480, 63660, 90000} { // minutes, hours, and past a day
+		cmd := exec.Command("/bin/sh", "-c", strings.ReplaceAll(c, "<seconds>", strconv.Itoa(wait)))
+		cmd.Env = append(os.Environ(), "TZ=PST8", "LC_ALL=de_DE.UTF-8") // a 24-hour locale prints no AM or PM
+		at := func() string {
+			return time.Now().In(pst).Add(time.Duration(wait) * time.Second).Format("Monday at 3:04 PM MST")
+		}
+		before := at()
+		out, err := cmd.CombinedOutput()
+		if got := strings.TrimSpace(string(out)); err != nil || got != before && got != at() {
+			t.Errorf("%s with a wait of %d seconds printed %q (%v), want %q", c, wait, got, err, before)
+		}
 	}
 }
 
@@ -415,8 +431,8 @@ func TestSkillClosingMessage(t *testing.T) {
 	}
 	table, _, _ = strings.Cut(table, "\n\n")
 	rows := strings.Split(strings.TrimSpace(table), "\n")[1:]
-	if len(rows) < 10 {
-		t.Fatalf("read %d rows from skills/sax/SKILL.md's table, want at least 10", len(rows))
+	if len(rows) < 9 {
+		t.Fatalf("read %d rows from skills/sax/SKILL.md's table, want at least 9", len(rows))
 	}
 	for _, row := range rows {
 		cells := strings.Split(strings.Trim(row, "| "), " | ")
@@ -447,7 +463,7 @@ func TestSkillClosingMessage(t *testing.T) {
 	if strings.Contains(skill, "offer `fix`") || strings.Contains(skill, "`fix` before shipping") {
 		t.Error("the sax skill offers `fix`, a reply nothing handles")
 	}
-	for _, w := range []string{"Consent was no", "nothing_to_fix", "worth_checking", "top_fix", "`run it myself` this session", "open again within the hour", "unavailable for longer"} {
+	for _, w := range []string{"Consent was no", "nothing_to_fix", "worth_checking", "top_fix", "`run it myself` this session", "Hosted unavailable"} {
 		if !strings.Contains(table, w) {
 			t.Errorf("skills/sax/SKILL.md's reply words have no row for %q", w)
 		}
