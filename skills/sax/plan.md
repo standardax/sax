@@ -52,7 +52,7 @@ A yes that leaves something out ("go, but skip the analytics") is a yes to the r
 
 ### The test key
 
-Offer the choice when at least one task needs the product's key and `hosted-key` is open, to everyone, not only engineers. The plan's **Test key** line says, before they choose, what a test without one can't show, and what choosing one attests: it's a sandbox or test-mode key, or one for an account our agents may create, change and delete things in (a separate, empty one is safest); never a production key, since we can only refuse keys that look like one; and never pasted in chat. When you know where the docs say to create one, name that page.
+Offer the choice when at least one task needs the product's key and `hosted-key` is open, to everyone, not only engineers. The plan's **Test key** line says, before they choose, what a test without one can't show, and what choosing one attests: it's a sandbox or test-mode key, or one for a separate, empty account, since our agents may create, change and delete things in it; never a production key, since we can only refuse keys that look like one; and never pasted in chat. When you know where the docs say to create one, name that page.
 
 - **`test with a key`** comes first (recommended): after the ownership question they paste it in a private box or their own terminal, you never see it, and it's deleted after the test. Only the person's own words start a keyed test: never choose it for them. A plain yes when both are offered (`go`, "yes", "looks good", "go, but skip the analytics") doesn't say which: ask only that, in one line.
 - **`test without a key`:** agents stop at the first call that needs one. A keyed test whose key never arrives doesn't run `use` at all, which shows less than this, so someone who still has to find a key picks this one or fetches it first. On Windows, sending a key needs WSL or Git Bash (no way of sending it runs in PowerShell or `cmd`): for someone without one, put this first.
@@ -94,13 +94,13 @@ Free · about 15 minutes · **nothing has started**
 4. `stop`: nothing runs and nothing is written
 ```
 
-When a task needs the product's key ("The test key" above says when), two parts change. **Copy both word for word, every sentence:** the person agrees to them by choosing a key, so a shorter version leaves out something they'd need to know. The test key line is:
+When a task needs the product's key ("The test key" above says when), the Test key line is this one. **Copy it word for word, every sentence:** the person agrees to it by sending a key, so a shorter version leaves out something they'd need to know. After it, add what this product needs: the variable the prompt named, the docs page where they create a key, or the tasks a narrow key won't cover.
 
 ```markdown
 - **Test key:** with one, agents make real calls and you learn whether they work. **Agents may create, change and delete things in that account,** so use a sandbox key, or one for a separate, empty account. Never a production key: we can only refuse ones that look like it. Don't paste it here
 ```
 
-And the first reply becomes two, with the rest moved down:
+Unless the prompt already named a test key (then it stays `go`), the first reply also becomes two, with the rest moved down. Copy every sentence of these too, filling the `<...>`. On Windows without WSL or Git Bash, put `test without a key` first:
 
 ```markdown
 1. `test with a key`: <"I'll ask whether you own the product, then" unless they've already answered> you paste a test key in a private box or your own terminal. I never see it
