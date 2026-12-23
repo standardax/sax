@@ -52,7 +52,7 @@ A yes that leaves something out ("go, but skip the analytics") is a yes to the r
 
 ### The test key
 
-Offer the choice when at least one task needs the product's key and `hosted-key` is open, to everyone, not only engineers. The plan's **Test key** line says, before they choose, what a test without one can't show, and what choosing one attests: it's a sandbox or test-mode key, or one for an account our agents may create, change and delete things in (a separate, empty one is safest); never a production key, since we can only refuse keys that look like one; and never pasted in chat. When you know where the docs say to create one, name that page.
+Offer the choice when at least one task needs the product's key and `hosted-key` is open, to everyone, not only engineers. The plan's **Test key** line says, before they choose, what a test without one can't show, and what choosing one attests: it's a sandbox or test-mode key, or one for a separate, empty account, since our agents may create, change and delete things in it; never a production key, since we can only refuse keys that look like one; and never pasted in chat. When you know where the docs say to create one, name that page.
 
 - **`test with a key`** comes first (recommended): after the ownership question they paste it in a private box or their own terminal, you never see it, and it's deleted after the test. Only the person's own words start a keyed test: never choose it for them. A plain yes when both are offered (`go`, "yes", "looks good", "go, but skip the analytics") doesn't say which: ask only that, in one line.
 - **`test without a key`:** agents stop at the first call that needs one. A keyed test whose key never arrives doesn't run `use` at all, which shows less than this, so someone who still has to find a key picks this one or fetches it first. On Windows, sending a key needs WSL or Git Bash (no way of sending it runs in PowerShell or `cmd`): for someone without one, put this first.
@@ -77,7 +77,7 @@ Free · about 15 minutes · **nothing has started**
 
 - **Compared with:** <the alternatives>
 - **Agents may:** <what the tasks do to the product: sign up, submit a form, create or delete test data; "only read" when that's all>
-- **Test key:** <"not needed", or: "with one, agents make real calls and you learn whether they work. Use a sandbox key, or one for an account agents may create, change and delete things in (a separate, empty one is safest). Never a production key: we can only refuse ones that look like it. Don't paste it here">
+- **Test key:** <"not needed", or the whole line below when a task needs the product's key>
 - **I'll read:** <"the code in this folder", or "a temporary copy of your public code"> <", and <which totals> from <the source>, so what most people hit comes first. Say so if you'd rather I didn't">
 - **We receive:** this plan, your answer about owning the product and the findings, with the sources and file paths they rest on <"and the totals above"> <"and your settings: <names>"> <"and your test key, sealed" when one may be used>. Anyone with the report link can read the findings
 - **I'll write:** a `sax/` folder here <", kept out of git" in a public repository>
@@ -94,7 +94,13 @@ Free · about 15 minutes · **nothing has started**
 4. `stop`: nothing runs and nothing is written
 ```
 
-When a task needs the product's key ("The test key" above says when), the first line becomes two, and the rest move down:
+When a task needs the product's key ("The test key" above says when), the Test key line is this one. **Copy it word for word, every sentence:** the person agrees to it by sending a key, so a shorter version leaves out something they'd need to know. After it, add what this product needs: the variable the prompt named, the docs page where they create a key, or the tasks a narrow key won't cover.
+
+```markdown
+- **Test key:** with one, agents make real calls and you learn whether they work. **Agents may create, change and delete things in that account,** so use a sandbox key, or one for a separate, empty account. Never a production key: we can only refuse ones that look like it. Don't paste it here
+```
+
+Unless the prompt already named a test key (then it stays `go`), the first reply also becomes two, with the rest moved down. Copy every sentence of these too, filling the `<...>`. On Windows without WSL or Git Bash, put `test without a key` first:
 
 ```markdown
 1. `test with a key`: <"I'll ask whether you own the product, then" unless they've already answered> you paste a test key in a private box or your own terminal. I never see it
@@ -102,7 +108,7 @@ When a task needs the product's key ("The test key" above says when), the first 
 ```
 
 - **It must be true to the full plan.** Say every kind of thing the agents may do to the product, everything you'll read, everything Standard AX receives (plain config values too) and what you'll write or install. The person may approve from this alone.
-- **"Please check" lists every open doubt:** a name you couldn't find, a fact a task rests on, a goal you read loosely, a gap that means a stage can't be tested. Bullets, never numbers: a number is a reply. Leave the block out when there are none.
+- **"Please check" lists every open doubt:** a name you couldn't find, a fact a task rests on, a goal you read loosely, a gap that means a stage can't be tested. Bullets, never numbers: a number is a reply. Never ask there whether they own the product or may test it: step 4 asks that, once. Leave the block out when there are none.
 - **Leave out a row for a stage that won't run,** and say why in one line under the table. When only the find test can run, use the next layout instead.
 - Free-test limits go in `everything`, unless today's are nearly used.
 
