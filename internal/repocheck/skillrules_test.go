@@ -340,7 +340,7 @@ func TestSkillClosingMessage(t *testing.T) {
 			t.Errorf("skills/sax/SKILL.md's reply words have no row for %q", w)
 		}
 	}
-	if !strings.Contains(skill, "first in every other \"Hosted ran\" row") {
+	if !strings.Contains(skill, "first in the `nothing_to_fix`, `pending` and `worth_checking` rows, second in the `top_fix` rows") {
 		t.Error("skills/sax/SKILL.md doesn't offer a keyed test first after a keyless one with no top fix")
 	}
 }
