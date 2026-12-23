@@ -190,7 +190,7 @@ Reply with a number or a word, or ask me anything about the results. <when you r
 - **When no answer says why agents chose another product,** say so, and what would show it: a new test with a question that asks agents for their reasons.
 - **Say when the cause is your best guess.** "Likely" in the message, not only in the report.
 - **Leave out** expiry dates, tokens, where files are and what you couldn't update, unless the person must act on it. Ask no question here: the message gives before it asks, and `add my data` is an offer they can ignore.
-- With no report page (the find test alone, or consent declined), the report section names `sax/report.md` and says nothing went to Standard AX.
+- With a report link, give only the link: don't name `sax/report.md` beside it. With no report page (the find test alone, or consent declined), the report section names `sax/report.md` and says nothing went to Standard AX.
 - When the report holds figures or file paths from their own sources, say so beside the link or the file, so they know before they forward it.
 
 ### The reply words
@@ -220,7 +220,7 @@ Offer up to 4 that apply, in the order [results.md step 7](https://raw.githubuse
 **Next:** <the other most useful reply word, in one line>
 ```
 
-The pasted lines: what we tested and how, the lead finding with its count, what it means, then the report link. With nothing found, the count of what passed and what wasn't tested takes the finding's place. Write it as the person speaking to their team. Nothing in it that isn't in the report: no figures from their own sources, no guess stated as fact. When the finding needs someone particular (who runs the firewall, who owns the docs), write it to them and say how to confirm the fix.
+The pasted lines: what we tested and how, the lead finding with its count (the whole stage's, or name the one question or task it's for), what it means, then the report link. With nothing found, the count of what passed and what wasn't tested takes the finding's place. Write it as the person speaking to their team. Nothing in it that isn't in the report: no figures from their own sources, no guess stated as fact. When the finding needs someone particular (who runs the firewall, who owns the docs), write it to them and say how to confirm the fix.
 
 ## After `write it`
 
