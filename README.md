@@ -7,7 +7,9 @@
 
 [Quickstart](#quickstart) · [How it works](#how-it-works) · [Commands](#commands) · [Run it yourself](#run-it-yourself) · [Harnesses](#harnesses-and-environments) · [Documentation](#documentation)
 
-**Make your product work for coding agents.** Standard AX (`sax`) is open source. It runs real agents against your docs, API, and MCP server, shows where each agent fails, and proves your fix worked before you ship.
+**Test whether Claude Code, Codex and other coding agents can use your API, docs and MCP server.** Standard AX (`sax`) is an open-source eval tool for products that developers use through coding agents. It gives real agents real tasks, checks the result, and shows where each one got stuck. Then it reruns a task with and without your fix, so you can see whether the fix helped.
+
+New to this? Read [How to test whether Claude Code and Codex can use your API](docs/test-your-api-with-coding-agents.md).
 
 ![Illustrative sax report and fix proof on a fictional payments API](docs/images/report-preview.svg)
 
@@ -127,7 +129,7 @@ cd examples/notes && go run ./cmd/notes validate   # offline, free
 
 | Goal | Start here | Reference |
 |---|---|---|
-| **Get started** | [Workflow guide](docs/README.md) | [Hosted free test](docs/hosted.md) · [Coding-agent skills](skills/README.md) · [Prompt variants](skills/sax/prompt.md) |
+| **Get started** | [Workflow guide](docs/README.md) | [Test your API with coding agents](docs/test-your-api-with-coding-agents.md) · [Hosted free test](docs/hosted.md) · [Coding-agent skills](skills/README.md) · [Prompt variants](skills/sax/prompt.md) |
 | **Configure & run CLI** | [docs/check](docs/check/README.md) | [Commands](docs/check/commands.md) · [`sax.yaml`](docs/check/config-v2.md) · [Output contract](docs/check/output.md) · [Error codes](docs/check/errors.md) · [Checks](docs/check/checks.md) · [Fix](docs/check/fix.md) · [Standards](docs/check/standards.md) |
 | **Read reports & CI** | [docs/run](docs/run/README.md) | [Harnesses](docs/run/harnesses.md) · [Reports](docs/run/reports.md) · [Schemas](docs/run/schemas.md) · [Modal](docs/run/modal.md) · [CI](examples/ci/README.md) |
 | **Build suites & internals** | [docs/author](docs/author/README.md) | [Improve](docs/improve/README.md) · [Extend](docs/extend/README.md) · [Internals](docs/internals/README.md) · [Architecture](docs/architecture.md) · [pkg.go.dev](https://pkg.go.dev/github.com/standardax/sax) |
