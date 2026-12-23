@@ -31,18 +31,27 @@ Your coding agent asks for your plan approval and explicit owner consent before 
 
 ## Test keys and `sax key upload`
 
-Free tests run **keyless** by default, stopping once your API rejects a placeholder key. If you want `use` to test past
-the first authenticated call, you can supply a **test or sandbox key**:
+With a **test key**, agents make real calls and you learn whether they work. Without one, the test still runs, and `use`
+stops once your API rejects a placeholder key. A sandbox or test-mode key is best; if your product has none, use a key for
+an account where agents may create, change and delete things (a new, empty one is safest):
 
 - Your coding agent only names the environment variable (for example `ACME_TEST_KEY`) and the API hosts it is scoped to. It never reads or sends the key value.
 - Starting the test returns a one-time upload command valid for one hour:
   `sax key upload --test <id> --env <VAR> --url <upload_url>`.
-- You run that command in your own terminal (when `sax` isn't on your `PATH`, your agent prints it with the installed
-  binary's full path in place of `sax`). The key is sealed on arrival, sent only to the declared hosts inside the
-  sandbox proxy, and deleted when the `use` stage finishes. Live (production) keys are refused.
-- The command sends the key straight to the share host, never through a proxy your shell names: a proxy that inspects
-  TLS could read it. If your shell reaches the internet only through a proxy, it says so; run it from a shell with
-  direct access, or add `--via-proxy` to send it through the proxy ([sax key upload](check/commands.md#sax-key-upload)).
+- You don't need sax installed for it. Your agent saves a short script, `sax/send-key.sh`, and you run that. On a Mac,
+  type `!bash sax/send-key.sh` in the terminal app of Claude Code, Codex or Antigravity: a private box opens for the key. Elsewhere, run
+  `bash sax/send-key.sh` in your own terminal, which asks at a hidden prompt; on Windows, use WSL or Git Bash. The script
+  sends the key to the same link with `curl`, and never shows or saves it. When your agent runs on another machine, it
+  prints one longer command to run on yours.
+- They refuse a key with a space, a quote or another unusual symbol before sending; `sax key upload` takes those symbols.
+- The key is sealed on arrival, sent only to the declared hosts inside the sandbox proxy, and deleted when the `use`
+  stage finishes.
+- Never send a production key. Only keys that look live (a part such as `live` or `prod` near the start) are refused:
+  `sax key upload` checks before sending, and the service checks on arrival, which is the only check the script
+  and the longer command have.
+- All of them send the key straight to the share host, never through a proxy your shell names: a proxy that inspects
+  TLS could read it. If your shell reaches the internet only through a proxy, run it from a shell with direct access, or
+  use `sax key upload` with `--via-proxy` to send it through the proxy ([sax key upload](check/commands.md#sax-key-upload)).
 
 ## The report link
 
@@ -60,4 +69,5 @@ Hosted's own raw test tokens stay only in a private temporary folder during the 
 - Hosted enforces daily spend caps, per-IP and per-domain rate limits, and refuses live keys, secret-shaped config
   values, and configs that cannot prove a case.
 - When hosted is closed, rate-limited or unreachable (or when you decline consent), the `sax` skill
-  falls back automatically to the local free `find` test (`sax test <domain>`). You still get a read-only probe report at $0.
+  offers the local free `find` test (`sax test <domain>`) instead: a read-only probe report at $0. It installs sax on your
+  machine, so your agent says so first.
