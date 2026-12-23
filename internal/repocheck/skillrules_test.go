@@ -355,9 +355,13 @@ func TestSkillClosingMessage(t *testing.T) {
 	skill := skillText(t, "skills/sax/SKILL.md")
 	for _, want := range []string{
 		"### Your full report is ready to share",
-		"<the report's address, in full, from `sax/report-link.txt`: https://...>",
+		"<the address your last command printed, in full: https://...>",
 		"**A local file never takes the address's place,**",
 		"never as a link with other words for its label",
+		"make your last one `cat sax/report-link.txt`, alone",
+		"a link left from an earlier test isn't this one's",
+		"say in one line that the results are in and you're writing them up",
+		"say in one line that the test has finished and you're writing it up",
 		"Anyone with the link can open it",
 		"**Every number matches the report.**",
 		"**Say when the cause is your best guess.**",
@@ -689,7 +693,7 @@ func TestSkillKeyPaste(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	command := regexp.MustCompile(`(?ms)^bash -c 'set \+axve; unset K;[^']*' _ '<key_upload_url>'$`).FindString(string(b))
+	command := regexp.MustCompile(`(?ms)^bash -c 'set \+axveu; unset K;[^']*' _ '<key_upload_url>'$`).FindString(string(b))
 	if !strings.Contains(command, "read -rsp ") {
 		t.Fatalf("skills/sax/key.md has no key-paste command with a hidden prompt: %q", command)
 	}
@@ -734,7 +738,7 @@ func TestSkillKeyPaste(t *testing.T) {
 		cmd := exec.Command("bash", "-c", strings.Replace(command, "<key_upload_url>", base+"/keys/a/b", 1))
 		cmd.Stdin = strings.NewReader(input)
 		cmd.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"), "CURL_CA_BUNDLE="+ca, "CURL_HOME="+dir, "HOME="+dir, "K=left-over-value",
-			"SHELLOPTS=xtrace:allexport:errexit", "HTTPS_PROXY=http://127.0.0.1:1", "https_proxy=http://127.0.0.1:1", "ALL_PROXY=http://127.0.0.1:1")
+			"SHELLOPTS=xtrace:allexport:errexit:nounset", "HTTPS_PROXY=http://127.0.0.1:1", "https_proxy=http://127.0.0.1:1", "ALL_PROXY=http://127.0.0.1:1")
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
@@ -876,9 +880,9 @@ func TestSkillSendKey(t *testing.T) {
 			if box == "" {
 				box = "echo 'osascript: command not found' >&2; exit 127"
 			}
-			files[filepath.Join(bin, "osascript")] = "#!/bin/sh\nprintf '%s\\n' \"$@\" > '" + filepath.Join(bin, "asked") + "'\n" + box + "\n"
+			files[filepath.Join(bin, "osascript")] = "#!/bin/sh\nprintf '%s\\n' \"$@\" > '" + filepath.Join(bin, "asked") + "'\nenv > '" + filepath.Join(bin, "box-env") + "'\n" + box + "\n"
 			// What a person's own shell setup may turn on: none of it may show the key or stop the script early.
-			files[filepath.Join(bin, "setup")] = "set -axe\n"
+			files[filepath.Join(bin, "setup")] = "set -axeu\n"
 			for f, body := range files {
 				if err := os.WriteFile(f, []byte(body), 0o700); err != nil {
 					t.Fatal(err)
@@ -886,11 +890,11 @@ func TestSkillSendKey(t *testing.T) {
 			}
 			cmd := exec.Command("bash", "sax/send-key.sh")
 			cmd.Dir = filepath.Dir(dir)
-			cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "K=left-over-value", "out=left-over-value", "SHELLOPTS=xtrace:allexport:errexit", "BASH_ENV="+filepath.Join(bin, "setup"))
+			cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "K=left-over-value", "out=left-over-value", "link=left-over-value", "CDPATH=.:/", "SHELLOPTS=xtrace:allexport:errexit:nounset", "BASH_ENV="+filepath.Join(bin, "setup"))
 			cmd.Stdin = strings.NewReader(c.typed)
 			b, err := cmd.CombinedOutput()
 			out := string(b)
-			if (err == nil) != c.ok || !strings.Contains(out, c.want) || strings.Contains(out, key) || strings.Contains(out, good) {
+			if (err == nil) != c.ok || !strings.Contains(out, c.want) || strings.Contains(out, key) || strings.Contains(out, good) || strings.Contains(out, "IMKClient") {
 				t.Errorf("printed %q (%v), want %q, without the key or the link", out, err, c.want)
 			}
 			body, _ := os.ReadFile(filepath.Join(bin, "body"))
@@ -904,10 +908,16 @@ func TestSkillSendKey(t *testing.T) {
 			if asked, _ := os.ReadFile(filepath.Join(bin, "asked")); !strings.Contains(string(asked), "with hidden answer") {
 				t.Errorf("the box doesn't hide the key: %s", asked)
 			}
-			for _, arg := range []string{"-q", "--proto\n=https", "--tlsv1.2", "--noproxy\n*", "-X\nPUT", "Content-Type: application/json", "--data-binary\n@-"} {
+			for _, arg := range []string{"--proto\n=https", "--tlsv1.2", "--noproxy\n*", "-X\nPUT", "Content-Type: application/json", "--data-binary\n@-"} {
 				if !strings.Contains("\n"+string(seen), "\n"+arg+"\n") {
 					t.Errorf("curl ran without %q", arg)
 				}
+			}
+			if !strings.HasPrefix(string(seen), "-q\n") {
+				t.Error("curl reads the person's .curlrc: -q isn't its first argument")
+			}
+			if asked, _ := os.ReadFile(filepath.Join(bin, "box-env")); strings.Contains(string(asked), good) {
+				t.Error("the box's environment holds the upload link")
 			}
 			var sent map[string]string
 			if err := json.Unmarshal(body, &sent); err != nil || len(sent) != 2 || sent["class"] != "test" || sent["value"] != key {

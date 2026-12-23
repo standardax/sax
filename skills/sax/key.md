@@ -19,9 +19,9 @@ Only when the first section says `sax/send-key.sh`. Save the link without printi
 #!/bin/bash
 # Asks for a test key in a private box, or at a hidden prompt, and sends it straight to Standard AX.
 # It never shows or saves the key.
-set +axve
-unset K out answer
-here=$(cd "$(dirname "$0")" && pwd)
+set +axveu
+unset K out answer link
+here=$(CDPATH= cd "$(dirname "$0")" && pwd)
 again="In your own terminal window, run: bash \"$here/send-key.sh\""
 link=$(cat "$here/runs/key-link.txt" 2>/dev/null)
 link=${link%$'\r'}
@@ -94,7 +94,7 @@ Delete `sax/send-key.sh` and `sax/runs/key-link.txt` once the key arrived, they 
 `^https://share(\.staging)?\.standardax\.com/keys/[0-9a-f-]{36}/[A-Za-z0-9_-]{16,128}$` (`share.staging` only when the prompt named staging). If it doesn't, print no command and tell the person: a link with a quote in it could run something else in their terminal. Then put it in place of `<key_upload_url>`, exactly as returned:
 
 ```bash
-bash -c 'set +axve; unset K; while [ -z "$K" ]; do read -rsp "Paste your test key (it stays hidden), then press Enter: " K ||
+bash -c 'set +axveu; unset K; while [ -z "$K" ]; do read -rsp "Paste your test key (it stays hidden), then press Enter: " K ||
 { echo; echo "Nothing sent: run this in your own terminal window and paste the key there."; exit 1; }; echo; done
 case "$K" in *[!A-Za-z0-9._:/+=~@%,-]*) echo "Nothing sent: the key has a space or symbol this command cannot send. Paste it again without spaces, or use sax key upload."; exit 1;; esac
 printf "{\"class\":\"test\",\"value\":\"%s\"}" "$K" |
