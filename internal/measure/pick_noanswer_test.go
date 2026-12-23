@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/standardax/sax/internal/llm"
+	"github.com/standardax/sax/internal/price"
 	"github.com/standardax/sax/internal/runfiles"
 )
 
@@ -178,6 +179,42 @@ func TestMemoryBaselineNoWholeAnswer(t *testing.T) {
 			}
 			if notes := strings.Join(re.Notes, "\n"); !strings.Contains(notes, "reclassified 1 of 1") || !strings.Contains(notes, note) || read().Classified {
 				t.Errorf("reclassified: notes %q, the cut-off run %+v", re.Notes, read())
+			}
+		})
+	}
+}
+
+// A memory call that gave no whole answer was made and its spend is known, so a cap that then stops
+// the cell is a cap's stop alone (exit 3), as after a whole answer; a call that failed isn't.
+func TestMemoryNoWholeAnswerKeepsACapStop(t *testing.T) {
+	st := Study{ID: "s", Peers: acmePeers, MinRuns: 3, MaxRuns: 3, MemoryBaseline: true, Prompts: []Prompt{{ID: "p", Text: "Which print API?"}}}
+	const budget = 1.0
+	perToken := price.Default()[harnessDefaults["claude-code"].Model].Cost(price.Tokens{Output: 1_000_000}) / 1_000_000
+	spent := llm.Tokens{Output: int(0.99 * budget / perToken)} // leaves less than another call may cost
+	for _, c := range []struct {
+		name string
+		err  error
+		cap  bool
+	}{
+		{"whole", nil, true},
+		{"cut off", &llm.CutOffError{Why: "the answer was cut off"}, true},
+		{"no text", &llm.NoAnswerError{Why: "the model stopped before answering"}, true},
+		{"failed", errors.New("HTTP 500"), false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out, err := RunPicks(context.Background(), io.Discard, PickConfig{RunDir: t.TempDir(), Harnesses: []string{"claude-code"}, Modes: []string{modeMemory},
+				Defaults: harnessDefaults, Product: acmeish, Studies: []Study{st}, Budget: budget, Parallel: 1, Cost: CostCheck{Yes: true},
+				Classify: pickedClassifier, Agent: (&fakePickAgent{calls: map[string]int{}}).run,
+				Memory: func(context.Context, string, string, string, string) (string, llm.Tokens, error) {
+					return "Inkhaus.", spent, c.err
+				}})
+			if len(out.Cells) != 1 || out.Cells[0].Runs != 1 {
+				t.Fatalf("cells %+v (err %v), want one run, then the cap's stop", out.Cells, err)
+			}
+			if c.cap {
+				wantCapStopped(t, err)
+			} else {
+				wantRunFailed(t, err)
 			}
 		})
 	}

@@ -840,7 +840,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 	notMade := 0         // runs whose agent or memory call failed (counted in after, under the scheduler's lock)
 	unreached := 0       // answers not classified because the classifier couldn't be reached
 	noBaseline := 0      // memory cells of a harness that has no memory baseline
-	otherIncomplete := 0 // runs incomplete but not by a cap's stop (counted in after): no CapStopped then
+	otherIncomplete := 0 // runs incomplete but not by a cap's stop, nor a memory call made without a whole answer (counted in after): no CapStopped then
 	// chosenModels count, by harness, the models a harness that chooses its own (Codex) used in
 	// its agent runs: its memory baseline asks the one it chose most.
 	chosenModels := map[string]map[string]int{}
@@ -890,7 +890,7 @@ func RunPicks(ctx context.Context, w io.Writer, o PickConfig) (PickResult, error
 				unreached++
 				c.stopOnce("the classifier couldn't be reached") // its next answers couldn't be classified either
 			}
-			if pr.Incomplete != "" && !capRun && !mem.noBaseline {
+			if pr.Incomplete != "" && !capRun && !mem.noBaseline && !partAnswer(pr) {
 				otherIncomplete++
 			}
 			if refused && mem.noBaseline {
@@ -1321,7 +1321,7 @@ func pickNotes(all []pickRun, refusedMem int) []string {
 	mem, agents, judged := 0, 0, 0
 	for _, r := range all {
 		switch {
-		case r.Mode == modeMemory && r.Unpriced && (r.Incomplete == "" || strings.HasPrefix(r.Incomplete, noWholeAnswer)):
+		case r.Mode == modeMemory && r.Unpriced && (r.Incomplete == "" || partAnswer(r)):
 			mem++
 		case r.Mode != modeMemory && r.Unpriced:
 			agents++
@@ -1351,7 +1351,7 @@ func pickNotes(all []pickRun, refusedMem int) []string {
 func partialMemory(all []pickRun) []string {
 	n := 0
 	for _, r := range all {
-		n += b2i(r.Mode == modeMemory && strings.HasPrefix(r.Incomplete, noWholeAnswer))
+		n += b2i(partAnswer(r))
 	}
 	if n == 0 {
 		return nil
@@ -1381,6 +1381,12 @@ func noSearchOf(h string) bool { return harnessapi.WebSearch(h, false) == "off" 
 // noWholeAnswer starts the Incomplete of a memory-baseline run whose model answered with no text, or
 // with an answer cut off before its end: it's kept, and counted as no answer.
 const noWholeAnswer = "memory baseline: no whole answer: "
+
+// partAnswer reports whether r is such a run: its call was made and its spend counted, so it's no
+// failure.
+func partAnswer(r pickRun) bool {
+	return r.Mode == modeMemory && strings.HasPrefix(r.Incomplete, noWholeAnswer)
+}
 
 // memoryOutcome is how runMemory's call went: refused before it was made (no model, an
 // uncallable model, no price under a cap), failed, interrupted before it answered (skip), or not

@@ -1023,7 +1023,8 @@ SIGKILL leaves `passed-tokens.json` and unredacted snapshots, and its proxy cont
   `-classifier-model` shaped like a key, so none is sent or saved as a model name (`TestClassifierFlags`).
 - A memory baseline's answer that has no text, or was cut off before its end, is never classified nor counted as a pick:
   its run is incomplete, saying why (`TestMemoryBaselineNoWholeAnswer`, `TestTextModelNoAnswerIsTyped`,
-  `TestTextModelCutOffIsTyped`). Not covered: a cut-off answer saved as a whole one before sax checked this stays
+  `TestTextModelCutOffIsTyped`), and a cap that then stops the study still exits 3
+  (`TestMemoryNoWholeAnswerKeepsACapStop`). Not covered: a cut-off answer saved as a whole one before sax checked this stays
   classified, and `-reclassify` classifies it again, since its file doesn't say it was cut off.
 - What sax itself runs in the agent's container (the kill, a grading command's checks file and its `timeout`, the
   grading helper's own tools, the clock's reading, the person's callback, the sandbox's start, root's commands for
