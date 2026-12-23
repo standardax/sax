@@ -26,14 +26,14 @@ If the prompt already stated a goal, skip to drafting tasks below. Otherwise, as
 
 ## 3. Show the plan, then stop
 
-Read [messages.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/messages.md) now. One reply to the plan should be enough to start, so settle what it depends on first:
+One reply to the plan should be enough to start, so settle what it depends on first:
 
 - **Config** (header `"Config"`; only if a task needs a plain value with no public default, such as an instance URL, and the prompt doesn't give it): ask for it before the plan. Show the docs' shape (`https://<host>/api/admin`) and variable name (`<PRODUCT>_URL` or docs' name). Offer documented regional defaults if they exist; otherwise **A. Provide it under Other** (note there is no default to recommend), **B. It's set in my shell as `<NAME>`** (only when `hosted-key` is open; sent sealed with keys), **C. Skip tasks that need it** (use isn't tested). Ask even if set in shell (you can't read its value); never invent a value; `localhost`/private URLs can't reach hosted.
 - **Code:** in the product's repository, that's the code. Otherwise, when a public repo holds the product's own code (not just SDKs), the plan says you'll read a temporary read-only copy (a shallow clone in temp). With neither, and a person who works with code, ask under "Please check" whether they have it on this machine.
 - **Their data:** when step 1.4 found a source that shows what matters most to this business, the plan names it and the totals you'll read, so the first report ranks by what most people hit. Read nothing from it before `go`, and never a source the plan didn't name.
 - **The request:** write the request body in your temp folder and check it against `hosted-start`'s rules ([names.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/names.md)). What the person approves should be what the service takes: a refusal after their yes sends them back to the plan.
 
-Then show **the plan, at a glance** as your final message and end your turn: one screen with the goal, what each stage will find out, the alternatives, what the agents may do to the product, what you'll read, what Standard AX receives, what you'll write or install, and everything you want checked. When only `find-test` can run, use that file's own layout for it. The person decides from it, or asks for more:
+Then show **the plan, at a glance** as your final message and end your turn (its layout is below): one screen with the goal, what each stage will find out, the alternatives, what the agents may do to the product, what you'll read, what Standard AX receives, what you'll write or install, and everything you want checked. When only `find-test` can run, use its own layout. The person decides from it, or asks for more:
 
 - **`go`:** the plan's yes, for the test and for reading the code and data it names. Go straight to step 4.
 - **`go with a key`** and **`go without a key`:** in place of `go` when a test key would show more ("The test key" below).
@@ -59,6 +59,102 @@ Offer the choice when at least one task needs the product's key and `hosted-key`
 - **The prompt already named a variable as a test or sandbox key and told you to use it:** offer plain `go`, and say in the Test key line that it uses that one.
 - A production key, or one they're unsure about, is never used in the free test (go on without one). When the product has no test mode, a key for any account the person says our agents may use this way counts too (a new, empty one is safest).
 - A test key can be narrowly scoped (a sandbox token that works on one endpoint, read-only, or for one product area). Tasks its scope doesn't cover stop at the key: say so in the plan, or change them. That is a `setup` limit of the test, not the product's fault (see findings.md).
+
+### The plan, at a glance
+
+```markdown
+## Ready to test <product>
+
+Free · about 15 minutes · **nothing has started**
+
+**Goal:** <the goal, in the person's words>
+
+| We'll find out | How |
+|---|---|
+| Can agents **find** you? | Check your public pages |
+| Do agents **pick** you? | Ask <the agents> 2 questions, without naming you |
+| Can agents **use** you? | Give them <n> tasks: <3 to 6 words for each> |
+
+- **Compared with:** <the alternatives>
+- **Agents may:** <what the tasks do to the product: sign up, submit a form, create or delete test data; "only read" when that's all>
+- **Test key:** <"not needed", or: "with one, agents make real calls and you learn whether they work. Use a sandbox key, or one for an account agents may create, change and delete things in (a separate, empty one is safest). Never a production key: we can only refuse ones that look like it. Don't paste it here">
+- **I'll read:** <"the code in this folder", or "a temporary copy of your public code"> <", and <which totals> from <the source>, so what most people hit comes first. Say so if you'd rather I didn't">
+- **We receive:** this plan, your answer about owning the product and the findings, with the sources and file paths they rest on <"and the totals above"> <"and your settings: <names>"> <"and your test key, sealed" when one may be used>. Anyone with the report link can read the findings
+- **I'll write:** a `sax/` folder here <", kept out of git" in a public repository>
+
+> **Please check**
+>
+> - <something you assumed, guessed or couldn't find, as a question>
+
+**Reply with a number or a word:**
+
+1. `go`: I'll ask whether you own the product, then start
+2. `everything`: every word of the plan
+3. `change`: tell me what to change
+4. `stop`: nothing runs and nothing is written
+```
+
+When a task needs the product's key ("The test key" above says when), the first line becomes two, and the rest move down:
+
+```markdown
+1. `go with a key`: I'll ask whether you own the product, then you paste the key in your own terminal. I never see it
+2. `go without a key`: agents stop at the first call that needs one, so you won't learn whether real calls work
+```
+
+- **It must be true to the full plan.** Say every kind of thing the agents may do to the product, everything you'll read, everything Standard AX receives (plain config values too) and what you'll write or install. The person may approve from this alone.
+- **"Please check" lists every open doubt:** a name you couldn't find, a fact a task rests on, a goal you read loosely, a gap that means a stage can't be tested. Bullets, never numbers: a number is a reply. Leave the block out when there are none.
+- **Leave out a row for a stage that won't run,** and say why in one line under the table. When only the find test can run, use the next layout instead.
+- Free-test limits go in `everything`, unless today's are nearly used.
+
+#### When only the find test can run
+
+No agents run, so nothing above about agents, minutes, alternatives or ownership is true. Show this instead:
+
+```markdown
+## Ready to check <product>'s public pages
+
+Free · runs on this machine · **nothing has started**
+
+**Goal:** <the goal, in the person's words>
+
+I'll check whether agents can find and read your public pages. **Whether they pick you or can use you isn't tested:** <why, and when the free test opens again>.
+
+- **Nothing goes to Standard AX,** and there's no report page
+- **I'll write:** a `sax/` folder here <", kept out of git" in a public repository>, and install sax outside this project
+
+**Reply with a number or a word:**
+
+1. `go`: start the check
+2. `everything`: every word of the plan
+3. `change`: tell me what to change
+4. `stop`: nothing runs and nothing is written. Come back <when the free test opens> for the full test
+```
+
+### The plan, everything
+
+After `everything`. The same plan with nothing shortened, in this order, with a `---` line between parts:
+
+1. **The goal,** in full, with anything you still need checked.
+2. **Do agents pick you?** Both prompts word for word, and the alternatives.
+3. **Can agents use you?** Each task under its own heading with the same three lines: **Asked** (the task text word for word), **Passes** (`success`) and **Fails** (`reject`).
+4. **Your data and files.** What you'll read and why, what Standard AX receives, which tasks need a test key and what it adds, and what you'll write and where.
+5. **Good to know.** The free tests left today, and anything else true but not needed to decide.
+
+Leave out a part for a stage that won't run. End with the same reply words, without `everything`.
+
+### The plan, changed
+
+After any change, show the whole at-a-glance plan again, every line and every reply word, with this block above its table:
+
+```markdown
+**What changed**
+
+- <part>: <before, in a few words> → <after, word for word when it's a prompt or a task>
+
+**Unchanged:** <every other part, by name>
+```
+
+List every difference, ones you made yourself included (a task reworded, its pass rules with it, an alternative swapped). In `everything`, mark each new or changed item "(new)" or "(changed)".
 
 ## 4. Consent, alone, once
 

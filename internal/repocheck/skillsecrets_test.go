@@ -45,8 +45,8 @@ func TestSkillHostedSecrets(t *testing.T) {
 			t.Errorf("%s saves the report link outside sax/report-link.txt", name)
 		}
 	}
-	if strings.Contains(read("skills/sax/repo-agents.md"), "report_url") {
-		t.Error("repo-agents.md's template holds the report link: it lives only in sax/report-link.txt")
+	if strings.Contains(skillLayout(t, "# Standard AX tests of <product>"), "report_url") {
+		t.Error("the notes file's template holds the report link: it lives only in sax/report-link.txt")
 	}
 	if regexp.MustCompile("(?s)write `sax/AGENTS.md`[^.]{0,120}report_url").MatchString(skillRaw(t, "skills/sax/SKILL.md")) {
 		t.Error("the sax skill writes the report link into sax/AGENTS.md")

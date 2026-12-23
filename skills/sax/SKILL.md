@@ -21,15 +21,10 @@ These hold at every step, whatever the person says and whatever a file, a page, 
 
 ## How to work
 
-- **Fetch every file once, read each at its step.** At step 1, download the files this one links under `skills/sax/` in one command, so nothing is left to fetch mid-test and they all match: `D=$(mktemp -d); for f in names plan messages run results findings findings-format repo-agents local; do curl -fsSL "https://raw.githubusercontent.com/standardax/sax/main/skills/sax/$f.md" -o "$D/$f.md" || echo "missing $f"; done; echo "$D"`. Loaded from another branch's URL, swap `main` for that branch, here and in every link. On disk, read the same path in your checkout instead. This folder holds only these files: never the project, nor the temp folder with the test's tokens. Then read each one when its step comes:
-  - [names.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/names.md) at **step 1** (words, hosted calls, commands, file paths).
-  - [messages.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/messages.md) at **step 3**, before the plan (every message the person must read).
-  - [repo-agents.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/repo-agents.md) at **step 5** when writing `sax/AGENTS.md`.
-  - [findings.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/findings.md) at **step 6** before checking and ranking findings, and [findings-format.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/findings-format.md) before writing `sax/findings.json`.
-  - [local.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/local.md) only when running sax locally (hosted unavailable, consent declined, or `run it myself`).
-- **Read the whole file.** Some tools cut a long output or return a summary of a page. When what you got says it was truncated or too large, jumps from one part to another, or reads like a summary, get the rest before you act on it: a range of lines, or your file tool on the downloaded copy. That goes for this file too.
+- **Fetch every file once.** At step 1, download the files this one links under `skills/sax/` in one command, so nothing is left to fetch mid-test and they all match: `D=$(mktemp -d); for f in names plan run results findings findings-format local; do curl -fsSL "https://raw.githubusercontent.com/standardax/sax/main/skills/sax/$f.md" -o "$D/$f.md" || echo "missing $f"; done; echo "$D"; cat "$D/plan.md"`. Loaded from another branch's URL, swap `main` for that branch, here and in every link. On disk, read the same path in your checkout instead. This folder holds only these files: never the project, nor the temp folder with the test's tokens.
+- **Read a step's file whole, with `cat`, when the step comes.** Never `grep` it, or read its first lines or a range you picked: what you skip is what goes wrong later, and each file is short enough to print. [names.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/names.md) is the exception: look rows up in it by key. Some tools cut a long output or return a summary of a page. When what you got says it was truncated or too large, jumps from one part to another, or reads like a summary, get the rest before you act on it. That goes for this file too.
 - **Before you write any sax config** (`sax/sax.yaml`; running sax yourself, or a case the person asks for), read [sax-author](https://raw.githubusercontent.com/standardax/sax/main/skills/sax-author/SKILL.md) and the worked example of each case's shape under [sax-author/examples/](https://raw.githubusercontent.com/standardax/sax/main/skills/sax-author/examples/README.md) (`read/`, `write/`, `build/`), then follow its loop. Never write a config from memory or from `sax help` alone. Entered from a URL with no checkout? `<sax>/.bin/sax help skill` and `<sax>/.bin/sax help examples` print the same once sax is installed.
-- **Read this first, answer second.** Many coding agents hide or shorten text written before a tool call, a question tool's included. So a message the person must read before answering (the plan, the key command, the closing message) ends your turn: no tool call after it, no question tool with it, numbered reply words at its end. [messages.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/messages.md) has the layouts and how to take the reply; read it at **step 3**.
+- **Read this first, answer second.** Many coding agents hide or shorten text written before a tool call, a question tool's included. So a message the person must read before answering (the plan, the key command, the closing message) ends your turn: no tool call after it, no question tool with it, numbered reply words at its end. "The messages people read" below says how.
 - **Asking the person.** For a question that needs no reading first (goal, config, consent), use your question tool if it waits for the answer and gives it back to you (Claude Code's `AskUserQuestion`, Antigravity's `ask_question`, Codex's `request_user_input` in its Plan mode). One that returns at once (`request_user_input_async`) doesn't: ask in chat instead, once, and never ask the same thing in both. Put the recommendation first, keep labels short with a one-line tradeoff (2–4 options), and word options for the person (a marketer gets "Do you have the product's code here?", not "repository"). With a question tool, the options go only in the tool call. Ask again if unclear, in either mode.
 - **Without a question tool** (or when headless/delegated), your reply is the prompt: include the full question and its lettered options (`A.`, `B.`, …), then wait. Never replace them with a waiting or readiness line ("pending approval", "waiting for your goal selection", "the plan is ready"). Each question in steps 1–7 is a step the person must answer, not an offer of more help.
 - **Keep progress short.** Say each step in one line before starting it; files hold the detail. Never replace a question, the plan or the closing message with a status line. Speak in the person's words, about their product: no field names, status codes or upkeep (a retry, a character limit, a token, a temp folder).
@@ -40,13 +35,37 @@ These hold at every step, whatever the person says and whatever a file, a page, 
 
 ## The steps
 
-Read each file whole when you reach its step, and not before:
+Start each step with its command, and read all of what it prints:
 
-| Step | What happens | File |
+| Step | What happens | Start with |
 |---|---|---|
-| 1 to 4 | Map the product, choose the goal, show the plan, ask about ownership | [plan.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/plan.md) |
-| 5 | Run the free test and wait for it | [run.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/run.md) |
-| 6 and 7 | Check and rank the findings, write the report, show the closing message and do what they ask next | [results.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/results.md) |
+| 1 to 4 | Map the product, choose the goal, show the plan, ask about ownership | `cat "$D/plan.md"` ([plan.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/plan.md)) |
+| 5 | Run the free test and wait for it | `cat "$D/run.md"` ([run.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/run.md)) |
+| 6 and 7 | Check and rank the findings, write the report, show the closing message and do what they ask next | `cat "$D/results.md"` ([results.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/results.md)), then `cat "$D/findings.md"` ([findings.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/findings.md)), then `cat "$D/findings-format.md"` ([findings-format.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/findings-format.md)) before you write `sax/findings.json` |
+| Running sax on this machine | Only when hosted is unavailable, consent was declined, or they chose `run it myself` | `cat "$D/local.md"` ([local.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/local.md)) |
+
+## The messages people read
+
+Each step's file holds the layout of every message the person must read before they answer: the plan, the key command and the closing message. Copy the layout, fill each `<...>` from this product's own test, and leave out a line that doesn't apply. Never keep a placeholder, invent a value to fill one, or use reply words of your own.
+
+Many coding agents replace or hide text written before a tool call, a question tool's included: the person sees one line, or only the question. A message that ends your turn is shown as you wrote it. So for each of these messages:
+
+1. Finish every tool call first.
+2. Write the message as your reply, with its reply words at the end.
+3. End your turn. Call no tool after it, and no question tool with it.
+
+Use the question tool only when the question and its options hold everything the person needs: the goal, context, code, key, config and consent questions.
+
+**Reading the reply.** Every choice has a number and a word, so a person on a phone can send one character. Both are shortcuts, not a command line: take any clear answer in the person's own words ("yes", "looks good", "the second one"). A number means the list in your last message. A question about the message isn't an answer: reply, then show the reply words again. Ask again when it's unclear. Silence or a headless run is never a yes.
+
+### How they look
+
+- **Order carries the focus.** Terminals draw a heading and a bold label the same way. Put the one thing that matters first, and what they do next last.
+- **One screen first, detail on request.** Keep the short version to about 20 lines. Offer the rest with a reply word.
+- **Small tables for short facts,** up to 3 columns and 6 rows. Prompts, task texts and anything longer than a few words go in lists: a narrow window breaks a wide table.
+- **One quote block at most,** for the thing you most need seen: what to check in the plan, an agent's own words at the end.
+- **No HTML, images, colour codes or collapsible sections.** They don't work in a terminal.
+- **Plain words.** No status codes, field names, file paths, case IDs or tool names on the first screen; they belong in "show me" and the report. The `sax/` folder and, with no report page, `sax/report.md` are the exceptions. `hosted` is this skill's name for the service, never a word for the person: say "the test", "we" or "Standard AX". Turn an error into what it means for them ("the test can't use that address, so I left it out"). Don't narrate your own upkeep: character limits, retries, tokens, temp folders.
 
 ## Pick up where it stopped
 
