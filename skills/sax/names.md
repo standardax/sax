@@ -87,19 +87,30 @@ A `POST /v1/tests` (`hosted-start`) request body matching the `sax.test.v1` Open
 
 `key-paste` sends the test key with nothing to install: the person runs it in their own terminal window (never through
 you, and never a coding agent's `!` shell line, which has no hidden prompt), pastes the key at the hidden prompt and
-presses Enter. Put `hosted-start`'s `key_upload_url` in place of `<key_upload_url>`, exactly as returned, and only when it
-starts with `https://share.standardax.com/keys/` (or the share host of the staging base URL the prompt named):
+presses Enter. It needs bash and curl: macOS and Linux have them, and Windows needs WSL or Git Bash (it doesn't run in
+PowerShell or `cmd`).
+
+Check `hosted-start`'s `key_upload_url` before you print a command that holds it. The whole link must match
+`^https://share(\.staging)?\.standardax\.com/keys/[0-9a-f-]{36}/[A-Za-z0-9_-]{16,128}$` (`share.staging` only when the
+prompt named staging). If it doesn't, print no command and tell the person: a link with a quote in it could run something
+else in their terminal. Then put it in place of `<key_upload_url>`, exactly as returned:
 
 ```bash
-bash -c 'read -rsp "Paste your test key (it stays hidden), then press Enter: " K; echo; printf "{\"class\":\"test\",\"value\":\"%s\"}" "$K" | curl -q -sS --noproxy "*" -X PUT -H "Content-Type: application/json" --data-binary @- "$1"; echo' _ '<key_upload_url>'
+bash -c 'K=; while [ -z "$K" ]; do read -rsp "Paste your test key (it stays hidden), then press Enter: " K || exit 1; echo; done
+case "$K" in *[!A-Za-z0-9._:/+=~@%,-]*) echo "Nothing sent: the key has a space or a symbol this command cannot send."; exit 1;; esac
+printf "{\"class\":\"test\",\"value\":\"%s\"}" "$K" |
+curl -q -sS --proto =https --tlsv1.2 --max-time 30 --noproxy "*" -X PUT -H "Content-Type: application/json" --data-binary @- -w "\nHTTP %{http_code}\n" "$1"' _ '<key_upload_url>'
 ```
 
 The key goes from their terminal straight to Standard AX: it isn't in the chat, the shell's history or any command's
 arguments. `"sealed":true` means it arrived. `live_key_refused` means it looks like a production key: it wasn't kept, and
 the link still works for a test key. `not_found` means the link was used or has expired. Any other error: they can run it
-again. `sax key upload` differs in one way worth telling anyone who asks: it refuses a key that looks live before sending
-it, and `key-paste` leaves that check to the service. Behind a proxy that is the only way out, `key-paste` can't connect;
-use `sax key upload --via-proxy` as `hosted-key` says.
+again.
+
+No check catches every production key: `sax key upload` and the service refuse only a key with a part such as `live` or
+`prod` near its start. `sax key upload` checks that, and the link, before sending; with `key-paste` the key reaches the
+service first, which refuses it and doesn't keep it. A key with a symbol `key-paste` can't send goes with
+`sax key upload`. So does one behind a proxy that is the only way out, with `--via-proxy` as `hosted-key` says.
 
 ## Running sax yourself
 
