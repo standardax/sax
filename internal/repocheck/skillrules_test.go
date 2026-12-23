@@ -628,6 +628,7 @@ func TestSkillTasksStandAlone(t *testing.T) {
 		}
 	}
 	for _, c := range []struct{ file, want string }{
+		{"skills/sax/plan.md", "a goal never drops a stage"},
 		{"skills/sax/plan.md", "Each task stands alone"},
 		{"skills/sax/plan.md", "without naming the product"},
 		{"skills/sax/findings.md", "Never change a count"},
