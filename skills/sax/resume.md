@@ -22,7 +22,7 @@ if grep -q '^echo "still running' "$T/wait.sh"; then sh "$T/wait.sh" link; else 
 ```
 
    It prints their report's address, then the folder its newest results go in, then waits up to 25 minutes, with a line for each part that finishes. If it finds no saved address (git ignores the file), say so, and ask for the one they got at the start, to save there, or offer a new test.
-2. **Tell them you found their test,** with that address in full on its own line. Then wait as your harness allows:
+2. **Tell them you found their test,** with that address in full on its own line. Read none of the product's pages before the results are in. Wait as your harness allows:
    - **It starts a new turn by itself when a background command ends** (Claude Code, Antigravity): run the command in the background with a limit, `link 540` for Claude Code, read its first lines, and end your turn on that message.
    - **It hands back a command that's still running** (Codex): stay in the turn and read its output every 2 minutes or so (an empty `write_stdin`, never a `sleep`).
    - **It stops a command at a time limit:** add a shorter one, `link 100`.

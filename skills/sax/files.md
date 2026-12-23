@@ -4,7 +4,7 @@ Read this file before you write anything in `sax/`, on every path: a free test, 
 
 ## What goes in `sax/`
 
-All of them go in `sax/` at the project's root, after the plan's yes. The person may commit or delete any but `report-link.txt` and `runs/`, which never go in git. Anyone with the report link can read the report, and it holds business numbers: in a public repository, say so and suggest keeping `sax/` out of git.
+Every date written in them comes from `date -u`. All of them go in `sax/` at the project's root, after the plan's yes. The person may commit or delete any but `report-link.txt` and `runs/`, which never go in git. Anyone with the report link can read the report, and it holds business numbers: in a public repository, say so and suggest keeping `sax/` out of git.
 
 - **Ignore rules, before the first file in `sax/`:** in a public git repository, add `sax/` to the exclude file (`git rev-parse --git-path info/exclude`) unless told otherwise. Then make sure `sax/.gitignore` lists `report-link.txt` and `runs/` (add the lines it lacks; never replace the file).
 - **`report-link.txt`:** the report's address, alone on one line, never copied into another file. It's shown once, so a new test never writes over the last one: first add the old one, with its test's ID, as a line at the end of `sax/runs/earlier-reports.txt` (mode 0600).

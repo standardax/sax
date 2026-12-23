@@ -23,6 +23,32 @@ d = json.load(open(sys.argv[1]))["data"]
 print(d["version"], d["state"], (d.get("key") or {}).get("state"), json.dumps(d["status"], separators=(",", ":")))' "$next"
   fi 2>/dev/null
 }
+cited() { # the files a read points at, one on a line
+  if command -v jq >/dev/null 2>&1; then
+    jq -r '.data.cases[]?.evidence[]? | .transcript // .file | strings | sub("#.*"; "")' "$next.read"
+  else python3 -c 'import json, sys
+for c in json.load(open(sys.argv[1]))["data"].get("cases") or []:
+  for e in c.get("evidence") or []: print((e.get("transcript") or e.get("file") or "").split("#")[0])' "$next.read"
+  fi 2>/dev/null
+}
+signed() { # the download link in an answer, as a line of curl's own config
+  if command -v jq >/dev/null 2>&1; then jq -er '.url | strings | select(startswith("https://")) | "url = " + tojson' "$next"
+  else python3 -c 'import json, sys
+u = json.load(open(sys.argv[1]))["url"]
+print("url = " + json.dumps(u) if u.startswith("https://") else sys.exit(1))' "$next"
+  fi 2>/dev/null
+}
+fetch() { # saves each cited file once in cited/, while there's time (one can be 5 MB); the report's address gives none
+  [ -z "$link" ] || return 0
+  cited | while IFS= read -r name; do
+    to=cited/$(printf %s "$name" | LC_ALL=C sed 's/[^A-Za-z0-9._-]/_/g')
+    [ -n "$name" ] && [ ! -s "$to" ] || continue
+    [ "$(left)" -gt 20 ] && mkdir -p cited || break
+    curl -sS -m 9 -G -H @read.h --data-urlencode "name=$name" -o "$next" "$(cat url)/files" 2>/dev/null
+    signed | curl -gfsS -m $(($(left) > 65 ? 60 : $(left) - 5)) -o "$next.file" -K - 2>/dev/null && mv "$next.file" "$to"
+    rm "$next" "$next.file" 2>/dev/null
+  done
+}
 saved() { n=$(cat "$1" 2>/dev/null); case $n in ''|*[!0-9]*) n=0 ;; esac; echo "$n"; }
 left() { echo $((end - $(date +%s))); }
 pause() { [ "$(left)" -gt $(($1 + 15)) ] && sleep "$1"; } # fails when no time is left for another read
@@ -45,7 +71,7 @@ while l=$(left); [ "$l" -gt 15 ]; do
       pause 20 && continue
       break ;; # out of time: one bad read after a good one is still running
   esac
-  mv "$next" report.json; echo "$1" > since
+  mv "$next" "$next.read"; fetch; mv "$next.read" report.json; echo "$1" > since # never names a file still to come
   was=$(cat keystate 2>/dev/null); echo "$3" > keystate
   fin=$(($(printf '%s' "$parts" | grep -oE '"(done|failed)"' | wc -l)))
   case $2 in done|failed) echo 0 > since; echo "the test ended: $parts. Next, before you open report.json, print results.md down to its last line, End of results.md, with an output limit of at least 10,000 tokens: cat \"\$D/results.md\""; exit 0 ;; esac
