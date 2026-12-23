@@ -87,7 +87,7 @@ Once the test has started (and the key has arrived, or they said `skip`):
 <when you can be woken: "You can keep working with me in the meantime, or leave."; otherwise: "You can leave this open and come back."> Say `stop` to end here.
 ```
 
-Then one line as each part finishes, in plain words with its count, and what's still running: "**Find is done:** 7 of 9 checks on your public pages passed. Pick and use are still running." Lines like these may be shortened or hidden, so never put anything there that the person must read or answer. If they ask for other work meanwhile, do it: the test runs without you.
+Then one line as each part finishes, in plain words with its count, and what's still running: "**Find is done:** 7 of 9 checks on your public pages passed. Pick and use are still running." Say what the counts mean, never the service's own shorthand ("10 facts", "3 void"). Lines like these may be shortened or hidden, so never put anything there that the person must read or answer. If they ask for other work meanwhile, do it: the test runs without you.
 
 ## The notes file
 
