@@ -39,13 +39,17 @@ an account where agents may create, change and delete things (a new, empty one i
 - Starting the test returns a one-time upload command valid for one hour:
   `sax key upload --test <id> --env <VAR> --url <upload_url>`.
 - You run that command in your own terminal (when `sax` isn't on your `PATH`, your agent prints it with the installed
-  binary's full path in place of `sax`). With no sax installed, your agent prints a command that asks for the key at a
-  hidden prompt and sends it to the same link with `curl`, so there's nothing to install. The key is sealed on arrival, sent only to the declared hosts inside the
-  sandbox proxy, and deleted when the `use` stage finishes. Live (production) keys are refused: `sax key upload`
-  refuses a key that looks live before sending it, and the service refuses it either way.
-- `sax key upload` sends the key straight to the share host, never through a proxy your shell names: a proxy that inspects
-  TLS could read it. If your shell reaches the internet only through a proxy, it says so; run it from a shell with
-  direct access, or add `--via-proxy` to send it through the proxy ([sax key upload](check/commands.md#sax-key-upload)).
+  binary's full path in place of `sax`). With no sax installed, or the variable not set, your
+  agent prints a command that asks for the key at a hidden prompt and sends it to the same link with `curl`, so there's
+  nothing to install. It runs in bash: on Windows, use WSL or Git Bash.
+- The key is sealed on arrival, sent only to the declared hosts inside the sandbox proxy, and deleted when the `use`
+  stage finishes.
+- Never send a production key. Only keys that look live (a part such as `live` or `prod` near the start) are refused:
+  `sax key upload` checks before sending, and the service checks on arrival, which is the only check the `curl` command
+  has.
+- Both commands send the key straight to the share host, never through a proxy your shell names: a proxy that inspects
+  TLS could read it. If your shell reaches the internet only through a proxy, run it from a shell with direct access, or
+  use `sax key upload` with `--via-proxy` to send it through the proxy ([sax key upload](check/commands.md#sax-key-upload)).
 
 ## The report link
 
