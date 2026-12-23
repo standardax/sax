@@ -25,28 +25,30 @@ print(d["version"], d["state"], (d.get("key") or {}).get("state"), json.dumps(d[
   fi 2>/dev/null
 }
 saved() { n=$(cat "$1" 2>/dev/null); case $n in ''|*[!0-9]*) n=0 ;; esac; echo "$n"; }
-bad=0 parts=
-while left=$((end - $(date +%s))); [ "$left" -gt 15 ]; do
-  hold=$((left - 10)); [ "$hold" -gt 50 ] && hold=50
-  code=$(curl -sS -m $((hold + 10)) -H @read.h -o next.json -w '%{http_code}' "$(cat url)?wait=$hold&since=$(saved since)" 2>/dev/null)
+left() { echo $((end - $(date +%s))); }
+pause() { [ "$(left)" -gt $(($1 + 15)) ] && sleep "$1"; } # fails when no time is left for another read
+code=none parts= bad=0
+while l=$(left); [ "$l" -gt 15 ]; do
+  hold=$((l - 10)); [ "$hold" -gt 50 ] && hold=50
+  code=$(curl -sS -m $((hold + 9)) -H @read.h -o next.json -w '%{http_code}' "$(cat url)?wait=$hold&since=$(saved since)" 2>/dev/null)
   set -- none
   [ "$code" = 200 ] && set -- $(parse)
-  case $1 in ''|*[!0-9]*) # not a read: busy, refused, unreachable or cut short
-    bad=$((bad + 1))
-    case $code in 401|403|404|410) bad=3 ;; esac
-    [ "$bad" -ge 3 ] && break
-    [ "$left" -gt 40 ] && sleep 20
-    continue ;;
+  case "$1 $2 $4" in
+    [0-9]*" running {"*|[0-9]*" done {"*|[0-9]*" failed {"*) bad=0 parts=$4 ;;
+    *) # busy, refused, unreachable, cut short or another page
+      bad=$((bad + 1)) parts=
+      case $code in 401|403|404|410) break ;; esac
+      [ "$bad" -lt 3 ] && pause 20 && continue
+      break ;;
   esac
-  bad=0 parts=$4
   mv next.json report.json; echo "$1" > since
   fin=$(($(printf '%s' "$parts" | grep -oE '"(done|failed)"' | wc -l)))
-  case $2 in done|failed) echo 0 > since; echo "the test ended: $parts. Next: cat results.md, all of it, before you open report.json"; exit 0 ;; esac
+  case $2 in done|failed) echo 0 > since; echo "the test ended: $parts. Next, before you open report.json, print all of results.md: cat \"\$D/results.md\""; exit 0 ;; esac
   [ "$3" = awaiting ] && [ "$fin" -ge 2 ] && { echo "only the key is missing: $parts. Next: item 7"; exit 0; }
   [ "$fin" -gt "$(saved parts)" ] && { echo "$fin" > parts; echo "a part finished: $parts"; exit 0; }
-  sleep 2
+  pause 2 || break
 done
-[ "$bad" -gt 0 ] && { echo "can't read the test: HTTP $code"; exit 1; }
+[ -n "$parts" ] || { echo "can't read the test: HTTP $code"; exit 1; }
 echo "still running: $parts"
 ```
 

@@ -20,7 +20,7 @@ Finish every tool call, then show **the closing message** (its layout is below) 
 
 1. **The lead,** as a plain headline: the finding `summary.takeaway` names, or the fallback's lead ([findings.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/findings.md)). Under it, when `post-findings` succeeded and `summary` came back, in the response or on a re-read, open with hosted's `summary.brief` verbatim; name the lead by `summary.takeaway.label` as returned, unless the brief already does. When no hosted test ran, the findings weren't posted (`post-findings` failed, isn't open, or the write token is gone), or hosted returned no `summary`, give one plain line per stage that ran and which stages weren't tested, label the lead per the fallback, and say the findings weren't posted if a hosted test ran without a successful post. Either way, add [findings.md](https://raw.githubusercontent.com/standardax/sax/main/skills/sax/findings.md#ranking-and-the-top-fix)'s API-goal line when it applies, once.
 2. **The evidence that makes it real,** then what did work.
-3. **The report, ready to share:** the link when one exists, else `sax/report.md`.
+3. **The report, ready to share:** the link when one exists, else `sax/report.md`. Both when the page doesn't hold these findings.
 4. **Up to 4 reply words,** from the first matching row, in order (put the first one first; never offer one that can't be done):
 
 | Case | Reply words, in order |

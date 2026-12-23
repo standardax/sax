@@ -658,6 +658,8 @@ func TestSkillFailuresStayHonest(t *testing.T) {
 		{"skills/sax/names.md", "ask before you install sax for the local `find-test`"},
 		{"skills/sax/names.md", "retry once by yourself only for a fix that leaves the approved test as it was"},
 		{"skills/sax/local.md", "With no tasks, write only `sax/pick.yaml`"},
+		{"skills/sax/local.md", "With no tasks, only build the images here"},
+		{"skills/sax/local.md", "Write `sax/AGENTS.md` if this session hasn't"},
 		{"skills/sax/local.md", "With no tasks, run `<sax>/.bin/sax doctor --for pick --config sax/pick.yaml` and `estimate` for `pick-test`"},
 	} {
 		if !strings.Contains(skillText(t, c.file), c.want) {
@@ -905,6 +907,9 @@ func TestSkillWait(t *testing.T) {
 				{"cut short", `{"data":{"version":9,"state":"done","sta`, http.StatusOK},
 				{"another page", "<html>Sign in</html>", http.StatusOK},
 				{"no data", `{}`, http.StatusOK},
+				{"no state", `{"data":{"version":9,"status":{"find":"running"}}}`, http.StatusOK},
+				{"an empty state", `{"data":{"version":9,"state":"","status":{"find":"running"}}}`, http.StatusOK},
+				{"no parts", `{"data":{"version":9,"state":"running"}}`, http.StatusOK},
 			} {
 				t.Run(c.name, func(t *testing.T) {
 					dir, run := setup(t, path, func(w http.ResponseWriter, r *http.Request) {
@@ -926,22 +931,48 @@ func TestSkillWait(t *testing.T) {
 					}
 				})
 			}
+		})
+	}
 
-			t.Run("time limit", func(t *testing.T) {
-				longest := 0
-				_, run := setup(t, path, func(w http.ResponseWriter, r *http.Request) {
-					n, _ := strconv.Atoi(r.URL.Query().Get("wait"))
-					longest = max(longest, n)
-					_, _ = io.WriteString(w, reads[0])
-				})
-				if out, err := run("20"); err != nil || !strings.HasPrefix(out, "still running: ") {
-					t.Errorf("wait.sh printed %q (%v), want still running", out, err)
+	// A clock that only sleep and curl move, to check every limit against a service that never answers in time.
+	for _, answer := range []string{"000", "503", "200"} {
+		for _, limit := range []int{10, 16, 17, 35, 36, 41, 60, 100, 170, 540} {
+			t.Run(fmt.Sprintf("%d seconds, HTTP %s", limit, answer), func(t *testing.T) {
+				path := tools(t, false)
+				clock := filepath.Join(path, "clock")
+				for f, text := range map[string]string{
+					"clock": "1000\n",
+					"date":  "#!/bin/sh\ncat \"$CLOCK\"\n",
+					"sleep": "#!/bin/sh\necho $(($(cat \"$CLOCK\") + $1)) > \"$CLOCK\"\n",
+					"curl": `#!/bin/sh
+while [ $# -gt 0 ]; do case $1 in -m) echo $(($(cat "$CLOCK") + $2)) > "$CLOCK" ;; -o) out=$2 ;; esac; shift; done
+echo "$BODY" > "$out"; printf %s "$ANSWER"
+`,
+				} {
+					_ = os.Remove(filepath.Join(path, f))
+					if err := os.WriteFile(filepath.Join(path, f), []byte(text), 0o700); err != nil {
+						t.Fatal(err)
+					}
 				}
-				if longest > 10 {
-					t.Errorf("wait.sh asked the service to hold a read for %d seconds of a 20-second limit", longest)
+				dir := t.TempDir()
+				for f, text := range map[string]string{"wait.sh": m[1], "read.h": "", "url": "https://service.example/v1/tests/t1"} {
+					if err := os.WriteFile(filepath.Join(dir, f), []byte(text), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				cmd := exec.Command("sh", filepath.Join(dir, "wait.sh"), strconv.Itoa(limit))
+				cmd.Env = []string{"PATH=" + path, "CLOCK=" + clock, "ANSWER=" + answer, "BODY=" + read(1, "running", "running", "queued", "queued", "null")}
+				out, err := cmd.CombinedOutput()
+				b, _ := os.ReadFile(clock)
+				now, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+				if took := now - 1000; took > limit {
+					t.Errorf("wait.sh ran for %d seconds of a %d-second limit", took, limit)
+				}
+				if ok := answer == "200" && limit > 15; ok != strings.HasPrefix(string(out), "still running: {") || ok != (err == nil) {
+					t.Errorf("wait.sh printed %q (%v)", out, err)
 				}
 			})
-		})
+		}
 	}
 	t.Run("no jq or python3", func(t *testing.T) {
 		_, run := setup(t, tools(t, true), func(http.ResponseWriter, *http.Request) {})
