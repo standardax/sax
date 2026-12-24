@@ -426,8 +426,13 @@ func TestLikelyCause(t *testing.T) {
 		t.Errorf("the blocked-client shape: no link: %+v", c)
 	}
 	for name, change := range map[string]func(p *Pack){
-		"another client":  func(p *Pack) { p.First[0].Client = "node" },
-		"another status":  func(p *Pack) { p.AuthAnswers[0].Status = 401 },
+		"another client": func(p *Pack) { p.First[0].Client = "node" },
+		"another status": func(p *Pack) { p.AuthAnswers[0].Status = 401 },
+		"another reason": func(p *Pack) {
+			// Another endpoint's bare 401 still fails the check, so the cause is looked for.
+			p.AuthAnswers[0].Body = `{"error":"scraping this site needs the Pro plan"}`
+			p.AuthAnswers = append(p.AuthAnswers, checks.AuthAnswer{Endpoint: "POST /v2/other", Status: 401})
+		},
 		"another path":    func(p *Pack) { p.First[0].Endpoint, p.AuthAnswers[0].Endpoint = "POST /v2/crawl", "POST /v2/crawl" },
 		"another host":    func(p *Pack) { p.First[0].Host = "eu.crawlkit.example" },
 		"an SDK's client": func(p *Pack) { p.First[0].Client = "crawlkit-js" },
@@ -441,8 +446,8 @@ func TestLikelyCause(t *testing.T) {
 				packs[h] = append(packs[h], p)
 			}
 		}
-		if c := checkOf(t, pgReport(t, packs), checkcatalog.AuthErrorClarity); c.Cause != "" {
-			t.Errorf("%s: linked: %+v", name, c)
+		if c := checkOf(t, pgReport(t, packs), checkcatalog.AuthErrorClarity); c.Result != resFail || c.Cause != "" {
+			t.Errorf("%s: %s, or linked: %+v", name, c.Result, c)
 		}
 	}
 	// default-client-ua that passed links nothing.
