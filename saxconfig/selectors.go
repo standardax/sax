@@ -319,6 +319,10 @@ func (l *loader) filter(kind, k string, v *node, c ctx) filterB {
 			l.bad(v.path, "%s: want an object of paths and matchers, not %s", k, v.what())
 			return nil
 		}
+		if len(v.keys) == 0 {
+			l.bad(v.path, "%s: name at least one path and its matcher: {} filters nothing out", k)
+			return nil
+		}
 		type pm struct {
 			p string
 			m matchB
