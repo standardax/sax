@@ -1,12 +1,15 @@
 package saxcmd
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/checks"
 	"github.com/standardax/sax/internal/checkcatalog"
+	"github.com/standardax/sax/internal/rec"
 )
 
 // keyedReport is a keyed report over packs, one run each, all Claude Code's on one task.
@@ -100,6 +103,51 @@ func TestAgents403(t *testing.T) {
 		if c.Result != tc.want || tc.want == resFail && !strings.Contains(c.Detail, "POST /v2/exports answered agents 403") {
 			t.Errorf("%s: %s %q, want %s", tc.name, c.Result, c.Detail, tc.want)
 		}
+	}
+}
+
+// A 403 for another reason never hides what the endpoint answers about the key after it: the pack
+// keeps the first of those too, beside AuthAnswers, which stays each endpoint's first refusal.
+func TestAgents403ThenKeyError(t *testing.T) {
+	const query = `{"query":"{ viewer { id } }"}`
+	at := 0
+	answer := func(path string, status int, body string) rec.Request {
+		at++
+		return rec.Request{Event: rec.Event{Source: "shell", Turn: "start", At: time.Duration(at)}, Method: "POST", URL: "https://api.crawlkit.example" + path, Status: status,
+			Body: []byte(query), RespHeader: map[string][]string{"Content-Type": {"application/json"}}, RespBody: []byte(body)}
+	}
+	limit, bare := `{"code":"feature_limit_reached"}`, `{"message":"Forbidden"}`
+	p := packOfRecord(t, crawlkit(t), modeKeyed, rec.Record{Requests: []rec.Request{
+		answer("/v2/exports", 403, limit), answer("/v2/exports", 403, bare), answer("/v2/exports", 401, ""),
+		answer("/graphql", 403, limit), answer("/graphql", 200, `{"errors":[{"message":"No","extensions":{"code":"PERMISSION_DENIED"}}],"data":null}`),
+		answer("/v2/pages", 401, ""), answer("/v2/pages", 403, bare),
+		answer("/v2/jobs", 403, limit),
+	}})
+	list := func(as []checks.AuthAnswer) string {
+		var out []string
+		for _, a := range as {
+			out = append(out, fmt.Sprintf("%s %d %s", a.Endpoint, a.Status, a.Body))
+		}
+		return strings.Join(out, "\n")
+	}
+	if got, want := list(p.AuthAnswers), "POST /v2/exports 403 "+limit+"\nPOST /graphql 403 "+limit+"\nPOST /v2/pages 401 \nPOST /v2/jobs 403 "+limit; got != want {
+		t.Errorf("auth answers:\n%s\nwant:\n%s", got, want)
+	}
+	if len(p.LaterAuthAnswers) != 2 || p.LaterAuthAnswers[0].Body != bare || p.LaterAuthAnswers[1].Endpoint != "POST /graphql" || p.LaterAuthAnswers[1].GraphQLCode == "" {
+		t.Errorf("later answers about the key:\n%s", list(p.LaterAuthAnswers))
+	}
+	var rows []string
+	for _, f := range findings(keyedReport(t, p, p), checkcatalog.AuthErrorClarity) {
+		rows = append(rows, f.Text)
+	}
+	got := strings.Join(rows, "\n")
+	for _, want := range []string{"POST /v2/exports answered agents 403", "POST /graphql answered agents 200", "POST /v2/pages answered agents 401"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no row %q in:\n%s", want, got)
+		}
+	}
+	if len(rows) != 3 {
+		t.Errorf("%d rows:\n%s", len(rows), got)
 	}
 }
 

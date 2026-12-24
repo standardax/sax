@@ -999,10 +999,7 @@ func (b *builder) likelyCause() string {
 		return ""
 	}
 	for _, r := range b.runs {
-		for _, a := range r.pack.AuthAnswers {
-			if !countsForAuthClarity(a) {
-				continue
-			}
+		for _, a := range r.pack.keyAnswers() {
 			for _, fr := range r.pack.First {
 				if fr.Endpoint != a.Endpoint {
 					continue

@@ -704,6 +704,12 @@ type AuthAnswer struct {
 // among them). A 402 is a paid API's
 // answer for want of a key or a payment (x402).
 func AuthAnswers(r *sax.Record, c sax.Credential) []AuthAnswer {
+	return AuthAnswersWhere(r, c, func(AuthAnswer) bool { return true })
+}
+
+// AuthAnswersWhere is AuthAnswers, with only the answers keep holds for: each endpoint's first such
+// one, whatever it answered before.
+func AuthAnswersWhere(r *sax.Record, c sax.Credential, keep func(AuthAnswer) bool) []AuthAnswer {
 	var out []AuthAnswer
 	seen := map[string]bool{}
 	for _, q := range credRequests(r, c) {
@@ -715,7 +721,6 @@ func AuthAnswers(r *sax.Record, c sax.Credential) []AuthAnswer {
 		if seen[ep] {
 			continue
 		}
-		seen[ep] = true
 		a := AuthAnswer{Endpoint: ep, Status: q.Status, Body: string(q.RespBody)}
 		if gqlKind(q) == sax.GraphQLAuthError {
 			a.GraphQLCode = q.GraphQL.ErrorCode
@@ -731,6 +736,10 @@ func AuthAnswers(r *sax.Record, c sax.Credential) []AuthAnswer {
 				a.PaymentRequired = cut(strings.Join(vs, ", "), 2048)
 			}
 		}
+		if !keep(a) {
+			continue
+		}
+		seen[ep] = true
 		out = append(out, a)
 	}
 	return out

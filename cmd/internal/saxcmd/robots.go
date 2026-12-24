@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/standardax/sax/checks"
 	"github.com/standardax/sax/internal/checkcatalog"
 	"github.com/standardax/sax/internal/probe"
 )
@@ -18,7 +17,7 @@ var robotsChecks = []string{checkcatalog.AuthErrorClarity, checkcatalog.ErrorFor
 // answer the API's refusals gave agents (checks.AuthAnswers, in runs that carry a key or its placeholder: keyed and keyless): endpoint,
 // status, a GraphQL auth code, content type, and the runs that got it.
 //
-// A 403 that isn't about the credential (countsForAuthClarity) is error_format's evidence alone.
+// auth-error-clarity's are the ones about the key (Pack.keyAnswers).
 func (b *builder) addRobotsEvidence() {
 	for _, id := range robotsChecks {
 		if slices.Contains(b.robotsIDs, id) {
@@ -35,10 +34,11 @@ func (b *builder) addRobotsEvidenceFor(id string) {
 			continue
 		}
 		n++
-		for _, a := range r.pack.AuthAnswers {
-			if id == checkcatalog.AuthErrorClarity && !countsForAuthClarity(a) {
-				continue
-			}
+		as := r.pack.AuthAnswers
+		if id == checkcatalog.AuthErrorClarity {
+			as = r.pack.keyAnswers()
+		}
+		for _, a := range as {
 			ct, _, _ := strings.Cut(a.ContentType, ";")
 			ct = orNone(strings.TrimSpace(ct))
 			k := fmt.Sprintf("%s|%d|%s|%s", a.Endpoint, a.Status, a.GraphQLCode, ct)
@@ -54,18 +54,6 @@ func (b *builder) addRobotsEvidenceFor(id string) {
 		b.add(Finding{Stage: o.stage, Check: id, Status: stFact, Text: fmt.Sprintf("%s in %d/%d runs (robots.txt kept the probe off)", o.text, len(o.dirs), n),
 			Counts: b.counts(o.byH), Evidence: firstN(o.dirs, 3), Source: checkcatalog.SourceAgents})
 	}
-}
-
-// refusalOf is an answer agents got, as the probe judges its own.
-func refusalOf(a checks.AuthAnswer) probe.Refusal {
-	return probe.Refusal{Status: a.Status, ContentType: a.ContentType, WWWAuthenticate: a.WWWAuthenticate,
-		PaymentRequired: a.PaymentRequired, Body: []byte(a.Body)}
-}
-
-// countsForAuthClarity reports whether auth-error-clarity judges a: a GraphQL auth failure, whose
-// code says it's one, or an answer about the credential (probe.AboutCredential).
-func countsForAuthClarity(a checks.AuthAnswer) bool {
-	return a.GraphQLCode != "" || probe.AboutCredential(refusalOf(a))
 }
 
 // robotsResults reports, in robotsChecks' results, what agents got where robots.txt kept the probe
@@ -91,8 +79,8 @@ func (b *builder) robotsResults(cs []CheckResult) {
 		switch {
 		case len(texts) > 0 && c.Check == checkcatalog.ErrorFormat && c.Result == resNotTested:
 			c.Result, c.Reason, c.Detail = resInfo, "", strings.Join(texts, "; ")
-		case len(texts) > 0 && c.Check == checkcatalog.AuthErrorClarity && (c.Result == resPass || c.Result == resFail || c.Result == resInconclusive):
-			// Agents' own refusals decided it.
+		case c.Check == checkcatalog.AuthErrorClarity && (c.Result == resPass || c.Result == resFail || c.Result == resInconclusive):
+			// Agents' own answers decided it: their refusals, or none about the key.
 			if c.Result == resPass && c.Detail == "" {
 				c.Detail = strings.Join(texts, "; ")
 			}
