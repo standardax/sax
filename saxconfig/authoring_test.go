@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/standardax/sax/saxtest"
 )
 
 // withParts is base with its "cases": replaced by extra top-level parts and checks spliced in.
@@ -266,7 +268,8 @@ func TestRespAllWildcardFlattens(t *testing.T) {
 	}
 }
 
-// The guide's complete example loads with no warning and its tests pass: it's what authors copy.
+// The guide's complete example loads with no warning, its tests pass and it validates: it's what
+// authors copy.
 func TestGuideExample(t *testing.T) {
 	c, err := Open("../docs/check/config-suites-example.json", nil)
 	if err != nil {
@@ -280,6 +283,15 @@ func TestGuideExample(t *testing.T) {
 	}
 	if n := len(c.RunTests()); n < 8 {
 		t.Errorf("%d tests: the example should show good runs and near misses", n)
+	}
+	c.ProveWithPassingTests(c.RunTests())
+	if f := saxtest.Findings(c.Suite); len(f) > 0 {
+		t.Errorf("validate's findings: %v", f)
+	}
+	for _, w := range c.Warnings {
+		if strings.HasPrefix(w.Message, "no check proves") {
+			t.Errorf("warning: %s: %s", w.Path, w.Message)
+		}
 	}
 }
 
