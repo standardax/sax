@@ -428,6 +428,7 @@ func TestLikelyCause(t *testing.T) {
 	for name, change := range map[string]func(p *Pack){
 		"another client":  func(p *Pack) { p.First[0].Client = "node" },
 		"another status":  func(p *Pack) { p.AuthAnswers[0].Status = 401 },
+		"another reason":  func(p *Pack) { p.AuthAnswers[0].Body = `{"error":"scraping this site needs the Pro plan"}` },
 		"another path":    func(p *Pack) { p.First[0].Endpoint, p.AuthAnswers[0].Endpoint = "POST /v2/crawl", "POST /v2/crawl" },
 		"another host":    func(p *Pack) { p.First[0].Host = "eu.crawlkit.example" },
 		"an SDK's client": func(p *Pack) { p.First[0].Client = "crawlkit-js" },

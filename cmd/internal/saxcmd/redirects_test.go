@@ -81,6 +81,28 @@ func TestAgents402(t *testing.T) {
 	}
 }
 
+// Agents' 403s decide auth-error-clarity only when they're about the key or give no reason: one that
+// names another reason (a plan's limit) neither fails it nor counts as evidence of it.
+func TestAgents403(t *testing.T) {
+	answer := func(body, gql string) Pack {
+		return Pack{AuthAnswers: []checks.AuthAnswer{{Endpoint: "POST /v2/exports", Status: 403, ContentType: "application/json", Body: body, GraphQLCode: gql}}}
+	}
+	for _, tc := range []struct{ name, body, gql, want string }{
+		{"a plan's limit", `{"code":"feature_limit_reached"}`, "", resPass},
+		{"a rule of the product's", `{"message":"Cannot delete a published export"}`, "", resPass},
+		{"a missing scope", `{"error":"insufficient scope"}`, "", resPass},
+		{"bare", `{"message":"Forbidden"}`, "", resFail},
+		{"empty", "", "", resFail},
+		{"a GraphQL auth failure, whatever its message", `{"errors":[{"message":"No exports here"}]}`, "PermissionDenied", resFail},
+	} {
+		p := answer(tc.body, tc.gql)
+		c := checkOf(t, keyedReport(t, p, p), checkcatalog.AuthErrorClarity)
+		if c.Result != tc.want || tc.want == resFail && !strings.Contains(c.Detail, "POST /v2/exports answered agents 403") {
+			t.Errorf("%s: %s %q, want %s", tc.name, c.Result, c.Detail, tc.want)
+		}
+	}
+}
+
 // Only the fetch tool's redirects decide the check, never one to a sign-in page; a process's are
 // facts beside it. A report of harnesses whose fetches sax doesn't see has nothing to measure.
 func TestAgentRedirectsFetchOnly(t *testing.T) {

@@ -2468,10 +2468,15 @@ envelope ([the check](check/README.md)):
   Not settled). Only the error after the request line is read, never the URL in it
   (`TestTLSAlertIsntNoNetwork`, `TestTLSAlertIsTheVendors`, `TestNetFailure`). robots.txt keeping the probe off the API's paths is
   a warning naming the checks it left Not tested and those the refusals agents got stand in for: `auth-error-clarity`
-  then lists them, and `error_format` is info listing them, never a pass or a failure (`TestRobotsOnTheAPIWarns`).
+  then lists them (a 403 that isn't about the key aside), and `error_format` is info listing them, never a pass or a failure (`TestRobotsOnTheAPIWarns`).
+- `auth-error-clarity` reads a 403 agents got only when it's about the credential (it names a key, token, sign-in, scope
+  or permission) or gives no reason (an empty body, a page, "Forbidden" or "Access denied" alone), and only the second
+  kind fails it; a 403 that names another reason, such as a plan's limit, is never a finding (`TestForbiddenAnswers`,
+  `TestAgents403`).
 
 **Not covered:** `sax test use`'s keyed runs of a vendor.json (`suite -mode keyed`) don't list the MCP server's tools themselves, so a record they
-make has no `tools_list` for the tool checks; `sax test --full --keyed`'s own steps do. A run that spends more than expected can
+make has no `tools_list` for the tool checks; `sax test --full --keyed`'s own steps do. `auth-error-clarity` reads each endpoint's first 401, 402
+or 403 in a run, so an unclear one that follows a 403 for another reason on the same endpoint isn't seen. A run that spends more than expected can
 pass its share of the cap by its last turn (a pick run's
 first turn or its follow-up), as can one whose model has no price for an expected cost (an answer whose classifying
 would cost more than what's left isn't classified, so the classifier stays within the cap). `-max-usd` can also be

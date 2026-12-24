@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -394,6 +395,18 @@ func TestRobotsOnTheAPIWarns(t *testing.T) {
 	if w := strings.Join(fin.Warnings, "\n"); strings.Count(w, "robots.txt on ") != 1 ||
 		!strings.Contains(w, "Not tested: default-client-ua; agents' own answers stand in for auth-error-clarity, error_format") {
 		t.Errorf("warnings %q", fin.Warnings)
+	}
+	// A 403 that isn't about the key is an API error's format, never auth-error-clarity's evidence.
+	b = newBuilder(c, modeKeyless)
+	b.addProbe(rep, "probe.json")
+	b.runs = []taskRun{run3("a", "codex", "t", Pack{Mode: modeKeyless, AuthAnswers: []checks.AuthAnswer{{Endpoint: "POST /v1/scrape", Status: 403, ContentType: "application/json", Body: `{"error":"feature_limit_reached"}`}}})}
+	b.nByH["codex"]++
+	b.addRuns(nil, false)
+	fin = b.finish()
+	for id, want := range map[string]int{checkcatalog.ErrorFormat: 1, checkcatalog.AuthErrorClarity: 0} {
+		if n := len(slices.DeleteFunc(findings(fin, id), func(f Finding) bool { return f.Source != checkcatalog.SourceAgents })); n != want {
+			t.Errorf("a 403 for another reason: %d %s rows from agents, want %d", n, id, want)
+		}
 	}
 	// The API under /api/v1 on the site's host: a Disallow of /v1/ blocks no API path.
 	c.API = &API{Base: srv.URL + "/api/v1"}
