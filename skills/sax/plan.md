@@ -91,8 +91,8 @@ A yes that leaves something out ("go, but skip the analytics") is a yes to the r
 
 Offer the choice when at least one task needs the product's key, to everyone, not only engineers. The plan's **Test key** line says, before they choose, what a test without one can't show, and what choosing one attests: it's a sandbox or test-mode key, or one for a separate, empty account, since our agents may create, change and delete things in it; never a production key, since we can only refuse keys that look like one; and never pasted in chat. When you know where the docs say to create one, name that page.
 
-- **`test with a key`** comes first (recommended): after the ownership question they paste it in a private box or their own terminal, you never see it, and it's deleted after the test. Only the person's own words start a keyed test: never choose it for them. A plain yes when both are offered (`go`, "yes", "looks good", "go, but skip the analytics") doesn't say which: ask only that, in one line.
-- **`test without a key`:** agents stop at the first call that needs one. A keyed test whose key never arrives doesn't run `use` at all, which shows less than this, so someone who still has to find a key picks this one or fetches it first. On Windows, sending a key needs WSL or Git Bash (no way of sending it runs in PowerShell or `cmd`): for someone without one, put this first.
+- **`test with a key`** comes first (recommended): after the ownership question they paste it on a private web page, you never see it, and it's deleted after the test. Only the person's own words start a keyed test: never choose it for them. A plain yes when both are offered (`go`, "yes", "looks good", "go, but skip the analytics") doesn't say which: ask only that, in one line.
+- **`test without a key`:** agents stop at the first call that needs one. A keyed test whose key never arrives doesn't run `use` at all, which shows less than this, so someone who still has to find a key picks this one or fetches it first.
 - **The prompt already named a variable as a test or sandbox key and told you to use it:** offer plain `go`, and say in the Test key line that it uses that one.
 - A production key, or one they're unsure about, is never used in the free test (go on without one). When the product has no test mode, a key for any account the person says our agents may use this way counts too (a new, empty one is safest).
 - A test key can be narrowly scoped (a sandbox token that works on one endpoint, read-only, or for one product area). Tasks its scope doesn't cover stop at the key: say so in the plan, or change them. That is a `setup` limit of the test, not the product's fault (see findings.md).
@@ -137,10 +137,10 @@ When a task needs the product's key ("The test key" above says when), the Test k
 - **Test key:** with one, agents make real calls and you learn whether they work. **Agents may create, change and delete things in that account,** so use a sandbox key, or one for a separate, empty account. Never a production key: we can only refuse ones that look like it. Don't paste it here
 ```
 
-Unless the prompt already named a test key (then it stays `go`), the first reply also becomes two, with the rest moved down. Copy every sentence of these too, filling the `<...>`. On Windows without WSL or Git Bash, put `test without a key` first:
+Unless the prompt already named a test key (then it stays `go`), the first reply also becomes two, with the rest moved down. Copy every sentence of these too, filling the `<...>`:
 
 ```markdown
-1. `test with a key`: <"I'll ask whether you own the product, then" unless they've already answered> you paste a test key in a private box or your own terminal. I never see it
+1. `test with a key`: <"I'll ask whether you own the product, then" unless they've already answered> you paste a test key on a private web page. I never see it
 2. `test without a key`: agents stop at the first call that needs one, so you won't learn whether real calls work
 ```
 
