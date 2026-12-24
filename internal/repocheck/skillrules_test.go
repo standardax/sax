@@ -330,9 +330,12 @@ func TestSkillFilesFitToolOutput(t *testing.T) {
 func TestSkillPathsLoadWhatTheyUse(t *testing.T) {
 	chdirRoot(t)
 	for _, c := range []struct{ file, says, why string }{
+		{"SKILL.md", "Swap `https://api.standardax.com` for a staging or stand-in base URL the prompt names", "the first command asks for the test's status before plan.md is read"},
+		{"closed.md", "print results.md whole if this session hasn't", "a refused start ends with the closing message"},
+		{"run.md", "print results.md whole, and write and post findings for the landed stages", "a test that only waits for its key never ends"},
 		{"plan.md", "Whatever it didn't do, do now", "an agent may download the files without asking for the test's status"},
 		{"run.md", "Print files.md whole, then at once", "the ignore rules come before the first file in sax/"},
-		{"run.md", "print files.md: it has the command", "a test that isn't the approved one leaves its tokens in the temp folder"},
+		{"run.md", "print files.md whole: it has the command", "a test that isn't the approved one leaves its tokens in the temp folder"},
 		{"local.md", "Print files.md whole if this session hasn't. Set up `sax/`'s ignore rules first", "a find test alone never reads run.md"},
 		{"resume.md", "print files.md whole and set up `sax/`'s ignore rules first", "a picked-up test never reads run.md"},
 		{"results.md", "Print files.md whole if this session hasn't", "every test ends by removing the temp folder and writing last-test.json"},
