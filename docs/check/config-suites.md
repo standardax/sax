@@ -688,7 +688,8 @@ what it printed or wrote:
   least 5 pass and 5 fail labels; only then do its runs read `outcome_checked`. Until then the summary gives how many
   labels it agreed with. Labels are a person's, never an agent's.
 - Each run's verdict.json holds the outcome's assertions in the group `outcome`, each with what it read (`reads`),
-  and a requirement that the outcome applied. A group of the case's checks can't be named `outcome`.
+  and a requirement that the outcome applied: a run none of its deciding checks applied to (a `when` not taken) fails.
+  `validate` doesn't ask that one to fail on an empty record, only yours. A group of the case's checks can't be named `outcome`.
 
 ## Selectors
 

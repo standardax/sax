@@ -2126,7 +2126,9 @@ real values, as a Go suite's `World.Reset` does, and keep these limits:
   same verdict: its judge reads the deliverable alone, and decides as compiled whatever the suite's or the case's
   `verdicts` say (`TestCaseOutcomeJudge`). It refuses grading commands, mail, hooks and examples, and a group of the
   case's checks named `outcome` (`TestCaseOutcomeRefused`); every record reaches the same assertions, so `validate`
-  proves it like the case's checks (`TestCaseOutcomeScopeAndValidate`). `outcomes` reads a run folder's case runs
+  proves it like the case's checks (`TestCaseOutcomeScopeAndValidate`), sax's own requirement that the outcome applied
+  aside: only the outcome's checks must fail on an empty record, whatever the author names them
+  (`TestCaseOutcomeValidates`, `TestGuideExample`, `TestV2DeliverableValidates`). `outcomes` reads a run folder's case runs
   and labels as report.json's `outcomes` and `calibration` (`TestCaseOutcomesCommand`, `TestOutcomeOf`).
 - Steps are bounded: 32 per setup or cleanup, 200 items per step, 15 attempts, polls of at most 120 seconds, 250
   requests and 5 minutes in all, 1 MiB per response; a cleanup over the record touches only items its `where` keeps

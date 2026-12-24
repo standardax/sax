@@ -64,6 +64,52 @@ func TestV2AcmeMail(t *testing.T) {
 	}
 }
 
+// TestV2DeliverableValidates: a v2 case with a deliverable, judged or read by code, validates
+// with no finding and no warning that nothing proves it.
+func TestV2DeliverableValidates(t *testing.T) {
+	for name, checks := range map[string]string{
+		"judged": "[{require: {judge: It prints one number.}}]",
+		"code":   "[{require: {exists: {from: deliverable_last, output: {regex: '^[0-9]+$'}}}}]",
+	} {
+		t.Run(name, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "sax.yaml")
+			if err := os.WriteFile(file, []byte(`version: 2
+product: Acme Mail
+domains: [acme-mail.example]
+docs: [https://acme-mail.example/docs]
+api:
+  base: https://api.acme-mail.example
+  key: ACME_MAIL_API_KEY
+  secret: ACME_MAIL_TEST_KEY
+  class: test
+cases:
+  - id: build/report
+    docs: [https://acme-mail.example/docs/emails]
+    task: Write report.py, which prints how many emails bounced today. Run it.
+    verify:
+      - deliverable: report.py
+        checks: `+checks+`
+      - calls: GET /emails
+        body: {data.0.id: {present: true}, data.0.last_event: bounced}
+`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			c, err := Open(file, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if f := saxtest.Findings(c.Suite); len(f) > 0 {
+				t.Errorf("findings: %v", f)
+			}
+			for _, w := range c.Warnings {
+				if strings.Contains(w.Message, "no check proves") {
+					t.Errorf("warning: %s: %s", w.Path, w.Message)
+				}
+			}
+		})
+	}
+}
+
 // TestV2KitchenSink: a v2 config using most of the format expands into a document the v1
 // loader accepts with no problem: every lowering is one v1 knows.
 func TestV2KitchenSink(t *testing.T) {
