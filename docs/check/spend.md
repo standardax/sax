@@ -170,7 +170,9 @@ of git), and every later command passes `-plan <file>`, on `sax test`, `test use
 alike. Each command under it is capped at what's left of the plan (or its own `-max-usd`, the lower): its
 estimate must fit, its runs stop there as under `-max-usd`, and what they spent is recorded in the file, which
 every command prints (`plan sax/runs/plan.json: $2.10 of $6.00 spent, $3.90 left`). Commands at once each hold their
-cap while they run, so together they never get more than the plan has; a command killed before it settled keeps
+cap while they run, so together they never get more than the plan has: a command that finds less left when its runs
+start than when it was checked (another command started meanwhile) is refused (exit 3) before anything runs or is
+held, and run again it gets what's left; a command killed before it settled keeps
 its hold, counted as spent. A run's last turn can pass its share ([the cap](#the-cap)), so a plan can end a few cents
 past its number; once nothing's left, every command is refused (exit 3). The plan ends when its money is spent or
 the person deletes the file.
