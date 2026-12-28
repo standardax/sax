@@ -8,7 +8,7 @@
 # agent-cli-package.tar.gz, the one https://cursor.com/install fetches), checked against its
 # SHA-256 (make passes the one for the build's platform). It brings its own Node; the image's
 # node:22 is for the tools every harness image has.
-FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
 
 ARG CURSOR_VERSION=2026.12.04-3564be9
 ARG CURSOR_ARCH

@@ -6,7 +6,7 @@
 #
 # The npm package `@openai/codex` is a small Node launcher (bin/codex.js) plus the Rust binary for
 # the platform, pulled in as an optional dependency (@openai/codex@<version>-linux-arm64 or -x64).
-FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
 
 ARG CODEX_VERSION=0.173.0
 # The agent's uid and gid. The sandbox copies the run's workspace and home into the container
