@@ -1245,12 +1245,14 @@ func TestSkillWait(t *testing.T) {
 				t.Errorf("wait.sh all, with a key, printed %q (%v), want it to go on past the parts until the key arrives and the test ends", out, err)
 			}
 			for _, limit := range []string{"60", "all"} {
-				skipped, skip := setup(t, path, func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, reads[2]) })
-				if err := os.WriteFile(filepath.Join(skipped, "skip"), nil, 0o600); err != nil {
-					t.Fatal(err)
-				}
-				if out, err := skip(limit); err != nil || !strings.HasPrefix(out, "only the key is missing: ") {
-					t.Errorf("wait.sh %s after skip printed %q (%v), want it to end once find and pick have", limit, out, err)
+				for _, body := range []string{reads[2], read(3, "running", "done", "not_run", "queued", `{"state":"awaiting"}`)} {
+					skipped, skip := setup(t, path, func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, body) })
+					if err := os.WriteFile(filepath.Join(skipped, "skip"), nil, 0o600); err != nil {
+						t.Fatal(err)
+					}
+					if out, err := skip(limit); err != nil || !strings.HasPrefix(out, "only the key is missing: ") {
+						t.Errorf("wait.sh %s after skip printed %q (%v) for %s, want it to end once find and pick have, run or not", limit, out, err, body)
+					}
 				}
 			}
 			n = 0
