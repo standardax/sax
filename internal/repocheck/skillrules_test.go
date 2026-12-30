@@ -988,8 +988,8 @@ func TestSkillFailuresStayHonest(t *testing.T) {
 
 // TestSkillKeyPaste runs key.md's terminal command as written, in a pseudo-terminal, against a stand-in for the key's
 // page: it sends exactly the key that was pasted, whatever its symbols, as the page's form does, shows nothing of it, passes
-// it in no argument or variable, whatever .curlrc, proxy and shell options the person has, and sends nothing without a
-// terminal or to a link that isn't https.
+// it in no argument or variable, whatever .curlrc, proxy and shell options the person has, sends nothing without a
+// terminal or to a link that isn't https, and never runs or splits what a link holds.
 func TestSkillKeyPaste(t *testing.T) {
 	for _, tool := range []string{"bash", "curl", "python3"} {
 		if _, err := exec.LookPath(tool); err != nil {
@@ -997,7 +997,7 @@ func TestSkillKeyPaste(t *testing.T) {
 		}
 	}
 	chdirRoot(t)
-	command := regexp.MustCompile(`(?m)^bash -c '[^']*<key_page_url>'$`).FindString(skillRaw(t, "skills/sax/key.md"))
+	command := regexp.MustCompile(`(?m)^bash -c '[^']*' _ '<key_page_url>'$`).FindString(skillRaw(t, "skills/sax/key.md"))
 	if !strings.Contains(command, "read -rsp ") {
 		t.Fatalf("skills/sax/key.md has no terminal command with a hidden prompt: %q", command)
 	}
@@ -1082,6 +1082,9 @@ sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
 			t.Errorf("%q: it showed %q, want the service's answer and never the key", key, out)
 		}
 		ran, err := os.ReadFile(seen)
+		if !strings.Contains(string(ran), "\n--tlsv1.2\n") {
+			t.Errorf("%q: curl may use a TLS version older than 1.2", key)
+		}
 		if err != nil || !strings.HasPrefix(string(ran), "-q\n") || strings.Contains(string(ran), key) || strings.Contains(string(ran), "left-over-value") {
 			t.Errorf("%q: curl reads .curlrc, or its arguments and environment hold a key, or weren't recorded (%v)", key, err)
 		}
@@ -1096,6 +1099,18 @@ sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
 	}
 	if out, err := run(plain.URL, "made-up_test_key", true); err == nil || requests != 0 {
 		t.Errorf("an http link: err %v, %d requests, printed %q; want a failure that sends nothing", err, requests, out)
+	}
+	for _, odd := range []string{";touch ran;", "$(touch ran)", "`touch ran`", " --next"} {
+		line := strings.Replace(command, "<key_page_url>", srv.URL+"/keys/a"+odd, 1)
+		cmd := exec.Command("python3", filepath.Join(dir, "terminal.py"), line)
+		cmd.Dir, cmd.Stdin, cmd.Env = dir, strings.NewReader("made-up_test_key"), env
+		out, _ := cmd.CombinedOutput()
+		if _, err := os.Stat(filepath.Join(dir, "ran")); err == nil {
+			t.Fatalf("a link with %q in it ran as a command: %s", odd, out)
+		}
+		if ran, err := os.ReadFile(seen); err != nil || !strings.Contains(string(ran), "\n--\n"+srv.URL+"/keys/a"+odd+"\n") {
+			t.Errorf("a link with %q in it didn't reach curl as one address (%v)", odd, err)
+		}
 	}
 	location = srv.URL + "/elsewhere"
 	if out, _ := run(srv.URL, "made-up_test_key", true); requests != 1 {

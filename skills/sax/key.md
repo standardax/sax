@@ -36,7 +36,7 @@ Whichever they use, keep waiting as before: if `wait.sh` isn't still running, st
 **`terminal`:** the whole link must match `^https://share(\.staging)?\.standardax\.com/keys/[0-9a-f-]{36}$` (`share.staging` only when the prompt named staging). If it doesn't, print no command and tell the person: a link with a quote in it could run something else in their terminal. Then put it in place of `<key_page_url>`, and show this for a terminal window of their own, on any computer with bash and curl (macOS and Linux have them; on Windows, WSL or Git Bash):
 
 ```bash
-bash -c '[ -t 0 ] || { echo "Nothing sent: run this in your own terminal window."; exit 1; }; set +axveu; unset K; read -rsp "Paste your test key (it stays hidden), then press Enter: " K; echo; [ "$K" ] || { echo "Nothing sent: no key was entered."; exit 1; }; printf %s "$K" | curl -q -sS --proto =https --tlsv1.2 -m 30 --noproxy "*" --data-urlencode key@- <key_page_url>'
+bash -c '[ -t 0 ] || { echo "Nothing sent: run this in your own terminal window."; exit 1; }; set +axveu; unset K; read -rsp "Paste your test key (it stays hidden), then press Enter: " K; echo; [ "$K" ] || { echo "Nothing sent: no key was entered."; exit 1; }; printf %s "$K" | curl -q -sS --proto =https --tlsv1.2 -m 30 --noproxy "*" --data-urlencode key@- -- "$1"' _ '<key_page_url>'
 ```
 
 It saves and downloads nothing, and says in plain words whether the key arrived.
