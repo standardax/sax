@@ -9,8 +9,8 @@ Standard AX has one measurement engine behind three entry points:
 
 1. **One prompt with your coding agent ([skills/sax/SKILL.md](../skills/sax/SKILL.md)):** paste one line into Claude
    Code, Codex, Antigravity or Cursor. Your agent maps your public pages read-only, runs the free hosted test (`find`,
-   `pick` and `use` on Claude Code and Codex, with an optional test key uploaded from your own terminal via
-   `sax key upload`), verifies findings against your code and docs, and posts them to a private report link
+   `pick` and `use` on Claude Code and Codex, with an optional test key you send on a
+   private web page), verifies findings against your code and docs, and posts them to a private report link
    ([hosted free test](hosted.md)). No account, local Docker or model keys needed.
 2. **Local `sax` CLI with [`sax.yaml`](check/config-v2.md):** run `sax test`, `sax fix` and `sax report` on your own
    machine or CI against your own model keys and Docker (supporting `claude-code`, `codex`, `agy` and more; legacy
