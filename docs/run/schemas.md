@@ -1875,11 +1875,11 @@ SummarySucceeded is how many planned attempts did the task: Passed of Of planned
 
 ### `results.SummaryReadiness`
 
-SummaryReadiness is the static probe's hard checks of the product's site, docs, API and MCP server (never agent runs): Of the ones it could test, how many passed, failed, were inconclusive or cut by the probe's deadline. Blockers and Hygiene name the failed ones (catalog IDs); together they are Failed.
+SummaryReadiness is the static probe's hard checks of the product's site, docs, API and MCP server (never agent runs): Of configured hard checks, how many passed, failed, were inconclusive, cut by the probe's deadline, or not tested. Blockers and Hygiene name the failed ones (catalog IDs); together they are Failed.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `tested` | boolean | true when the static probe ran, got answers, and settled at least one hard check |
+| `tested` | boolean | true when the static probe ran, got answers, and got a pass, fail or inconclusive result on at least one hard check |
 | `of` | number | configured hard checks (passed + failed + inconclusive + timed_out + not_tested) |
 | `passed` | number | hard checks that passed |
 | `failed` | number | hard checks that failed (Blockers + Hygiene) |
@@ -2104,7 +2104,7 @@ JudgeLabels is a judge that proved passes against the person's labels (JudgeCali
 
 ### `results.SucceededCell`
 
-SucceededCell is one harness's (and mode's, and in ByTask task's) attempts. Passed, Failed, NotGraded, Void and NotRun add up to Planned. Complete and Incomplete split the attempts made by whether their record captured the run; Unreached and AskedForKey are among the failed attempts; VoidKinds counts the void attempts by their primary fault ("infra/provider"), Shown the attempts with each shown fault ("off-scope host").
+SucceededCell is one harness's (and mode's, and in ByTask task's) attempts. Passed, Failed, NotGraded, Void and NotRun add up to Planned. Complete and Incomplete split the attempts made by whether their record captured the run; Unreached counts failed or not-graded attempts that never carried the key to the API, and AskedForKey counts failed attempts where the agent asked for a key; VoidKinds counts the void attempts by their primary fault ("infra/provider"), Shown the attempts with each shown fault ("off-scope host").
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -2141,7 +2141,7 @@ SummaryDiscovery is the static probe's hard checks and the keyless runs.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `tested` | boolean | true when the static probe settled at least one hard check or at least one keyless attempt ran |
+| `tested` | boolean | true when the static probe got a pass, fail or inconclusive result on at least one hard check, or at least one keyless attempt ran |
 | `probe` | object (`results.SummaryProbe`) | Probe are the probe's hard checks (Readiness's counts). |
 | `keyless`, omitempty | object (`results.SummaryKeyless`) or null | Keyless are the keyless task runs; nil when none was planned or made. |
 | `not_tested_reason`, omitempty | string | why discovery wasn't tested, when Tested is false |
@@ -2193,7 +2193,7 @@ SummaryFind is the static probe's hard checks, and the open prompts' answers tha
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `tested` | boolean | true when the static probe ran, got answers, and settled at least one hard check |
+| `tested` | boolean | true when the static probe ran, got answers, and got a pass, fail or inconclusive result on at least one hard check |
 | `probe` | object (`results.SummaryProbe`) | static probe hard-check counts |
 | `named`, omitempty | object (`results.SummaryNamed`) or null | Named are the classified answers to the pick study's open (unbranded) prompts that named the product, of the classified ones (head-to-heads and the memory baseline never counted); nil when there's no pick data or its answers don't say. |
 | `not_tested_reason`, omitempty | string | why find wasn't tested, when Tested is false |
@@ -2292,7 +2292,7 @@ SummaryProbe is the probe's hard checks: Passed of Of configured checks.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `tested` | boolean | true when the static probe ran, got answers, and settled at least one hard check |
+| `tested` | boolean | true when the static probe ran, got answers, and got a pass, fail or inconclusive result on at least one hard check |
 | `of` | number | configured hard checks (passed + failed + inconclusive + timed_out + not_tested) |
 | `passed` | number | hard checks that passed |
 | `failed` | number | hard checks that failed (Blockers + Hygiene) |

@@ -135,7 +135,7 @@ type SummaryPillars struct {
 
 // SummaryDiscovery is the static probe's hard checks and the keyless runs.
 type SummaryDiscovery struct {
-	Tested bool `json:"tested"` // true when the static probe settled at least one hard check or at least one keyless attempt ran
+	Tested bool `json:"tested"` // true when the static probe got a pass, fail or inconclusive result on at least one hard check, or at least one keyless attempt ran
 	// Probe are the probe's hard checks (Readiness's counts).
 	Probe SummaryProbe `json:"probe"`
 	// Keyless are the keyless task runs; nil when none was planned or made.
@@ -145,7 +145,7 @@ type SummaryDiscovery struct {
 
 // SummaryProbe is the probe's hard checks: Passed of Of configured checks.
 type SummaryProbe struct {
-	Tested       bool     `json:"tested"`             // true when the static probe ran, got answers, and settled at least one hard check
+	Tested       bool     `json:"tested"`             // true when the static probe ran, got answers, and got a pass, fail or inconclusive result on at least one hard check
 	Of           int      `json:"of"`                 // configured hard checks (passed + failed + inconclusive + timed_out + not_tested)
 	Passed       int      `json:"passed"`             // hard checks that passed
 	Failed       int      `json:"failed"`             // hard checks that failed (Blockers + Hygiene)
@@ -218,7 +218,7 @@ type SummaryByStage struct {
 // SummaryFind is the static probe's hard checks, and the open prompts' answers that named the
 // product. Tested: the probe ran (Named is context, never a pass, and never makes find tested).
 type SummaryFind struct {
-	Tested bool         `json:"tested"` // true when the static probe ran, got answers, and settled at least one hard check
+	Tested bool         `json:"tested"` // true when the static probe ran, got answers, and got a pass, fail or inconclusive result on at least one hard check
 	Probe  SummaryProbe `json:"probe"`  // static probe hard-check counts
 	// Named are the classified answers to the pick study's open (unbranded) prompts that named
 	// the product, of the classified ones (head-to-heads and the memory baseline never counted);
@@ -465,8 +465,9 @@ type SummarySucceeded struct {
 
 // SucceededCell is one harness's (and mode's, and in ByTask task's) attempts. Passed, Failed,
 // NotGraded, Void and NotRun add up to Planned. Complete and Incomplete split the attempts made
-// by whether their record captured the run; Unreached and AskedForKey are among the failed
-// attempts; VoidKinds counts the void attempts by their primary fault ("infra/provider"), Shown
+// by whether their record captured the run; Unreached counts failed or not-graded attempts that
+// never carried the key to the API, and AskedForKey counts failed attempts where the agent asked
+// for a key; VoidKinds counts the void attempts by their primary fault ("infra/provider"), Shown
 // the attempts with each shown fault ("off-scope host").
 type SucceededCell struct {
 	Task        string         `json:"task,omitempty"`          // task ID (set in ByTask; empty in ByHarness)
@@ -503,11 +504,11 @@ type CoverageWarning struct {
 }
 
 // SummaryReadiness is the static probe's hard checks of the product's site, docs, API and MCP
-// server (never agent runs): Of the ones it could test, how many passed, failed, were
-// inconclusive or cut by the probe's deadline. Blockers and Hygiene name the failed ones
-// (catalog IDs); together they are Failed.
+// server (never agent runs): Of configured hard checks, how many passed, failed, were
+// inconclusive, cut by the probe's deadline, or not tested. Blockers and Hygiene name the failed
+// ones (catalog IDs); together they are Failed.
 type SummaryReadiness struct {
-	Tested          bool     `json:"tested"`                      // true when the static probe ran, got answers, and settled at least one hard check
+	Tested          bool     `json:"tested"`                      // true when the static probe ran, got answers, and got a pass, fail or inconclusive result on at least one hard check
 	Of              int      `json:"of"`                          // configured hard checks (passed + failed + inconclusive + timed_out + not_tested)
 	Passed          int      `json:"passed"`                      // hard checks that passed
 	Failed          int      `json:"failed"`                      // hard checks that failed (Blockers + Hygiene)
