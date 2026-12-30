@@ -55,6 +55,9 @@ type Pack struct {
 	Dotfiles    []string            `json:"dotfiles,omitempty"`
 	KeyInFiles  []string            `json:"key_in_files,omitempty"`
 	AuthAnswers []checks.AuthAnswer `json:"auth_answers,omitempty"`
+	// LaterAuthAnswers are, for each endpoint whose AuthAnswers answer isn't about the key (a 403 for
+	// a plan's limit), the first later one that is (keyAnswers). None in a pack from before.
+	LaterAuthAnswers []checks.AuthAnswer `json:"later_auth_answers,omitempty"`
 	// EdgeBlocks are the requests to the API a CDN's or WAF's edge blocked before they reached it
 	// (checks.EdgeBlocks): never the API's answers. None in a pack from before they were read.
 	EdgeBlocks []checks.EdgeBlock `json:"edge_blocks,omitempty"`
@@ -257,6 +260,7 @@ func (p packer) pack(r *sax.Record) Pack {
 		out.KeyVars = checks.KeyEnvVars(r, p.cred)
 		out.KeyInFiles = checks.KeyInFiles(r, p.cred)
 		out.AuthAnswers = checks.AuthAnswers(r, p.cred)
+		out.LaterAuthAnswers = laterAuthAnswers(out.AuthAnswers, checks.AuthAnswersWhere(r, p.cred, countsForAuthClarity))
 		out.EdgeBlocks = checks.EdgeBlocks(r, p.cred)
 		answered := checks.APIAnswered(r, p.cred)
 		out.APIAnswered = &answered

@@ -198,9 +198,10 @@ type Refusal struct {
 }
 
 // RefusalClear reports whether a refusal says what's missing: a 401 or 403 names a key, token,
-// header or sign-in; a 402 names a key, or a payment or how to make one (an x402 header or
-// "accepts" list, or payment words beyond "Payment Required"). An HTML page is never clear,
-// except a 402 with an x402 PAYMENT-REQUIRED header, which says how to pay whatever the body.
+// header or sign-in, a 403 also a scope or permission by name (forbiddenNames); a 402 names a key,
+// or a payment or how to make one (an x402 header or "accepts" list, or payment words beyond
+// "Payment Required"). An HTML page is never clear, except a 402 with an x402 PAYMENT-REQUIRED
+// header, which says how to pay whatever the body.
 // The probe and sax-check judge with it.
 func RefusalClear(a Refusal) bool {
 	b := strings.TrimSpace(string(a.Body))
@@ -210,6 +211,9 @@ func RefusalClear(a Refusal) bool {
 	}
 	if looksHTML(a.Body, a.ContentType) {
 		return false
+	}
+	if a.Status == 403 {
+		return forbiddenNames(a)
 	}
 	if authWordsRE.MatchString(b) || authWordsRE.MatchString(a.WWWAuthenticate) {
 		return true
@@ -224,9 +228,7 @@ func RefusalClear(a Refusal) bool {
 // "credits-exhausted" read as theirs) and the status's own words ("Payment Required",
 // "PAYMENT_REQUIRED") removed.
 func payWords(s string) string {
-	s = camelRE.ReplaceAllString(s, "$1 $2")
-	s = strings.NewReplacer("_", " ", "-", " ").Replace(s)
-	return paymentPhraseRE.ReplaceAllString(s, "")
+	return paymentPhraseRE.ReplaceAllString(spellCodes(s), "")
 }
 
 // authError: the API's unauthenticated answer says what's missing (a Fact: agents' runs decide

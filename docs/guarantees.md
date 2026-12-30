@@ -2126,7 +2126,9 @@ real values, as a Go suite's `World.Reset` does, and keep these limits:
   same verdict: its judge reads the deliverable alone, and decides as compiled whatever the suite's or the case's
   `verdicts` say (`TestCaseOutcomeJudge`). It refuses grading commands, mail, hooks and examples, and a group of the
   case's checks named `outcome` (`TestCaseOutcomeRefused`); every record reaches the same assertions, so `validate`
-  proves it like the case's checks (`TestCaseOutcomeScopeAndValidate`). `outcomes` reads a run folder's case runs
+  proves it like the case's checks (`TestCaseOutcomeScopeAndValidate`), sax's own requirement that the outcome applied
+  aside: only the outcome's checks must fail on an empty record, whatever the author names them
+  (`TestCaseOutcomeValidates`, `TestGuideExample`, `TestV2DeliverableValidates`). `outcomes` reads a run folder's case runs
   and labels as report.json's `outcomes` and `calibration` (`TestCaseOutcomesCommand`, `TestOutcomeOf`).
 - Steps are bounded: 32 per setup or cleanup, 200 items per step, 15 attempts, polls of at most 120 seconds, 250
   requests and 5 minutes in all, 1 MiB per response; a cleanup over the record touches only items its `where` keeps
@@ -2468,10 +2470,17 @@ envelope ([the check](check/README.md)):
   Not settled). Only the error after the request line is read, never the URL in it
   (`TestTLSAlertIsntNoNetwork`, `TestTLSAlertIsTheVendors`, `TestNetFailure`). robots.txt keeping the probe off the API's paths is
   a warning naming the checks it left Not tested and those the refusals agents got stand in for: `auth-error-clarity`
-  then lists them, and `error_format` is info listing them, never a pass or a failure (`TestRobotsOnTheAPIWarns`).
+  then lists them (a 403 that isn't about the key aside), and `error_format` is info listing them, never a pass or a failure (`TestRobotsOnTheAPIWarns`).
+- `auth-error-clarity` reads a 403 agents got only when it's about the credential (it names a key, token, sign-in, scope
+  or permission) or gives no reason (an empty body, a page, "Forbidden" or "You do not have permission" alone), and only
+  the second kind fails it; a 403 that names another reason, such as a plan's limit, is never a finding
+  (`TestForbiddenAnswers`, `TestAgents403`), and never hides a later answer about the key on the same endpoint
+  (`TestAgents403ThenKeyError`).
 
 **Not covered:** `sax test use`'s keyed runs of a vendor.json (`suite -mode keyed`) don't list the MCP server's tools themselves, so a record they
-make has no `tools_list` for the tool checks; `sax test --full --keyed`'s own steps do. A run that spends more than expected can
+make has no `tools_list` for the tool checks; `sax test --full --keyed`'s own steps do. `auth-error-clarity` takes a 403 with
+any word it doesn't know for one that gives a reason, so a vague one in unusual words, or in another language, isn't
+reported. A run that spends more than expected can
 pass its share of the cap by its last turn (a pick run's
 first turn or its follow-up), as can one whose model has no price for an expected cost (an answer whose classifying
 would cost more than what's left isn't classified, so the classifier stays within the cap). `-max-usd` can also be

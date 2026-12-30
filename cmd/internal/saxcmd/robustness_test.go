@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -394,6 +395,29 @@ func TestRobotsOnTheAPIWarns(t *testing.T) {
 	if w := strings.Join(fin.Warnings, "\n"); strings.Count(w, "robots.txt on ") != 1 ||
 		!strings.Contains(w, "Not tested: default-client-ua; agents' own answers stand in for auth-error-clarity, error_format") {
 		t.Errorf("warnings %q", fin.Warnings)
+	}
+	// A 403 for another reason is evidence of the API's error format alone; a later answer about the
+	// key is auth-error-clarity's. Either way agents' answers decided that check, so it isn't
+	// named as Not tested.
+	limit := checks.AuthAnswer{Endpoint: "POST /v1/scrape", Status: 403, ContentType: "application/json", Body: `{"error":"feature_limit_reached"}`}
+	for _, later := range [][]checks.AuthAnswer{nil, ans.AuthAnswers} {
+		b = newBuilder(c, modeKeyless)
+		b.addProbe(rep, "probe.json")
+		b.runs = []taskRun{run3("a", "codex", "t", Pack{Mode: modeKeyless, AuthAnswers: []checks.AuthAnswer{limit}, LaterAuthAnswers: later})}
+		b.nByH["codex"]++
+		b.addRuns(nil, false)
+		fin = b.finish()
+		for id, want := range map[string]int{checkcatalog.ErrorFormat: 1, checkcatalog.AuthErrorClarity: len(later)} {
+			if n := len(slices.DeleteFunc(findings(fin, id), func(f Finding) bool { return f.Source != checkcatalog.SourceAgents })); n != want {
+				t.Errorf("%d later answers: %d %s rows from agents, want %d", len(later), n, id, want)
+			}
+		}
+		if r := checkOf(t, fin, checkcatalog.AuthErrorClarity); r.Result != resPass {
+			t.Errorf("%d later answers: %+v", len(later), r)
+		}
+		if w := strings.Join(fin.Warnings, "\n"); !strings.Contains(w, "agents' own answers stand in for auth-error-clarity, error_format") {
+			t.Errorf("%d later answers: warnings %q", len(later), fin.Warnings)
+		}
 	}
 	// The API under /api/v1 on the site's host: a Disallow of /v1/ blocks no API path.
 	c.API = &API{Base: srv.URL + "/api/v1"}

@@ -16,7 +16,17 @@ var robotsChecks = []string{checkcatalog.AuthErrorClarity, checkcatalog.ErrorFor
 // addRobotsEvidence adds, for each of robotsChecks robots.txt kept the probe from, a Fact row per
 // answer the API's refusals gave agents (checks.AuthAnswers, in runs that carry a key or its placeholder: keyed and keyless): endpoint,
 // status, a GraphQL auth code, content type, and the runs that got it.
+//
+// auth-error-clarity's are the ones about the key (Pack.keyAnswers).
 func (b *builder) addRobotsEvidence() {
+	for _, id := range robotsChecks {
+		if slices.Contains(b.robotsIDs, id) {
+			b.addRobotsEvidenceFor(id)
+		}
+	}
+}
+
+func (b *builder) addRobotsEvidenceFor(id string) {
 	var t tally
 	n := 0
 	for _, r := range b.runs {
@@ -24,7 +34,11 @@ func (b *builder) addRobotsEvidence() {
 			continue
 		}
 		n++
-		for _, a := range r.pack.AuthAnswers {
+		as := r.pack.AuthAnswers
+		if id == checkcatalog.AuthErrorClarity {
+			as = r.pack.keyAnswers()
+		}
+		for _, a := range as {
 			ct, _, _ := strings.Cut(a.ContentType, ";")
 			ct = orNone(strings.TrimSpace(ct))
 			k := fmt.Sprintf("%s|%d|%s|%s", a.Endpoint, a.Status, a.GraphQLCode, ct)
@@ -35,15 +49,10 @@ func (b *builder) addRobotsEvidence() {
 			t.see(k, checkcatalog.StageConnect, checkcatalog.AuthErrorClarity, fmt.Sprintf("agents got %s %d%s (%s)", a.Endpoint, a.Status, gql, ct), r)
 		}
 	}
-	for _, id := range robotsChecks {
-		if !slices.Contains(b.robotsIDs, id) {
-			continue
-		}
-		for _, k := range t.order {
-			o := t.m[k]
-			b.add(Finding{Stage: o.stage, Check: id, Status: stFact, Text: fmt.Sprintf("%s in %d/%d runs (robots.txt kept the probe off)", o.text, len(o.dirs), n),
-				Counts: b.counts(o.byH), Evidence: firstN(o.dirs, 3), Source: checkcatalog.SourceAgents})
-		}
+	for _, k := range t.order {
+		o := t.m[k]
+		b.add(Finding{Stage: o.stage, Check: id, Status: stFact, Text: fmt.Sprintf("%s in %d/%d runs (robots.txt kept the probe off)", o.text, len(o.dirs), n),
+			Counts: b.counts(o.byH), Evidence: firstN(o.dirs, 3), Source: checkcatalog.SourceAgents})
 	}
 }
 
@@ -70,8 +79,8 @@ func (b *builder) robotsResults(cs []CheckResult) {
 		switch {
 		case len(texts) > 0 && c.Check == checkcatalog.ErrorFormat && c.Result == resNotTested:
 			c.Result, c.Reason, c.Detail = resInfo, "", strings.Join(texts, "; ")
-		case len(texts) > 0 && c.Check == checkcatalog.AuthErrorClarity && (c.Result == resPass || c.Result == resFail || c.Result == resInconclusive):
-			// Agents' own refusals decided it.
+		case c.Check == checkcatalog.AuthErrorClarity && (c.Result == resPass || c.Result == resFail || c.Result == resInconclusive):
+			// Agents' own answers decided it: their refusals, or none about the key.
 			if c.Result == resPass && c.Detail == "" {
 				c.Detail = strings.Join(texts, "; ")
 			}

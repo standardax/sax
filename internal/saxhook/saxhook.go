@@ -38,6 +38,10 @@ var (
 	// DeliverableRuns are the runs of d on r (a *sax.Record), a sax.Commands: an outcome's
 	// deliverable_runs, each assertion over them recording its basis (verdict.Assertion.Basis).
 	DeliverableRuns func(r any, d bundle.Deliverable) any
+	// OutcomeApplied is the deciding requirement (a sax.Assertion), named label, that an outcome
+	// check adds to say whether any of its deciding assertions applied. validate exempts it, and only
+	// it, from failing on an empty record: an outcome's own assertions are what must.
+	OutcomeApplied func(label string, applied bool) any
 	// Applied reports whether t's (a *sax.T's) assertions apply: false under a Branch or When arm
 	// that wasn't taken.
 	Applied func(t any) bool

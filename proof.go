@@ -53,7 +53,7 @@ func proofGapOf(st *judgeState) (gap, strongest string) {
 	if !decides {
 		return "", ""
 	}
-	if st.provenUnder(nil) {
+	if st.provenBy(st.provingDecides) {
 		return "", ""
 	}
 	if slices.ContainsFunc(st.results, func(r aRes) bool { return !r.baseline && st.provingDecides(r) }) {
@@ -67,12 +67,52 @@ func (st *judgeState) provingDecides(r aRes) bool {
 	return st.provesCase(r) && st.roleOf(r.a, r.baseline) != Advise
 }
 
-// provenUnder reports whether every run reaching the arms path (nil: the Check's top) meets a
-// proving requirement: one directly there, or a Switch there with Otherwise whose every arm is
-// proven in turn. A Branch never covers the path where it isn't taken.
-func (st *judgeState) provenUnder(path []int) bool { return st.provenUnderBy(path, st.provingDecides) }
+// provenBy reports whether every run meets a requirement proves takes, or fails: on every path
+// through the Check (provenUnderBy), or through its outcome check (outcomeProvenBy).
+func (st *judgeState) provenBy(proves func(aRes) bool) bool {
+	return st.provenUnderBy(nil, proves) || st.outcomeProvenBy(proves)
+}
 
-// provenUnderBy is provenUnder with proves deciding which requirements prove.
+func init() {
+	saxhook.OutcomeApplied = func(label string, applied bool) any { return outcomeAppliedA(label, applied) }
+}
+
+// outcomeAppliedA is the requirement sax adds to an outcome check, named label: it holds when any
+// of the outcome's deciding assertions applied (saxhook.OutcomeApplied).
+func outcomeAppliedA(label string, applied bool) Assertion {
+	a := customA(label, func(*Record) bool { return applied }).As(label).Decides()
+	a.outcomeApplied = true
+	return a
+}
+
+// outcomeProvenBy reports whether every run on which a deciding assertion of the outcome check
+// applies meets a requirement proves takes. That covers every path: a run on which none applies
+// fails the requirement the outcome adds (Assertion.outcomeApplied), so it's never left ungraded.
+func (st *judgeState) outcomeProvenBy(proves func(aRes) bool) bool {
+	i := slices.IndexFunc(st.results, func(r aRes) bool { return r.a.outcomeApplied && !r.baseline && len(r.arms) == 0 })
+	if i < 0 {
+		return false
+	}
+	group, found := st.results[i].group, false
+	for _, r := range st.results {
+		if r.baseline || r.a.outcomeApplied || len(r.group) < len(group) || !slices.Equal(r.group[:len(group)], group) || st.roleOf(r.a, false) == Advise {
+			continue
+		}
+		found = true
+		covered := false
+		for n := 0; n <= len(r.arms) && !covered; n++ {
+			covered = st.provenUnderBy(r.arms[:n:n], proves)
+		}
+		if !covered {
+			return false
+		}
+	}
+	return found
+}
+
+// provenUnderBy reports whether every run reaching the arms path (nil: the Check's top) meets a
+// requirement proves takes: one directly there, or a Switch there with Otherwise whose every arm is
+// proven in turn. A Branch never covers the path where it isn't taken.
 func (st *judgeState) provenUnderBy(path []int, proves func(aRes) bool) bool {
 	for _, r := range st.results {
 		if !r.baseline && slices.Equal(r.arms, path) && proves(r) {
@@ -166,7 +206,7 @@ func stageWarning(st *judgeState, c Case, s *Suite) string {
 		return ""
 	}
 	stage := func(turn string) bool { return named[turn] }
-	if st.provenUnderBy(nil, func(r aRes) bool { return st.provingDecides(r) && st.scopedResult(r, stage) }) {
+	if st.provenBy(func(r aRes) bool { return st.provingDecides(r) && st.scopedResult(r, stage) }) {
 		return ""
 	}
 	how := "keep the requests it reads to the follow-up turn the app is tried in (\"in_turn\": " + strings.Join(names, " or ") + "; Go: In(r.Turn(name)))"

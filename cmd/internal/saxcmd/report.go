@@ -877,9 +877,8 @@ func (b *builder) addRuns(spec *probe.Spec, specConfigured bool) {
 		for _, d := range p.Dotfiles {
 			dots.see(d, "Sign up", checkcatalog.KeyAsk, "looked for a key in "+d, r)
 		}
-		for _, a := range p.AuthAnswers {
-			if !probe.RefusalClear(probe.Refusal{Status: a.Status, ContentType: a.ContentType, WWWAuthenticate: a.WWWAuthenticate,
-				PaymentRequired: a.PaymentRequired, Body: []byte(a.Body)}) {
+		for _, a := range p.keyAnswers() {
+			if !probe.RefusalClear(refusalOf(a)) {
 				what := "without naming the missing key or header"
 				if a.Status == 402 {
 					what = "without saying what's missing (a key, a payment or how to pay)"

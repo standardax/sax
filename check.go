@@ -143,6 +143,10 @@ type Assertion struct {
 	// delivJudged are the deliverables whose last run it judges (a deliverable's judge, Not, Either
 	// and Both of one): faultsOf reads whether sax ended it.
 	delivJudged []bundle.Deliverable
+	// outcomeApplied marks the requirement sax itself adds to an outcome check (outcomeAppliedA):
+	// a guard on the run, not the author's evidence, so validate never asks it to fail on an
+	// empty record. Only sax sets it, so a requirement given the same name is validated as any other.
+	outcomeApplied bool
 	// untied says how the assertion could prove a case with an exercise without being tied to the
 	// exercise's input, for the config's load to refuse (exerciseTies).
 	untied untied

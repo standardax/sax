@@ -67,8 +67,7 @@ func (o *TaskOutcome) Check(t *sax.T, r *sax.Record, advise bool) {
 		applied := 0
 		runAll(t, env{r: r, outcome: &outcomeRun{advise: advise, applied: &applied, gate: !o.probe, noted: map[string]bool{}}}, o.body)
 		if !advise {
-			n := applied
-			t.Require(sax.Custom(OutcomeAppliedName, func(*sax.Record) bool { return n > 0 }).As(OutcomeAppliedName).Decides())
+			t.Require(saxhook.OutcomeApplied(OutcomeAppliedName, applied > 0).(sax.Assertion))
 		}
 	})
 }

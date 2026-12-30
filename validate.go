@@ -830,6 +830,17 @@ func localFindings(c Case) []string {
 	return out
 }
 
+// switchFindings refuses each Switch of the case's Check without an Otherwise.
+func switchFindings(c Case, base *judgeState) []string {
+	var out []string
+	for _, sw := range base.switches {
+		if !sw.hasOtherwise {
+			out = append(out, fmt.Sprintf("%s: %s: a Switch without Otherwise (Otherwise(nil) says \"no requirement\": a run that takes it, with nothing else of the Check deciding, decides nothing and is incomplete)", c.ID, loc(sw.file, sw.line)))
+		}
+	}
+	return out
+}
+
 func validateCase(c Case, s *Suite, judges *judgeEngine) (out, needs, warns []string, judged bool) {
 	e := &proofEnv{c: c, repo: s.repoDir(c.World.Repo), bls: s.baselineChecks(), p: &s.product}
 	base := e.judgeFake(newFake(e.repo))
@@ -842,13 +853,12 @@ func validateCase(c Case, s *Suite, judges *judgeEngine) (out, needs, warns []st
 		out = append(out, fmt.Sprintf("%s: on the empty record the Check reaches no assertion and no Branch or Switch (an early return before them?), so a run decides nothing and is incomplete: assert first, or put the assertions under a Branch", c.ID))
 	}
 
-	for _, sw := range base.switches {
-		if !sw.hasOtherwise {
-			out = append(out, fmt.Sprintf("%s: %s: a Switch without Otherwise (Otherwise(nil) says \"no requirement\": a run that takes it, with nothing else of the Check deciding, decides nothing and is incomplete)", c.ID, loc(sw.file, sw.line)))
-		}
-	}
+	out = append(out, switchFindings(c, base)...)
 
 	for i, r := range base.results {
+		if r.a.outcomeApplied { // sax's own: the outcome's checks beside it are what must prove something
+			continue
+		}
 		if r.out.panicked != "" {
 			// A Check, condition or assertion that panics on the empty record fails every run.
 			out = append(out, fmt.Sprintf("%s: %spanics on the empty record (%s): %s", c.ID, where(r), r.out.panicked, r.a.desc))

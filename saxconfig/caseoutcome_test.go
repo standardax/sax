@@ -6,6 +6,8 @@ import (
 
 	"github.com/standardax/sax"
 	"github.com/standardax/sax/internal/runfiles"
+	"github.com/standardax/sax/internal/saxhook"
+	"github.com/standardax/sax/internal/verdict"
 	"github.com/standardax/sax/saxtest"
 )
 
@@ -124,5 +126,77 @@ func TestCaseOutcomeRefused(t *testing.T) {
 	// State and drive variables are values the answer may depend on.
 	if _, err := withCaseOutcome(t, `{`+d+`, "checks": [{"require": {"exists": {"from": "deliverable_last", "output": {"contains": {"state": "note_id"}}}}}]}`, ""); err != nil {
 		t.Errorf("state: %v", err)
+	}
+}
+
+// validate accepts a case's outcome whose own checks prove the task, unconditional or not: the
+// requirement sax adds (OutcomeAppliedName) is never the author's to prove. The outcome's own
+// checks are still validated, one the author gives that requirement's name included. The warning
+// that a path is never proven stays for an outcome that can decide without its proof, and only
+// there: a run none of its checks applied to fails.
+func TestCaseOutcomeValidates(t *testing.T) {
+	const (
+		printed  = `{"require": {"exists": {"from": "last_run", "output": {"contains": "n_1"}}}}`
+		judged   = `{"require": {"judge": "It prints the note's ID."}}`
+		noError  = `{"never": {"exists": {"from": "last_run", "output": {"contains": "Traceback"}}}}`
+		vacuous  = `{"require": {"not": {"exists": {"from": "last_run", "output": {"contains": "Traceback"}}}}}`
+		sameName = `{"require": {"as": "` + OutcomeAppliedName + `", "not": {"exists": {"from": "last_run", "output": {"contains": "Traceback"}}}}}`
+		replied  = `{"require": {"exists": {"replies": {"text": {"contains": "done"}}}}}`
+		ran      = `{"exists": "last_run"}`
+		right    = `{"exists": {"from": "last_run", "output": {"contains": "n_1"}}}`
+		holds    = "the requirement holds on an empty record"
+		gap      = "no check proves the task was done on every path"
+	)
+	for _, tc := range []struct{ name, checks, finding, warning string }{
+		{"code", printed, "", ""},
+		{"judged", judged, "", ""},
+		{"code and a constraint", printed + `, ` + noError, "", ""},
+		{"a when", `{"when": ` + ran + `, "checks": [` + printed + `]}`, "", ""},
+		{"a judged when", `{"when": ` + ran + `, "checks": [` + judged + `]}`, "", ""},
+		{"a when in a when", `{"when": ` + ran + `, "checks": [` + noError + `, {"when": ` + right + `, "checks": [` + judged + `]}]}`, "", gap},
+		{"a switch", `{"switch": [{"when": ` + ran + `, "checks": [` + printed + `]}, {"otherwise": [` + printed + `]}]}`, "", ""},
+		{"a switch, nothing otherwise", `{"switch": [{"when": ` + ran + `, "checks": [` + printed + `]}, {"otherwise": null}]}`, "", ""},
+		{"a switch, no otherwise", `{"switch": [{"when": ` + ran + `, "checks": [` + printed + `]}]}`, "a Switch without Otherwise", ""},
+		{"a second when that proves nothing", `{"when": ` + ran + `, "checks": [` + printed + `]}, {"when": {"exists": {"replies": {}}}, "checks": [` + replied + `]}`, "", gap},
+		{"a vacuous requirement", printed + `, ` + vacuous, "/cases/0/outcome/checks/1/require: " + holds, ""},
+		{"a vacuous requirement with sax's name", printed + `, ` + sameName, "/cases/0/outcome/checks/1/require: " + holds, ""},
+		{"a vacuous requirement in a when", printed + `, {"when": ` + ran + `, "checks": [` + vacuous + `]}`, "the requirement holds whenever", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, err := withCaseOutcome(t, `{"deliverable": {"file": "report.py"}, `+strings.ReplaceAll(lastRun, "payout.py", "report.py")+`, "checks": [`+tc.checks+`]}`, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Join(saxtest.Findings(c.Suite), "\n"); (tc.finding == "") != (got == "") || !strings.Contains(got, tc.finding) || strings.Contains(got, "outcome.go") {
+				t.Errorf("findings:\n%s\nwant %q", got, tc.finding)
+			}
+			got := ""
+			for _, w := range c.Warnings {
+				if strings.HasPrefix(w.Message, "no check proves") {
+					got = w.Message
+				}
+			}
+			if (tc.warning == "") != (got == "") || !strings.HasPrefix(got, tc.warning) {
+				t.Errorf("warning %q, want %q", got, tc.warning)
+			}
+			if tc.warning == "" {
+				// Nothing warned: a run that did nothing fails, rather than going ungraded.
+				cs, _ := c.Case("use/note")
+				v := saxhook.Case(cs, c.Suite).Judge(func(*sax.Fake) {}, nil)
+				verdict.Settle(&v, verdict.RecordFacts{})
+				if v.State != verdict.StateFail {
+					t.Errorf("a run that did nothing settles %s (%s)", v.State, v.StateWhy)
+				}
+			}
+		})
+	}
+	// A requirement of the case's checks can't take the name to escape it either.
+	src := strings.Replace(base, "CHECKS", `[{"require": {"exists": {"requests": {"to": "@notes", "ok": true}}}}, `+strings.ReplaceAll(sameName, `"from": "last_run"`, `"commands": {}`)+`]`, 1)
+	c, err := Parse([]byte(src), "/suite/vendor.json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(saxtest.Findings(c.Suite), "\n"); !strings.Contains(got, "/cases/0/checks/1/require: "+holds) {
+		t.Errorf("findings:\n%s", got)
 	}
 }
