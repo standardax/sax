@@ -66,8 +66,8 @@ sax's internals ([internals](../internals/README.md)).
 ## Reference
 
 - [flags](flags.md): every command's flags, generated from `Main`'s flag sets (`go generate ./...`).
-- [schemas](schemas.md): every field of `record.json`, `verdict.json`, `selection.json`, `classification.json` and
-  `report -runs`' lines, generated from the `results` package.
+- [schemas](schemas.md): every field of `record.json`, `verdict.json`, `selection.json`, `classification.json`,
+  `report.json` and `report -runs`' lines, generated from the `results` package.
 - [the run folder](results.md): `selection.json`, the suite's revision, the `results` package.
 - [running cases](running.md): selections, repeats, budgets, refusals, `Exclusive`.
 - [running on a remote Docker host](remote-docker.md): the Docker backend against another machine's daemon.

@@ -76,3 +76,24 @@ func TestSchemaFieldsDocumented(t *testing.T) {
 		t.Errorf("only %d fields lack a description now: lower undocumentedFields to %d", n, n)
 	}
 }
+
+// TestReportSchemaRendered checks that report.json's top-level and nested types (including Stage,
+// whose MarshalJSON only normalizes nil slices) render as field tables under their results aliases.
+func TestReportSchemaRendered(t *testing.T) {
+	b, err := renderSchemas(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	for _, want := range []string{"## report.json\n", "### `results.Stage`\n", "### `results.Summary`\n", "### `results.Preflight`\n"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("schemas.md missing %q", want)
+		}
+	}
+	if strings.Contains(s, "results.Stage.MarshalJSON") {
+		t.Error("results.Stage rendered as MarshalJSON instead of its struct fields")
+	}
+	if strings.Contains(s, "### `runfiles.") {
+		t.Error("schemas.md has an unaliased runfiles type heading; alias it in package results")
+	}
+}

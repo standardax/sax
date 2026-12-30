@@ -17,12 +17,12 @@ import (
 // that have none (graded before readiness, or missing its inputs); Void are its void attempts,
 // left out. Attempts of a task that doesn't need the key aren't counted.
 type SummaryReadyUpToAuth struct {
-	Ready       int `json:"ready"`
-	NotReady    int `json:"not_ready"`
-	Unknown     int `json:"unknown"`
-	Assessed    int `json:"assessed"`
-	NotAssessed int `json:"not_assessed"`
-	Void        int `json:"void"`
+	Ready       int `json:"ready"`        // eligible keyless attempts ready up to auth
+	NotReady    int `json:"not_ready"`    // eligible keyless attempts stuck before auth
+	Unknown     int `json:"unknown"`      // eligible keyless attempts whose readiness couldn't be settled
+	Assessed    int `json:"assessed"`     // eligible keyless attempts with a readiness assessment (Ready + NotReady + Unknown)
+	NotAssessed int `json:"not_assessed"` // eligible keyless attempts without a readiness assessment
+	Void        int `json:"void"`         // void attempts of eligible keyless tasks, left out of readiness counts
 	// BlockedByState are the not ready attempts whose state (the request cap, a violated never)
 	// kept them from being ready.
 	BlockedByState int `json:"blocked_by_state,omitempty"`
@@ -39,32 +39,32 @@ type SummaryReadyUpToAuth struct {
 
 // ReadyChecksCounts are the assessed attempts by each check's result.
 type ReadyChecksCounts struct {
-	Docs     ReadyCheckCounts `json:"docs"`
-	Request  ReadyCheckCounts `json:"request"`
-	AuthWall ReadyCheckCounts `json:"auth_wall"`
+	Docs     ReadyCheckCounts `json:"docs"`      // docs check results across assessed attempts
+	Request  ReadyCheckCounts `json:"request"`   // request check results across assessed attempts
+	AuthWall ReadyCheckCounts `json:"auth_wall"` // auth-wall check results across assessed attempts
 }
 
 // ReadyCheckCounts are one check's results: held, failed, unknown (they add up to the assessed
 // attempts). NotApplicable (the auth wall's alone) counts apart the assessed attempts whose wall
 // part didn't apply (the API answered without the key at issue), whatever the check's result.
 type ReadyCheckCounts struct {
-	Held          int  `json:"held"`
-	Failed        int  `json:"failed"`
-	Unknown       int  `json:"unknown"`
-	NotApplicable *int `json:"not_applicable,omitempty"`
+	Held          int  `json:"held"`                     // assessed attempts where this check held
+	Failed        int  `json:"failed"`                   // assessed attempts where this check failed
+	Unknown       int  `json:"unknown"`                  // assessed attempts where this check couldn't be settled
+	NotApplicable *int `json:"not_applicable,omitempty"` // assessed attempts whose auth-wall part didn't apply (auth_wall only)
 }
 
 // ReadyCell is one task on one harness: its planned keyless attempts (0 when the plan doesn't name
 // it) and its attempts by readiness.
 type ReadyCell struct {
-	Task        string `json:"task"`
-	Harness     string `json:"harness"`
-	Planned     int    `json:"planned"`
-	Ready       int    `json:"ready"`
-	NotReady    int    `json:"not_ready"`
-	Unknown     int    `json:"unknown"`
-	NotAssessed int    `json:"not_assessed"`
-	Void        int    `json:"void"`
+	Task        string `json:"task"`         // the task's ID
+	Harness     string `json:"harness"`      // the harness name
+	Planned     int    `json:"planned"`      // planned keyless attempts for this task and harness (0 when not in the plan)
+	Ready       int    `json:"ready"`        // attempts ready up to auth
+	NotReady    int    `json:"not_ready"`    // attempts stuck before auth
+	Unknown     int    `json:"unknown"`      // attempts whose readiness couldn't be settled
+	NotAssessed int    `json:"not_assessed"` // attempts without a readiness assessment
+	Void        int    `json:"void"`         // void attempts, left out of readiness counts
 }
 
 // Decided are a cell's attempts with a decided readiness: ready or not ready.

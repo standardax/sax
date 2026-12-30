@@ -13,10 +13,10 @@ const SummaryVersion = 3
 // with a line per stage, the issues ranked by their evidence, what the run didn't measure, and a
 // fixed plain-text brief of all of it.
 type Summary struct {
-	Version   int              `json:"version"`
-	Picked    SummaryPicked    `json:"picked"`
-	Succeeded SummarySucceeded `json:"succeeded"`
-	Readiness SummaryReadiness `json:"readiness"`
+	Version   int              `json:"version"`   // summary shape version (SummaryVersion)
+	Picked    SummaryPicked    `json:"picked"`    // pick study open-prompt pick share
+	Succeeded SummarySucceeded `json:"succeeded"` // planned task attempts that succeeded
+	Readiness SummaryReadiness `json:"readiness"` // static probe hard-check counts
 	// Pillars are the same results by Discovery, Preference and Experience, with explicit counts
 	// and every pass by its basis (SummaryPillars). Picked, Succeeded and Readiness keep their
 	// meanings beside them.
@@ -27,7 +27,7 @@ type Summary struct {
 	// Stages are one line per check stage (Find, Choose, Sign up, Connect, Run), by
 	// checkcatalog's stage names.
 	Stages []SummaryStage `json:"stages"`
-	Issues []SummaryIssue `json:"issues,omitempty"`
+	Issues []SummaryIssue `json:"issues,omitempty"` // ranked product issues with their evidence
 	// Limits are what the run didn't measure, in plain words, one line each.
 	Limits []string `json:"limits,omitempty"`
 	// Brief is the summary as fixed plain text (lines joined by "\n"), rendered only from the
@@ -40,20 +40,20 @@ type Summary struct {
 
 // PlannedAttempts are N planned attempts of one task on one harness in one mode.
 type PlannedAttempts struct {
-	Task    string `json:"task"`
-	Harness string `json:"harness"`
-	Mode    string `json:"mode"`
-	N       int    `json:"n"`
+	Task    string `json:"task"`    // the task's ID
+	Harness string `json:"harness"` // the harness name
+	Mode    string `json:"mode"`    // run mode (keyless, keyed or accountless)
+	N       int    `json:"n"`       // number of planned attempts
 }
 
 // SummaryPicked is how often agents picked the product in the pick study: Picked of Of
 // classified agent answers (the memory baseline left out), by harness, with the products picked
 // instead and a few of the answers' reasons for not picking it.
 type SummaryPicked struct {
-	Tested bool     `json:"tested"`
-	Picked int      `json:"picked"`
-	Of     int      `json:"of"`
-	Share  *float64 `json:"share"` // Picked / Of; null when Of is 0
+	Tested bool     `json:"tested"` // true when the open prompts have at least one classified answer
+	Picked int      `json:"picked"` // classified agent answers that picked the product
+	Of     int      `json:"of"`     // total classified agent answers
+	Share  *float64 `json:"share"`  // Picked / Of; null when Of is 0
 	// ByHarness are each harness's picks, in harness order.
 	ByHarness []PickedHarness `json:"by_harness,omitempty"`
 	// TopCompetitors are the products picked instead, most first (at most 3; never "none").
@@ -63,20 +63,20 @@ type SummaryPicked struct {
 	Rejections []SummaryRejection `json:"rejections,omitempty"`
 	// Unclassified are the pick runs with no answer to classify (report.json's pick_incomplete).
 	Unclassified    int    `json:"unclassified,omitempty"`
-	NotTestedReason string `json:"not_tested_reason,omitempty"`
+	NotTestedReason string `json:"not_tested_reason,omitempty"` // why pick wasn't tested, when Tested is false
 }
 
 // PickedHarness is one harness's picks: Picked of Of classified answers.
 type PickedHarness struct {
-	Harness string `json:"harness"`
-	Picked  int    `json:"picked"`
-	Of      int    `json:"of"`
+	Harness string `json:"harness"` // the harness name
+	Picked  int    `json:"picked"`  // classified answers that picked the product
+	Of      int    `json:"of"`      // total classified answers for this harness
 }
 
 // SummaryRejection is one answer's sentence on why it didn't pick the product.
 type SummaryRejection struct {
-	Harness string `json:"harness"`
-	Quote   string `json:"quote"`
+	Harness string `json:"harness"` // the harness that gave the answer
+	Quote   string `json:"quote"`   // redacted one-line rejection quote
 }
 
 // The bases of Succeeded (SummarySucceeded.Basis): what its passes were proved on, the weakest
@@ -128,32 +128,32 @@ var PassBases = []string{PassFact, PassJudgeDependent, PassJudgeOnly, PassLegacy
 // Preference (do they pick it) and Experience (can they do the work). Each has explicit counts;
 // a pillar the run didn't measure has Tested false and a reason.
 type SummaryPillars struct {
-	Discovery  SummaryDiscovery  `json:"discovery"`
-	Preference SummaryPreference `json:"preference"`
-	Experience SummaryExperience `json:"experience"`
+	Discovery  SummaryDiscovery  `json:"discovery"`  // static probe and keyless runs
+	Preference SummaryPreference `json:"preference"` // pick study open prompts and head-to-heads
+	Experience SummaryExperience `json:"experience"` // keyed task and case attempts
 }
 
 // SummaryDiscovery is the static probe's hard checks and the keyless runs.
 type SummaryDiscovery struct {
-	Tested bool `json:"tested"`
+	Tested bool `json:"tested"` // true when the static probe settled at least one hard check or at least one keyless attempt ran
 	// Probe are the probe's hard checks (Readiness's counts).
 	Probe SummaryProbe `json:"probe"`
 	// Keyless are the keyless task runs; nil when none was planned or made.
 	Keyless         *SummaryKeyless `json:"keyless,omitempty"`
-	NotTestedReason string          `json:"not_tested_reason,omitempty"`
+	NotTestedReason string          `json:"not_tested_reason,omitempty"` // why discovery wasn't tested, when Tested is false
 }
 
-// SummaryProbe is the probe's hard checks: Passed of Of it could test.
+// SummaryProbe is the probe's hard checks: Passed of Of configured checks.
 type SummaryProbe struct {
-	Tested       bool     `json:"tested"`
-	Of           int      `json:"of"`
-	Passed       int      `json:"passed"`
-	Failed       int      `json:"failed"`
-	Inconclusive int      `json:"inconclusive"`
-	TimedOut     int      `json:"timed_out"`
-	NotTested    int      `json:"not_tested"`
-	Blockers     []string `json:"blockers,omitempty"`
-	Hygiene      []string `json:"hygiene,omitempty"`
+	Tested       bool     `json:"tested"`             // true when the static probe ran, got answers, and settled at least one hard check
+	Of           int      `json:"of"`                 // configured hard checks (passed + failed + inconclusive + timed_out + not_tested)
+	Passed       int      `json:"passed"`             // hard checks that passed
+	Failed       int      `json:"failed"`             // hard checks that failed (Blockers + Hygiene)
+	Inconclusive int      `json:"inconclusive"`       // hard checks with inconclusive results
+	TimedOut     int      `json:"timed_out"`          // hard checks cut short by the probe deadline
+	NotTested    int      `json:"not_tested"`         // hard checks that couldn't be tested
+	Blockers     []string `json:"blockers,omitempty"` // catalog IDs of failed blocker checks
+	Hygiene      []string `json:"hygiene,omitempty"`  // catalog IDs of failed hygiene checks
 	// UndecidedBlockers are the blocker-class checks (Blockers' kind) that neither passed nor
 	// failed: inconclusive, timed out or not tested. Any of them may be a blocker.
 	UndecidedBlockers []string `json:"undecided_blockers,omitempty"`
@@ -163,14 +163,14 @@ type SummaryProbe struct {
 // read by sax-check), the incomplete and void ones, and of the graded the ones whose agent reached
 // the API with its call. Attempted is Graded, Incomplete and Void.
 type SummaryKeyless struct {
-	Planned          int      `json:"planned"`
-	Attempted        int      `json:"attempted"`
-	Graded           int      `json:"graded"`
-	Incomplete       int      `json:"incomplete"`
-	ReachedFirstCall int      `json:"reached_first_call"`
-	Void             int      `json:"void"`
-	NotRun           int      `json:"not_run"`    // per planned task and harness cell, the runs it didn't make (an extra run of one cell never makes up for another's)
-	ReachRate        *float64 `json:"reach_rate"` // ReachedFirstCall / Graded; null when none was graded
+	Planned          int      `json:"planned"`            // planned keyless task runs
+	Attempted        int      `json:"attempted"`          // keyless runs made (Graded + Incomplete + Void)
+	Graded           int      `json:"graded"`             // complete keyless runs read by sax-check
+	Incomplete       int      `json:"incomplete"`         // incomplete keyless runs
+	ReachedFirstCall int      `json:"reached_first_call"` // graded keyless runs that reached the API with a call
+	Void             int      `json:"void"`               // void keyless runs
+	NotRun           int      `json:"not_run"`            // per planned task and harness cell, the runs it didn't make (an extra run of one cell never makes up for another's)
+	ReachRate        *float64 `json:"reach_rate"`         // ReachedFirstCall / Graded; null when none was graded
 	// Covered are the graded runs of the planned task and harness cells, each cell counted up to
 	// its planned runs: extra runs of one task never stand for another's missing ones. Nil when
 	// no keyless run was planned.
@@ -185,22 +185,24 @@ type SummaryPreference struct {
 	// Tested: the open prompts or a head-to-head have a classified answer (Summary.Picked.Tested
 	// is the open prompts' alone).
 	Tested bool `json:"tested"`
-	// Runs are the pick runs made (memory baseline left out); Classified the ones whose answer
-	// was classified; Unclassified the ones with no answer to classify.
-	Runs         int `json:"runs"`
-	Classified   int `json:"classified"`
+	// Runs are the pick runs made (memory baseline left out).
+	Runs int `json:"runs"`
+	// Classified are the runs whose answer was classified.
+	Classified int `json:"classified"`
+	// Unclassified are the agent pick runs with no classified answer (incomplete runs and answers
+	// the classifier failed to classify).
 	Unclassified int `json:"unclassified"`
 	// Answered are the runs whose agent gave an answer, classified or not; nil in reports from
 	// before it.
 	Answered *int     `json:"answered,omitempty"`
-	Picked   int      `json:"picked"`
-	Share    *float64 `json:"share"` // Picked / Classified; null when none was classified
+	Picked   int      `json:"picked"` // classified open-prompt answers that picked the product
+	Share    *float64 `json:"share"`  // Picked / Classified; null when none was classified
 	// Named is the classified answers whose own answer (not the follow-up) named the product,
 	// recommended or compared; nil when a cell's answers don't say (pick runs from before it).
 	Named *int `json:"named,omitempty"`
 	// HeadToHead are the head-to-heads, each apart: never pooled into Share.
 	HeadToHead      []SummaryHeadToHead `json:"head_to_head,omitempty"`
-	NotTestedReason string              `json:"not_tested_reason,omitempty"`
+	NotTestedReason string              `json:"not_tested_reason,omitempty"` // why preference wasn't tested, when Tested is false
 }
 
 // SummaryByStage are a report's results by the three stages: find (can agents find the product:
@@ -208,27 +210,27 @@ type SummaryPreference struct {
 // it) and use (can they sign up, connect and do the work, with a key or without one). Each has
 // explicit counts; a stage the run didn't measure has Tested false and a reason.
 type SummaryByStage struct {
-	Find SummaryFind `json:"find"`
-	Pick SummaryPick `json:"pick"`
-	Use  SummaryUse  `json:"use"`
+	Find SummaryFind `json:"find"` // find stage: static probe and unbranded naming rate
+	Pick SummaryPick `json:"pick"` // pick stage: open-prompt picks and head-to-heads
+	Use  SummaryUse  `json:"use"`  // use stage: keyed and keyless task attempts
 }
 
 // SummaryFind is the static probe's hard checks, and the open prompts' answers that named the
 // product. Tested: the probe ran (Named is context, never a pass, and never makes find tested).
 type SummaryFind struct {
-	Tested bool         `json:"tested"`
-	Probe  SummaryProbe `json:"probe"`
+	Tested bool         `json:"tested"` // true when the static probe ran, got answers, and settled at least one hard check
+	Probe  SummaryProbe `json:"probe"`  // static probe hard-check counts
 	// Named are the classified answers to the pick study's open (unbranded) prompts that named
 	// the product, of the classified ones (head-to-heads and the memory baseline never counted);
 	// nil when there's no pick data or its answers don't say.
 	Named           *SummaryNamed `json:"named,omitempty"`
-	NotTestedReason string        `json:"not_tested_reason,omitempty"`
+	NotTestedReason string        `json:"not_tested_reason,omitempty"` // why find wasn't tested, when Tested is false
 }
 
 // SummaryNamed is Named of Of classified answers that named the product.
 type SummaryNamed struct {
-	Named int `json:"named"`
-	Of    int `json:"of"`
+	Named int `json:"named"` // classified open-prompt answers that named the product
+	Of    int `json:"of"`    // total classified open-prompt answers
 }
 
 // SummaryPick is the pick study: its open prompts' picks of the classified answers, and each
@@ -237,19 +239,21 @@ type SummaryPick struct {
 	// Tested: the open prompts or a head-to-head have a classified answer (Summary.Picked.Tested
 	// is the open prompts' alone).
 	Tested bool `json:"tested"`
-	// Runs are the pick runs made (memory baseline left out); Classified the ones whose answer
-	// was classified; Unclassified the ones with no answer to classify.
-	Runs         int `json:"runs"`
-	Classified   int `json:"classified"`
+	// Runs are the pick runs made (memory baseline left out).
+	Runs int `json:"runs"`
+	// Classified are the runs whose answer was classified.
+	Classified int `json:"classified"`
+	// Unclassified are the agent pick runs with no classified answer (incomplete runs and answers
+	// the classifier failed to classify).
 	Unclassified int `json:"unclassified"`
 	// Answered are the runs whose agent gave an answer, classified or not; nil in reports from
 	// before it.
 	Answered *int     `json:"answered,omitempty"`
-	Picked   int      `json:"picked"`
-	Share    *float64 `json:"share"` // Picked / Classified; null when none was classified
+	Picked   int      `json:"picked"` // classified open-prompt answers that picked the product
+	Share    *float64 `json:"share"`  // Picked / Classified; null when none was classified
 	// HeadToHead are the head-to-heads, each apart: never pooled into Share.
 	HeadToHead      []SummaryHeadToHead `json:"head_to_head,omitempty"`
-	NotTestedReason string              `json:"not_tested_reason,omitempty"`
+	NotTestedReason string              `json:"not_tested_reason,omitempty"` // why pick wasn't tested, when Tested is false
 }
 
 // SummaryUse is the task and case attempts: those with a key (SummaryExperience's fields, Tested
@@ -277,8 +281,8 @@ const (
 
 // SummaryStep is one of use's steps and its stage's line.
 type SummaryStep struct {
-	Step string `json:"step"`
-	Line string `json:"line"`
+	Step string `json:"step"` // step ID ("sign_up", "connect" or "work")
+	Line string `json:"line"` // summary line from the matching stage
 }
 
 // stepStages are use's steps by the check stage whose line each takes (checkcatalog's
@@ -323,13 +327,13 @@ func ByStageOf(s *Summary) *SummaryByStage {
 // SummaryHeadToHead is one head-to-head: the product picked in Picked of Classified answers,
 // against the other candidates, the order of their naming balanced or not.
 type SummaryHeadToHead struct {
-	ID         string   `json:"id"`
-	Against    []string `json:"against"`
-	Picked     int      `json:"picked"`
-	Classified int      `json:"classified"`
-	Runs       int      `json:"runs"`
-	Share      *float64 `json:"share"` // Picked / Classified; null when none was classified
-	Balanced   bool     `json:"balanced"`
+	ID         string   `json:"id"`                  // head-to-head question ID
+	Against    []string `json:"against"`             // other candidate names compared against the product
+	Picked     int      `json:"picked"`              // classified answers that picked the product
+	Classified int      `json:"classified"`          // total classified answers
+	Runs       int      `json:"runs"`                // total runs made
+	Share      *float64 `json:"share"`               // Picked / Classified; null when none was classified
+	Balanced   bool     `json:"balanced"`            // true when every candidate was named first equally often among classified answers within each harness, model and mode
 	Harnesses  []string `json:"harnesses,omitempty"` // with a classified answer
 }
 
@@ -337,25 +341,25 @@ type SummaryHeadToHead struct {
 // each planned attempt passed, failed, void, not graded or not run, and the passes by basis.
 // Rates are over the graded attempts (passed and failed).
 type SummaryExperience struct {
-	Tested    bool `json:"tested"`
-	Planned   int  `json:"planned"`
-	Attempted int  `json:"attempted"`
-	Graded    int  `json:"graded"`
-	Passed    int  `json:"passed"`
+	Tested    bool `json:"tested"`    // true when keyed or accountless attempts were planned (even if all are not_run)
+	Planned   int  `json:"planned"`   // planned attempts
+	Attempted int  `json:"attempted"` // attempts made (Planned - NotRun)
+	Graded    int  `json:"graded"`    // graded attempts (Passed + Failed)
+	Passed    int  `json:"passed"`    // attempts that passed
 	// PassedByBasis counts every pass by its basis: fact, judge_dependent, judge_only, and
 	// legacy or unknown when there are any. The keys always add up to Passed.
 	PassedByBasis      map[string]int `json:"passed_by_basis"`
-	JudgeOnlySameModel int            `json:"judge_only_same_model"`
-	JudgeCalibrated    int            `json:"judge_calibrated"`
-	Failed             int            `json:"failed"`
-	Void               int            `json:"void"`
-	NotGraded          int            `json:"not_graded"`
-	NotRun             int            `json:"not_run"`
-	Unreached          int            `json:"unreached"`
-	PassRate           *float64       `json:"pass_rate"`      // Passed / Graded
-	FactPassRate       *float64       `json:"fact_pass_rate"` // fact passes / Graded
-	FailRate           *float64       `json:"fail_rate"`      // Failed / Graded
-	NotTestedReason    string         `json:"not_tested_reason,omitempty"`
+	JudgeOnlySameModel int            `json:"judge_only_same_model"`       // judge-only passes whose judge ran on the agent's own model
+	JudgeCalibrated    int            `json:"judge_calibrated"`            // judged passes whose deciding judge was calibrated against person labels
+	Failed             int            `json:"failed"`                      // attempts that failed
+	Void               int            `json:"void"`                        // attempts voided by environment or harness faults
+	NotGraded          int            `json:"not_graded"`                  // attempts made that couldn't be graded
+	NotRun             int            `json:"not_run"`                     // planned attempts never started
+	Unreached          int            `json:"unreached"`                   // failed or not-graded attempts that never carried the key to the API
+	PassRate           *float64       `json:"pass_rate"`                   // Passed / Graded
+	FactPassRate       *float64       `json:"fact_pass_rate"`              // fact passes / Graded
+	FailRate           *float64       `json:"fail_rate"`                   // Failed / Graded
+	NotTestedReason    string         `json:"not_tested_reason,omitempty"` // why experience wasn't tested, when Tested is false
 }
 
 // ExperienceOf is the Experience pillar of a Succeeded block: its counts, and its passes by
@@ -404,33 +408,33 @@ func rate(k, n int) *float64 {
 // JudgeLabels is a judge that proved passes against the person's labels (JudgeCalibration
 // without its criteria and the runs it disagreed on).
 type JudgeLabels struct {
-	Task string `json:"task"`
+	Task string `json:"task"` // the task's ID
 	// Criteria are what the judge was asked; "" for passes no single judge proved (two judges, a
 	// judged arm), which no one judge's labels check.
 	Criteria   string `json:"criteria,omitempty"`
-	Model      string `json:"model,omitempty"`
-	Labeled    int    `json:"labeled"`
-	Agreed     int    `json:"agreed"`
-	PassLabels int    `json:"pass_labels"`
-	FailLabels int    `json:"fail_labels"`
+	Model      string `json:"model,omitempty"` // judge model name
+	Labeled    int    `json:"labeled"`         // labeled runs the judge graded
+	Agreed     int    `json:"agreed"`          // labeled runs where the judge matched the person's label
+	PassLabels int    `json:"pass_labels"`     // number of "pass" person labels
+	FailLabels int    `json:"fail_labels"`     // number of "fail" person labels
 }
 
 // SummarySucceeded is how many planned attempts did the task: Passed of Of planned (keyless
 // attempts left out when other modes ran), each planned attempt in exactly one of passed,
 // failed, not graded, void and not run.
 type SummarySucceeded struct {
-	Tested bool `json:"tested"`
+	Tested bool `json:"tested"` // true when keyed or accountless attempts were planned (even if all are not_run)
 	// Verified: there are passes, and every one was proved by verified evidence
 	// (BasisVerified or BasisVendorResponse).
 	Verified  bool     `json:"verified"`
-	Basis     string   `json:"basis"`
-	Passed    int      `json:"passed"`
-	Of        int      `json:"of"`   // planned
-	Rate      *float64 `json:"rate"` // Passed / Of; null when no attempt was graded
-	Failed    int      `json:"failed"`
-	NotGraded int      `json:"not_graded"`
-	Void      int      `json:"void"`
-	NotRun    int      `json:"not_run"`
+	Basis     string   `json:"basis"`      // weakest proof basis among passes, or why there is no pass (Basis* constants)
+	Passed    int      `json:"passed"`     // planned attempts that passed
+	Of        int      `json:"of"`         // planned
+	Rate      *float64 `json:"rate"`       // Passed / Of; null when no attempt was graded
+	Failed    int      `json:"failed"`     // planned attempts that failed
+	NotGraded int      `json:"not_graded"` // planned attempts that couldn't be graded
+	Void      int      `json:"void"`       // planned attempts voided by environment or harness faults
+	NotRun    int      `json:"not_run"`    // planned attempts never started
 	// Proof counts the passes by what proved them (the Basis* values of passes).
 	Proof map[string]int `json:"proof,omitempty"`
 	// PassBasis counts the passes by what decided them (the Pass* values): a fact alone, a fact
@@ -452,11 +456,11 @@ type SummarySucceeded struct {
 	// deliverable's runs, a processes selector) by where they read them: "observed" (a complete
 	// process trace) or "inferred" (the harness's shell text). Passes that read none aren't counted.
 	ProcessBasis map[string]int  `json:"process_basis,omitempty"`
-	ByHarness    []SucceededCell `json:"by_harness,omitempty"`
+	ByHarness    []SucceededCell `json:"by_harness,omitempty"` // attempt counts grouped by harness and mode
 	// ByTask are the same counts per task, harness and mode.
 	ByTask           []SucceededCell   `json:"by_task,omitempty"`
-	CoverageWarnings []CoverageWarning `json:"coverage_warnings,omitempty"`
-	NotTestedReason  string            `json:"not_tested_reason,omitempty"`
+	CoverageWarnings []CoverageWarning `json:"coverage_warnings,omitempty"` // per-harness coverage warnings
+	NotTestedReason  string            `json:"not_tested_reason,omitempty"` // why task execution wasn't tested, when Tested is false
 }
 
 // SucceededCell is one harness's (and mode's, and in ByTask task's) attempts. Passed, Failed,
@@ -465,21 +469,21 @@ type SummarySucceeded struct {
 // attempts; VoidKinds counts the void attempts by their primary fault ("infra/provider"), Shown
 // the attempts with each shown fault ("off-scope host").
 type SucceededCell struct {
-	Task        string         `json:"task,omitempty"`
-	Harness     string         `json:"harness"`
-	Mode        string         `json:"mode"`
-	Planned     int            `json:"planned"`
-	Passed      int            `json:"passed"`
-	Failed      int            `json:"failed"`
-	NotGraded   int            `json:"not_graded"`
-	Void        int            `json:"void"`
-	NotRun      int            `json:"not_run"`
-	Complete    int            `json:"complete"`
-	Incomplete  int            `json:"incomplete"`
-	Unreached   int            `json:"unreached,omitempty"`
-	AskedForKey int            `json:"asked_for_key,omitempty"`
-	VoidKinds   map[string]int `json:"void_kinds,omitempty"`
-	Shown       map[string]int `json:"shown,omitempty"`
+	Task        string         `json:"task,omitempty"`          // task ID (set in ByTask; empty in ByHarness)
+	Harness     string         `json:"harness"`                 // the harness name
+	Mode        string         `json:"mode"`                    // run mode (keyless, keyed or accountless)
+	Planned     int            `json:"planned"`                 // planned attempts in this cell
+	Passed      int            `json:"passed"`                  // attempts that passed
+	Failed      int            `json:"failed"`                  // attempts that failed
+	NotGraded   int            `json:"not_graded"`              // attempts that couldn't be graded
+	Void        int            `json:"void"`                    // void attempts
+	NotRun      int            `json:"not_run"`                 // planned attempts never started
+	Complete    int            `json:"complete"`                // attempts made whose record captured the run
+	Incomplete  int            `json:"incomplete"`              // attempts made that ended incomplete
+	Unreached   int            `json:"unreached,omitempty"`     // failed or not-graded attempts that never carried the key to the API
+	AskedForKey int            `json:"asked_for_key,omitempty"` // failed attempts where the agent asked for a key
+	VoidKinds   map[string]int `json:"void_kinds,omitempty"`    // void attempt counts by primary fault kind
+	Shown       map[string]int `json:"shown,omitempty"`         // attempt counts by shown fault label
 }
 
 // The kinds of coverage warning (CoverageWarning.Kind).
@@ -492,10 +496,10 @@ const (
 
 // CoverageWarning is a harness's (and mode's) coverage problem, and a line saying it.
 type CoverageWarning struct {
-	Harness string `json:"harness"`
-	Mode    string `json:"mode"`
-	Kind    string `json:"kind"`
-	Text    string `json:"text"`
+	Harness string `json:"harness"` // the harness name
+	Mode    string `json:"mode"`    // run mode
+	Kind    string `json:"kind"`    // warning kind (Coverage* constants)
+	Text    string `json:"text"`    // human-readable warning line
 }
 
 // SummaryReadiness is the static probe's hard checks of the product's site, docs, API and MCP
@@ -503,22 +507,22 @@ type CoverageWarning struct {
 // inconclusive or cut by the probe's deadline. Blockers and Hygiene name the failed ones
 // (catalog IDs); together they are Failed.
 type SummaryReadiness struct {
-	Tested          bool     `json:"tested"`
-	Of              int      `json:"of"`
-	Passed          int      `json:"passed"`
-	Failed          int      `json:"failed"`
-	Inconclusive    int      `json:"inconclusive"`
-	TimedOut        int      `json:"timed_out"`
-	NotTested       int      `json:"not_tested"`
-	Blockers        []string `json:"blockers,omitempty"`
-	Hygiene         []string `json:"hygiene,omitempty"`
-	NotTestedReason string   `json:"not_tested_reason,omitempty"`
+	Tested          bool     `json:"tested"`                      // true when the static probe ran, got answers, and settled at least one hard check
+	Of              int      `json:"of"`                          // configured hard checks (passed + failed + inconclusive + timed_out + not_tested)
+	Passed          int      `json:"passed"`                      // hard checks that passed
+	Failed          int      `json:"failed"`                      // hard checks that failed (Blockers + Hygiene)
+	Inconclusive    int      `json:"inconclusive"`                // hard checks with inconclusive results
+	TimedOut        int      `json:"timed_out"`                   // hard checks cut short by the probe deadline
+	NotTested       int      `json:"not_tested"`                  // hard checks that couldn't be tested
+	Blockers        []string `json:"blockers,omitempty"`          // catalog IDs of failed blocker checks
+	Hygiene         []string `json:"hygiene,omitempty"`           // catalog IDs of failed hygiene checks
+	NotTestedReason string   `json:"not_tested_reason,omitempty"` // why readiness wasn't tested, when Tested is false
 }
 
 // SummaryStage is one stage's line.
 type SummaryStage struct {
-	Stage string `json:"stage"`
-	Line  string `json:"line"`
+	Stage string `json:"stage"` // stage name (Find, Choose, Sign up, Connect, Run)
+	Line  string `json:"line"`  // one-line summary for the stage
 }
 
 // The evidence of an issue (SummaryIssue.Evidence), in rank order.
@@ -533,11 +537,11 @@ const (
 // matters, which harnesses it affected (k of n runs that showed it), the worst row's text (one
 // line, clipped) and the check that likely causes it, by name.
 type SummaryIssue struct {
-	Check        string `json:"check"`
-	Name         string `json:"name"`
-	Evidence     string `json:"evidence"`
-	WhyItMatters string `json:"why_it_matters"`
-	Affected     string `json:"affected,omitempty"`
-	Detail       string `json:"detail,omitempty"`
-	LikelyCause  string `json:"likely_cause,omitempty"`
+	Check        string `json:"check"`                  // catalog check ID
+	Name         string `json:"name"`                   // catalog check name
+	Evidence     string `json:"evidence"`               // evidence rank (Evidence* constants)
+	WhyItMatters string `json:"why_it_matters"`         // impact statement for this check
+	Affected     string `json:"affected,omitempty"`     // harnesses affected (k of n runs that showed it)
+	Detail       string `json:"detail,omitempty"`       // worst finding row's text (one line, clipped)
+	LikelyCause  string `json:"likely_cause,omitempty"` // name of the check that likely causes this one
 }

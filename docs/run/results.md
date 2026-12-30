@@ -7,7 +7,7 @@ transcripts (`turns/`), the snapshots (`start/`, `snap/`), the proxy's output (`
 of `-run-dir`; `pick` writes `pick.json`, `fix` writes `fix.json` when it ends (and `fix.partial.json`, the same
 fields so far with `"partial": true`, after each of its runs until then), and a folder whose runs spend on the product keeps
 `vendor-spend.json`. Every field of record.json, verdict.json, selection.json, classification.json, judgments.json,
-pick.json, fix.json and vendor-spend.json, and of `report -runs` lines and processes.jsonl's, is in [schemas](schemas.md); package `results`
+pick.json, fix.json, vendor-spend.json and report.json, and of `report -runs` lines and processes.jsonl's, is in [schemas](schemas.md); package `results`
 has a Go type for each. What each file is for: `judgments.json` in [judged assertions](../author/judged.md),
 `pick.json` in [pick studies](../author/pick-studies.md), `fix.json` in [fix](../improve/fix.md) and
 `vendor-spend.json` in [guards and spending](../author/guards-and-spending.md).
