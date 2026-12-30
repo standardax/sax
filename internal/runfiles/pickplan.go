@@ -29,13 +29,13 @@ type PickCoverage struct {
 	Runs       int    `json:"runs"`                   // the runs made
 	Classified int    `json:"classified"`             // the runs whose answer was classified
 	// Covered is the classified answers of each planned cell up to its planned runs, summed: a
-	// cell that ran past its minimum never covers another that didn't run. Picked is the
-	// classified answers that picked the product (by kind).
+	// cell that ran past its minimum never covers another that didn't run.
 	Covered int `json:"covered"`
-	Picked  int `json:"picked"`
-	// Orders are a head-to-head's orders the plan has for this column, and OrdersRun those with
-	// a classified answer; 0 for the open prompts.
-	Orders    int `json:"orders,omitempty"`
+	// Picked is the classified answers that picked the product (by kind).
+	Picked int `json:"picked"`
+	// Orders are a head-to-head's orders the plan has for this column; 0 for the open prompts.
+	Orders int `json:"orders,omitempty"`
+	// OrdersRun are the head-to-head orders with at least one classified answer; 0 for the open prompts.
 	OrdersRun int `json:"orders_run,omitempty"`
 	// Mismatch says why a gate on this column can't be judged in a report: pick.json's cells and
 	// the classifications the report admitted disagree (runs, classified answers or the product's

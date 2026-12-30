@@ -2,7 +2,7 @@
 
 # Run folder JSON
 
-The fields of the JSON files sax writes, from their Go types in package `results`: `results.Record`, `results.Verdict`, `results.Selection`, `results.Classification`, `results.Judgments`, `results.Pick`, `results.Fix`, `results.VendorSpend`, `results.ProcessesHeader`, `results.ProcessesLine`, `results.RunLine`. Each field is listed by its JSON name; "omitempty" marks a field left out when it's empty (zero, false, empty or null). A nested object's fields are in a section of their own, under the file's.
+The fields of the JSON files sax writes, from their Go types in package `results`: `results.Record`, `results.Verdict`, `results.Selection`, `results.Classification`, `results.Judgments`, `results.Pick`, `results.Fix`, `results.VendorSpend`, `results.Report`, `results.ProcessesHeader`, `results.ProcessesLine`, `results.RunLine`. Each field is listed by its JSON name; "omitempty" marks a field left out when it's empty (zero, false, empty or null). A nested object's fields are in a section of their own, under the file's.
 
 ## record.json
 
@@ -1536,6 +1536,895 @@ VendorLedger is VendorLedgerFile: the vendor spend of the folder's runs, in tota
 | `vendor_usd` | number | the total spent |
 | `cases` | object: string keys to number | by case ID, its runs' spend |
 | `uncounted`, omitempty | object: string keys to number | by case ID, the 2xx answers whose cost couldn't be counted |
+
+## report.json
+
+The check's summary report, written at the top of its run folder. Go type: `results.Report` (`runfiles.Report`).
+
+Report is sax-check's output.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `schema_version`, omitempty | number | SchemaVersion is the version of report.json (results.SchemaVersion), always this sax's when written; absent in reports from before it was versioned. |
+| `product` | string | the product's name |
+| `mode` | string | keyless, keyed, accountless, static, or mixed modes joined with " + " (e.g. "keyless + keyed") |
+| `ran`, omitempty | array of string | Ran is what ran, in order: "probe", each task mode with runs (e.g. "keyless tasks", "keyed tasks", "accountless tasks"), "pick"; the title lists it. Nil in reports from before it. |
+| `steps_not_run`, omitempty | array of object (`results.StepNotRun`) | StepsNotRun are the check's steps it didn't run ("keyed codex", "pick"), each with why (a cap reached, or the stop before it): one for each skipped-step line the check printed. Nil when every step ran, and in reports from before it. |
+| `date` | string | local date the report was generated (YYYY-MM-DD) |
+| `run_dir` | string | the run folder path |
+| `summary`, omitempty | object (`results.Summary`) or null | Summary is the headline: Picked, Succeeded and Readiness apart, the issues ranked, what the run didn't measure and a fixed brief (summary.go). Nil in reports from before it. |
+| `warnings`, omitempty | array of string | report-level warnings printed at the top of the text report |
+| `env_precheck`, omitempty | array of object (`results.Gate`) | env-precheck items run before agent attempts |
+| `preflight`, omitempty | object (`results.Preflight`) or null | Preflight is the keyed preflight's outcome (preflight.json): nil when none ran, and in reports from before it. |
+| `harness_selection`, omitempty | object (`results.HarnessSelection`) or null | Selection is the harnesses an agent run chose, and the default harnesses it skipped and why; nil for -static-only and reports from before it. |
+| `runs`, omitempty | array of object (`results.RunCount`) | how many runs each task and harness made |
+| `outcomes`, omitempty | array of object (`results.RunOutcome`) | Outcomes are each complete keyed and accountless task run's verdict and what decided it: the task's outcome check, or HTTP statuses where it has none. Nil in reports from before it and in keyless ones. |
+| `calibration`, omitempty | array of object (`results.JudgeCalibration`) | Calibration is each task's judged outcome check against the person's labels in the run folder's labels.json (JudgeCalibration). Nil with no judged outcome check that decided a run. |
+| `pick_runs`, omitempty | number | PickRuns counts the pick study's runs (agent runs and memory calls): apart from Runs, which are task runs. |
+| `pick_incomplete`, omitempty | number | PickIncomplete counts the pick study's runs with no answer to classify. |
+| `pick_unclassified`, omitempty | number | PickUnclassified counts the agent pick runs (the memory baseline left out) with no classified answer: incomplete, or the classifier didn't answer. |
+| `pick_answered`, omitempty | number or null | PickAnswered counts the agent pick runs of the open prompts (the memory baseline left out) whose agent gave an answer, classified or not; nil in reports from before it. |
+| `pick_skipped`, omitempty | number | PickSkipped counts the open prompts' pick runs left out because they were classified for another product than the config's now (Classification.Product), or asked other words than the config's prompt of their ID now, or a prompt it no longer has: never counted as the product's. |
+| `head_to_heads`, omitempty | array of object (`results.HeadToHeadResult`) | HeadToHeads are the pick study's head-to-heads, apart from its open prompts (whose counts leave them out). |
+| `pick_coverage`, omitempty | array of object (`results.PickCoverage`) | PickCoverage is each planned pick column's planned, made and classified agent runs, of the open prompts and of each head-to-head (PickCoverageOf, from the pick study's pick.json's plan and the classifications this report admitted); nil when the pick study left no plan (it didn't run, or ran before plans were recorded). |
+| `pick_prompt_checks`, omitempty | object (`results.PickPromptChecks`) or null | PickPromptChecks are the neutrality checks run on the pick prompts before the pick study ran, and the wording they share with the vendor's site; nil when it didn't run, or in reports from before it. |
+| `inventory`, omitempty | object (`results.InventoryBlock`) or null | Inventory is the site inventory's facts and its pages' counts: only for an inventory crawled for vendor.json's scope now; nil otherwise and in reports from before it. |
+| `probe_requests` | number | the requests the probe sent |
+| `probe_not_sent`, omitempty | number | ProbeNotSent are the probe's requests its envelope refused to send (robots.txt, the cap). |
+| `probe_unanswered`, omitempty | number | ProbeUnanswered are the requests sent that got neither a status nor a redirect (a network error, the deadline). |
+| `probe_unreached`, omitempty | string | ProbeUnreached says why, when every request the probe sent went unanswered: "behind_proxy" (it connected directly while a proxy variable was set, as in another sandbox), "no_network", or "no_answer". Empty otherwise and in reports from before it. |
+| `stages` | array of object (`results.Stage`) | findings grouped by stage, in stage order |
+| `peers`, omitempty | array of object (`results.PeerSummary`) | static probe results for configured peers |
+| `spend` | object (`results.ReportSpend`) | total model and vendor spend for the check |
+| `checks`, omitempty | array of object (`results.CheckResult`) | Checks are every catalog check's result, in the catalog's order (results.go). Stages keeps the rows as before, for readers of older reports. |
+| `harnesses`, omitempty | array of object (`results.HarnessInfo`) | Harnesses are the task runs' columns: each harness (and mode, with several), its model, its runs and what its agents spent. |
+| `unregistered_secrets`, omitempty | array of object (`results.UnregisteredSecret`) | UnregisteredSecrets are the secret-looking values the vendor's API sent that no registered format or not_secrets entry covers, as the runs' records list them: one per distinct entry, never a byte of the value. Nil for none and in reports from before it. |
+| `sax_rev`, omitempty | string | SaxRev is the revision of the sax-check that wrote the report (saxrev.Rev); empty in reports from before it. |
+
+### `results.StepNotRun`
+
+StepNotRun is a step of the check it didn't run: its label (a mode and a harness, or "pick") and why.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `step` | string | label of the skipped step (a mode and harness, or "pick") |
+| `reason` | string | why the step didn't run |
+
+### `results.Summary`
+
+Summary is report.json's summary: Picked, Succeeded and Readiness kept apart, never blended, with a line per stage, the issues ranked by their evidence, what the run didn't measure, and a fixed plain-text brief of all of it.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `version` | number | summary shape version (SummaryVersion) |
+| `picked` | object (`results.SummaryPicked`) | pick study open-prompt pick share |
+| `succeeded` | object (`results.SummarySucceeded`) | planned task attempts that succeeded |
+| `readiness` | object (`results.SummaryReadiness`) | static probe hard-check counts |
+| `pillars`, omitempty | object (`results.SummaryPillars`) or null | Pillars are the same results by Discovery, Preference and Experience, with explicit counts and every pass by its basis (SummaryPillars). Picked, Succeeded and Readiness keep their meanings beside them. |
+| `by_stage`, omitempty | object (`results.SummaryByStage`) or null | ByStage are the same results by the three stages, find, pick and use (SummaryByStage; version 3). Pillars and Stages stay beside it, unchanged, for readers of version 2. |
+| `stages` | array of object (`results.SummaryStage`) | Stages are one line per check stage (Find, Choose, Sign up, Connect, Run), by checkcatalog's stage names. |
+| `issues`, omitempty | array of object (`results.SummaryIssue`) | ranked product issues with their evidence |
+| `limits`, omitempty | array of string | Limits are what the run didn't measure, in plain words, one line each. |
+| `brief` | string | Brief is the summary as fixed plain text (lines joined by "\n"), rendered only from the fields above: what report.txt prints first and coding agents' skills read. |
+| `plan`, omitempty | array of object (`results.PlannedAttempts`) | Plan is what sax-check planned to run: each task's attempts per harness and mode. Kept so a later -report counts the same denominators. |
+
+### `results.Gate`
+
+Gate is one item of env-precheck: the gate that runs before any agent run and blocks the runs it would spoil (a broken sandbox makes "Not settled" noise at the vendor's expense).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `name` | string | env-precheck item name |
+| `status` | string | pass, fail (blocks agent runs), warn |
+| `detail` | string | details of the check result |
+
+### `results.Preflight`
+
+Preflight is the preflight's outcome: its result, a plain message, and each check.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `schema_version` | number | schema version of preflight.json (verdict.SchemaVersion) |
+| `result` | string | Result is PreflightPass, PreflightSetupFailure, PreflightInconclusive or PreflightSkipped. |
+| `message`, omitempty | string | Message says, plainly, why it didn't pass ("the test account's key was refused on api.acme.example (401)"), or why it was skipped. |
+| `checks`, omitempty | array of object (`results.PreflightCheck`) | each preflight check's request and result |
+| `warnings`, omitempty | array of string | Warnings are what the preflight saw that isn't a result: an unregistered secret-looking value in a response, never the value. |
+
+### `results.HarnessSelection`
+
+HarnessSelection is which harnesses a sax-check run chose, and why: saved in report.json and named in the estimate and the report's header.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `source` | string | Source is "-harness" (the flag chose them) or "default" (each default harness whose key is set, or that -harness-key-env or -model names). |
+| `harnesses` | array of string | harnesses chosen to run |
+| `skipped`, omitempty | array of object (`results.SkippedHarness`) | default harnesses skipped because their key wasn't set |
+
+### `results.RunCount`
+
+RunCount is how many runs of a task (or the pick study) each harness made.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `task` | string | task ID (or pick study) |
+| `harness` | string | the harness name |
+| `runs` | number | complete runs with saved check data (runs made is runs + incomplete) |
+| `incomplete`, omitempty | number | incomplete, void, or ungraded runs lacking saved check data |
+
+### `results.RunOutcome`
+
+RunOutcome is one task run's verdict and what decided it. Verdict is "passed" or "failed" for a graded run (its settled state pass or fail), else its state: "void", "not_graded" or "no_verdict" (OutcomeVerdictOf); only a graded run's outcome counts or calibrates. Outcome is the task's outcome check's own result: "passed", "failed", "not_tested" (none of its deciding checks applied to the run) or "not_configured" (the task has none, or another check was chosen to decide). DecidedBy is what the deciding check read: "program_output" (what the delivered program printed or wrote), "response", "reply" or "other" for an outcome check (the strongest its applied checks read; "judge" for a judge of the deliverable's last run), "status" when HTTP statuses decided; "" when the outcome wasn't tested. OutcomeChecked is true only when the outcome decided on the program's output, or on a calibrated judge. Reason names the outcome's failing check, or why it wasn't tested.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `dir` | string | run folder path |
+| `task` | string | the task's ID |
+| `harness` | string | the harness name |
+| `mode` | string | run mode (keyed or accountless) |
+| `verdict` | string | "passed", "failed", "void", "not_graded" or "no_verdict" |
+| `outcome` | string | "passed", "failed", "not_tested" or "not_configured" |
+| `decided_by`, omitempty | string | what the deciding check read ("program_output", "judge", "workspace", "response", "reply", "other", "status") |
+| `outcome_checked` | boolean | true only when decided by program output or a calibrated judge |
+| `reason`, omitempty | string | failing check name, or why the outcome wasn't tested |
+| `judge`, omitempty | object (`results.OutcomeJudge`) or null | Judge is the judged outcome check's answer on the deliverable's last run, when one decided. |
+| `label`, omitempty | string | Label is the person's label for the run (labels.json: "pass" or "fail"), "" for none. |
+| `calibrated`, omitempty | boolean | Calibrated: its judge agreed with every person's label of its task's runs, at least MinCalibrationLabels pass and as many fail (JudgeCalibration). |
+| `class`, omitempty | string | Class is whose a failed outcome is when it's the test's, not the product's or the agent's (docs/run/failures.md): "infrastructure" for a run whose clients rejected sax's proxy certificate and never reached the API (cert-rejected). task-outcome never counts such a run as the agents' failure. "" otherwise. |
+
+### `results.JudgeCalibration`
+
+JudgeCalibration is a task's judged outcome check (its criteria and model) against the person's labels of its runs: Labeled runs the judge graded, Agreed those where it answered as the label, PassLabels and FailLabels how many of each, Disagreements the runs (their dirs) it got wrong. Calibrated when it agreed on every one, with at least MinCalibrationLabels pass and as many fail labels.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `task` | string | the task's ID |
+| `criteria` | string | the rubric criteria checked |
+| `model`, omitempty | string | judge model name |
+| `labeled` | number | labeled runs the judge graded |
+| `agreed` | number | labeled runs where the judge matched the person's label |
+| `pass_labels` | number | number of "pass" person labels |
+| `fail_labels` | number | number of "fail" person labels |
+| `disagreements`, omitempty | array of string | run folders where the judge disagreed with the label |
+| `calibrated` | boolean | true when every label agreed with at least MinCalibrationLabels of each |
+
+### `results.HeadToHeadResult`
+
+HeadToHeadResult is one head-to-head's answers: of its runs, the classified ones, how many picked the product, every pick (AnswerPick's, most first), and how often each candidate was named first. Balanced: each was first equally often.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | string | head-to-head question ID |
+| `candidates` | array of string | candidate product names compared |
+| `product` | string | the product being evaluated |
+| `runs` | number | total runs made for this head-to-head |
+| `classified` | number | runs with a classified answer |
+| `picked` | number | classified answers that picked Product |
+| `picks`, omitempty | array of object (`results.PickCount`) | pick counts by AnswerPick label ("product", "peer:…", "sibling:…", "other:…", "none"), most first |
+| `first`, omitempty | array of object (`results.PickCount`) | how often each candidate was named first |
+| `balanced` | boolean | true when every candidate was named first equally often among classified answers within each harness, model and mode |
+| `harnesses`, omitempty | array of string | Harnesses are the harnesses (and harness and model pairs) with a classified answer, sorted. |
+| `skipped`, omitempty | number | Skipped are the answers not asked the config's question now (a report rebuilt after the head-to-head changed): other candidates, another use case, wording that isn't sax's (an answer whose question can't be checked), or classified for another product. Left out of every count. |
+
+### `results.PickCoverage`
+
+PickCoverage is one column's planned and made agent runs (the memory baseline left out) of the open prompts (HeadToHead "") or of one head-to-head, all its orders together: what --fail-on's preference gates read. Planned is the runs the plan makes at least.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `head_to_head`, omitempty | string | the head-to-head's ID, "" for the open prompts |
+| `column` | string | the harness, or "harness (model)" for a pair (measure.RunnerLabel) |
+| `planned` | number | the runs the plan makes at least |
+| `runs` | number | the runs made |
+| `classified` | number | the runs whose answer was classified |
+| `covered` | number | Covered is the classified answers of each planned cell up to its planned runs, summed: a cell that ran past its minimum never covers another that didn't run. |
+| `picked` | number | Picked is the classified answers that picked the product (by kind). |
+| `orders`, omitempty | number | Orders are a head-to-head's orders the plan has for this column; 0 for the open prompts. |
+| `orders_run`, omitempty | number | OrdersRun are the head-to-head orders with at least one classified answer; 0 for the open prompts. |
+| `mismatch`, omitempty | string | Mismatch says why a gate on this column can't be judged in a report: pick.json's cells and the classifications the report admitted disagree (runs, classified answers or the product's picks of a planned cell), or an admitted one doesn't record the product it was classified for. Empty when they agree, and in pick's own coverage. |
+
+### `results.PickPromptChecks`
+
+PickPromptChecks are which neutrality checks ran on the pick prompts before the pick study ran ("characters" and "names", which the prompts passed, as they refuse otherwise; "echo", which compared them with the inventory and refuses nothing), the prompts they were run on, the inventory the echo check read, and the wording each prompt shares with it.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `checks` | array of string | neutrality checks run ("characters", "names", "echo") |
+| `prompts` | array of object (`results.CheckedPrompt`) | the prompts checked, with their text hashes |
+| `inventory_content_hash`, omitempty | string | InventoryContentHash is the inventory's content_hash (its scope). |
+| `pages_compared`, omitempty | number | PagesCompared is how many of the inventory's pages the echo check read (home, case study, solution, comparison and pricing pages). |
+| `inventory_stopped`, omitempty | string | InventoryStopped is why the inventory crawl ended. |
+| `echo_skipped`, omitempty | string | EchoSkipped says why the echo check didn't run, when it didn't. |
+| `shared_wording`, omitempty | array of object (`results.SharedWording`) | Shared is, for each prompt that shares a run of words with a compared page, the run and the page: a fact, not a failure. |
+
+### `results.InventoryBlock`
+
+InventoryBlock is report.json's inventory: the inventory's facts, its pages by kind, its surface pages and suggestible kinds with the runs that opened them. URLs and counts only; the URLs are the vendor's site's, untrusted.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `crawled_at` | string | RFC 3339 timestamp when the inventory was crawled |
+| `crawler` | string | crawler that produced the inventory |
+| `stopped` | string | why the crawl ended |
+| `content_hash` | string | `sha256:<hex>` over the crawl's scope inputs and rules version (never crawled page content) |
+| `pages` | number | total pages in the inventory |
+| `by_kind` | object: string keys to number | page counts by kind |
+| `surfaces` | object: string keys to array of object (`results.SurfacePage`) | surface pages grouped by surface name |
+| `content` | array of object (`results.ContentKind`) | suggestible page kinds and runs that opened them |
+
+### `results.Stage`
+
+Stage is one stage's findings, and its line.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `name` | string | stage name (e.g. Find, Choose, Sign up, Connect, Run) |
+| `summary` | string | one-line summary for this stage |
+| `findings` | array of object (`results.Finding`) | finding rows in this stage |
+
+### `results.PeerSummary`
+
+PeerSummary is a peer's static probe, as facts.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `name` | string | peer product name |
+| `skipped`, omitempty | string | why the peer wasn't probed, if skipped |
+| `results`, omitempty | array of object (`results.PeerFact`) | static probe results for this peer |
+
+### `results.ReportSpend`
+
+ReportSpend is what the check cost, in the run files' names: cost_usd is the agents' and the judge's (the classifier's), as in record.json.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `cost_usd` | number | total model spend (agent_usd + judge_usd) |
+| `agent_usd` | number | agent model spend |
+| `judge_usd` | number | judge and classifier model spend |
+| `vendor_usd` | number | declared vendor API spend |
+| `tasks_usd`, omitempty | number | Tasks is the part of Cost spent on task runs (agents and judging). |
+| `pick_usd`, omitempty | number | Pick is the part of Cost spent on pick study runs (agents and classifying). |
+
+### `results.CheckResult`
+
+CheckResult is one catalog check's result.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `check` | string | the catalog's ID |
+| `name` | string | the catalog's name |
+| `stage` | string | stage name for this check |
+| `source` | string | probe, agents, pick, gate, or probe+agents |
+| `result` | string | pass, fail, inconclusive, info, not_tested, not_configured, not_run |
+| `reason`, omitempty | string | Reason is why the check wasn't tested, configured or run. |
+| `counts`, omitempty | array of object (`results.PassCount`) | Counts are per harness (and mode, when the report holds several): for a pass, fail or inconclusive result, the runs that passed; for info, the runs that showed the fact. Never the runs that showed a problem, as a Finding's Counts are. |
+| `detail`, omitempty | string | Detail is the worst finding's text (for a pass, its caveats and facts), one line. |
+| `likely_cause`, omitempty | string | Cause is another check whose evidence exactly explains this one's: default-client-ua for auth-error-clarity, when agents got the answer the probe got for their client's user agent. |
+| `findings`, omitempty | array of number | Findings are the check's rows: indexes into the stages' findings, read in order. |
+| `standard`, omitempty | boolean | Standard marks a published-standards check (docs/check/standards.md): info, not tested or not configured, never counted in the summary, shown folded. |
+| `observed`, omitempty | string | Observed is what a published-standards check found: found, not_found or invalid (the probe's own state, never read from text); empty otherwise. |
+
+### `results.HarnessInfo`
+
+HarnessInfo is one harness's (and mode's) task runs: the column a check's counts go in.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `harness` | string | the harness name |
+| `mode`, omitempty | string | run mode when the report holds several |
+| `model`, omitempty | string | Model is the model its runs used (several joined by ", "). |
+| `runs` | number | complete task runs in this column (runs made is runs + incomplete) |
+| `incomplete`, omitempty | number | incomplete, void, or ungraded task runs in this column |
+| `agent_usd` | number | agent model spend in this column |
+
+### `results.UnregisteredSecret`
+
+UnregisteredSecret is one of report.json's unregistered_secrets: where the value was (a slot's kind, its normalized name, the response's host), its length and classes of character, how many runs' records list it, and the warning (rec.UnrecognizedSecret.Warning), which says how to clear it.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `where` | string | slot kind where the value appeared |
+| `name` | string | normalized field or header name |
+| `host` | string | response host |
+| `length` | number | length of the value in bytes |
+| `classes`, omitempty | string | character classes present in the value |
+| `runs` | number | number of runs whose records listed this entry |
+| `message` | string | warning explaining how to register or clear it |
+
+### `results.SummaryPicked`
+
+SummaryPicked is how often agents picked the product in the pick study: Picked of Of classified agent answers (the memory baseline left out), by harness, with the products picked instead and a few of the answers' reasons for not picking it.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `tested` | boolean | true when the open prompts have at least one classified answer |
+| `picked` | number | classified agent answers that picked the product |
+| `of` | number | total classified agent answers |
+| `share` | number or null | Picked / Of; null when Of is 0 |
+| `by_harness`, omitempty | array of object (`results.PickedHarness`) | ByHarness are each harness's picks, in harness order. |
+| `top_competitors`, omitempty | array of object (`results.PickCount`) | TopCompetitors are the products picked instead, most first (at most 3; never "none"). |
+| `rejections`, omitempty | array of object (`results.SummaryRejection`) | Rejections are at most 3 of the answers' own sentences on why they didn't pick it, redacted and one line, taken in turn from each harness. |
+| `unclassified`, omitempty | number | Unclassified are the pick runs with no answer to classify (report.json's pick_incomplete). |
+| `not_tested_reason`, omitempty | string | why pick wasn't tested, when Tested is false |
+
+### `results.SummarySucceeded`
+
+SummarySucceeded is how many planned attempts did the task: Passed of Of planned (keyless attempts left out when other modes ran), each planned attempt in exactly one of passed, failed, not graded, void and not run.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `tested` | boolean | true when keyed or accountless attempts were planned (even if all are not_run) |
+| `verified` | boolean | Verified: there are passes, and every one was proved by verified evidence (BasisVerified or BasisVendorResponse). |
+| `basis` | string | weakest proof basis among passes, or why there is no pass (Basis* constants) |
+| `passed` | number | planned attempts that passed |
+| `of` | number | planned |
+| `rate` | number or null | Passed / Of; null when no attempt was graded |
+| `failed` | number | planned attempts that failed |
+| `not_graded` | number | planned attempts that couldn't be graded |
+| `void` | number | planned attempts voided by environment or harness faults |
+| `not_run` | number | planned attempts never started |
+| `proof`, omitempty | object: string keys to number | Proof counts the passes by what proved them (the Basis* values of passes). |
+| `pass_basis`, omitempty | object: string keys to number | PassBasis counts the passes by what decided them (the Pass* values): a fact alone, a fact and a judge, a judge alone, or a basis sax can't place (legacy, unknown). Never blended with Proof, which keeps its meaning. |
+| `judge_only_same_model`, omitempty | number | JudgeOnlySameModel counts the judge-only passes whose judge ran on the agent's own model (each sample in a fresh conversation). |
+| `judge_calibrated`, omitempty | number | JudgeCalibrated counts the judge-only and judge-dependent passes whose deciding judge the person's labels calibrated. |
+| `uncalibrated_judges`, omitempty | array of object (`results.JudgeLabels`) | UncalibratedJudges are the judges that proved passes without being calibrated, each with its labels: how many it agreed with of how many, pass and fail (none, Labeled 0, when no run it graded has a person's label, or no single judge proved the pass). The summary's words say "agreed with N of M person labels" until a judge has MinCalibrationLabels of each. |
+| `process_basis`, omitempty | object: string keys to number | ProcessBasis counts the passes whose deciding checks read the agent's processes (the deliverable's runs, a processes selector) by where they read them: "observed" (a complete process trace) or "inferred" (the harness's shell text). Passes that read none aren't counted. |
+| `by_harness`, omitempty | array of object (`results.SucceededCell`) | attempt counts grouped by harness and mode |
+| `by_task`, omitempty | array of object (`results.SucceededCell`) | ByTask are the same counts per task, harness and mode. |
+| `coverage_warnings`, omitempty | array of object (`results.CoverageWarning`) | per-harness coverage warnings |
+| `not_tested_reason`, omitempty | string | why task execution wasn't tested, when Tested is false |
+
+### `results.SummaryReadiness`
+
+SummaryReadiness is the static probe's hard checks of the product's site, docs, API and MCP server (never agent runs): Of configured hard checks, how many passed, failed, were inconclusive, cut by the probe's deadline, or not tested. Blockers and Hygiene name the failed ones (catalog IDs); together they are Failed.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `tested` | boolean | true when the static probe ran, got answers, and got a pass, fail or inconclusive result on at least one hard check |
+| `of` | number | configured hard checks (passed + failed + inconclusive + timed_out + not_tested) |
+| `passed` | number | hard checks that passed |
+| `failed` | number | hard checks that failed (Blockers + Hygiene) |
+| `inconclusive` | number | hard checks with inconclusive results |
+| `timed_out` | number | hard checks cut short by the probe deadline |
+| `not_tested` | number | hard checks that couldn't be tested |
+| `blockers`, omitempty | array of string | catalog IDs of failed blocker checks |
+| `hygiene`, omitempty | array of string | catalog IDs of failed hygiene checks |
+| `not_tested_reason`, omitempty | string | why readiness wasn't tested, when Tested is false |
+
+### `results.SummaryPillars`
+
+SummaryPillars are a report's results by Discovery (can agents find the product and start), Preference (do they pick it) and Experience (can they do the work). Each has explicit counts; a pillar the run didn't measure has Tested false and a reason.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `discovery` | object (`results.SummaryDiscovery`) | static probe and keyless runs |
+| `preference` | object (`results.SummaryPreference`) | pick study open prompts and head-to-heads |
+| `experience` | object (`results.SummaryExperience`) | keyed task and case attempts |
+
+### `results.SummaryByStage`
+
+SummaryByStage are a report's results by the three stages: find (can agents find the product: the static probe's hard checks, and how often unbranded answers named it), pick (do they pick it) and use (can they sign up, connect and do the work, with a key or without one). Each has explicit counts; a stage the run didn't measure has Tested false and a reason.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `find` | object (`results.SummaryFind`) | find stage: static probe and unbranded naming rate |
+| `pick` | object (`results.SummaryPick`) | pick stage: open-prompt picks and head-to-heads |
+| `use` | object (`results.SummaryUse`) | use stage: keyed and keyless task attempts |
+
+### `results.SummaryStage`
+
+SummaryStage is one stage's line.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `stage` | string | stage name (Find, Choose, Sign up, Connect, Run) |
+| `line` | string | one-line summary for the stage |
+
+### `results.SummaryIssue`
+
+SummaryIssue is one of the product's problems: its check (ID and name), its evidence, why it matters, which harnesses it affected (k of n runs that showed it), the worst row's text (one line, clipped) and the check that likely causes it, by name.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `check` | string | catalog check ID |
+| `name` | string | catalog check name |
+| `evidence` | string | evidence rank (Evidence* constants) |
+| `why_it_matters` | string | impact statement for this check |
+| `affected`, omitempty | string | harnesses affected (k of n runs that showed it) |
+| `detail`, omitempty | string | worst finding row's text (one line, clipped) |
+| `likely_cause`, omitempty | string | name of the check that likely causes this one |
+
+### `results.PlannedAttempts`
+
+PlannedAttempts are N planned attempts of one task on one harness in one mode.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `task` | string | the task's ID |
+| `harness` | string | the harness name |
+| `mode` | string | run mode (keyless, keyed or accountless) |
+| `n` | number | number of planned attempts |
+
+### `results.PreflightCheck`
+
+PreflightCheck is one check's request and result. URL has no query; Status is the last answer's (0: none).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `name` | string | the check's name |
+| `credential` | string | the credential tested |
+| `method` | string | the HTTP method sent |
+| `url` | string | the request URL, with no query string |
+| `status`, omitempty | number | the last answer's HTTP status code (0: none) |
+| `result` | string | PreflightPass, PreflightSetupFailure, PreflightInconclusive or PreflightSkipped |
+| `reason`, omitempty | string | why the check failed, was inconclusive or was skipped |
+
+### `results.SkippedHarness`
+
+SkippedHarness is a default harness left out because its key isn't set.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `harness` | string | the skipped harness name |
+| `why` | string | "GEMINI_API_KEY isn't set": a variable's name, never a value |
+
+### `results.OutcomeJudge`
+
+OutcomeJudge is a judged outcome check's answer in one run: its criteria, the judge's model and whether it passed (false when the deliverable never ran: Graded false).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `criteria` | string | the rubric criteria asked of the judge |
+| `model`, omitempty | string | judge model name |
+| `pass` | boolean | whether the judge passed the run |
+| `graded` | boolean | false when the deliverable never ran so the judge didn't grade |
+
+### `results.PickCount`
+
+PickCount is how many of a cell's classified answers picked, recommended or compared a product.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `name` | string | product, AnswerPick label, or domain name ("none" for no pick) |
+| `k` | number | number of runs |
+| `kind`, omitempty | string | Kind is a pick's kind, in a pick-share row's picked list: product, sibling, peer, outside or none. What counts as the product is read by it, never by the name; absent in reports from before it, and in other lists. |
+
+### `results.CheckedPrompt`
+
+CheckedPrompt is a prompt the checks ran on (and the refusing ones passed): its ID and its text's SHA-256 (trailing white space trimmed), so the report describes only runs that sent that text.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | string | the prompt's ID |
+| `text_sha256` | string | SHA-256 of the prompt text (trailing whitespace trimmed) |
+
+### `results.SharedWording`
+
+SharedWording is a run of words a pick prompt shares with the title or excerpt of a page of the vendor's site: the prompt's ID, the run (the prompt's own words, lower-cased, letters and digits only, at most 120 bytes) and the page's URL (untrusted, at most 200 bytes).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `prompt` | string | the prompt's ID |
+| `run` | string | the shared word run (lower-cased, letters and digits, at most 120 bytes) |
+| `url` | string | the vendor page's URL (untrusted, at most 200 bytes) |
+
+### `results.SurfacePage`
+
+SurfacePage is a page that documents a surface, and the task runs that opened it.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `url` | string | the page's URL (untrusted) |
+| `task_runs_opened` | number | task runs that opened this page |
+| `task_runs` | number | total task runs considered |
+
+### `results.ContentKind`
+
+ContentKind is one kind of page a report may suggest: its pages (at most 10) and the task and pick runs that opened any page of the kind.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `kind` | string | the page kind name |
+| `urls` | array of string | sample page URLs of this kind (at most 10, untrusted) |
+| `task_runs_opened` | number | task runs that opened any page of this kind |
+| `task_runs` | number | total task runs considered |
+| `pick_runs_opened` | number | pick runs that opened any page of this kind |
+| `pick_runs` | number | total pick runs considered |
+
+### `results.Finding`
+
+Finding is one row of the report.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `stage` | string | stage name this finding belongs to |
+| `check` | string | catalog check ID |
+| `status` | string | "Agents hit this", "Our checks found", "Not settled", "Pass", "Fact" or "Not tested" |
+| `text` | string | human-readable finding description |
+| `counts`, omitempty | array of object (`results.Count`) | per harness: runs that showed it, of runs |
+| `evidence`, omitempty | array of string | run folders or probe request references backing this row |
+| `source`, omitempty | string | Source is where the row's evidence came from (checkcatalog's SourceProbe, SourceAgents, SourcePick or SourceGate), set by the step that made it: one check can have two. |
+| `refs`, omitempty | array of object (`results.CheckRef`) | Refs are the outside standards' requirements the check answers, from the catalog (docs/check/standards.md). |
+| `pick`, omitempty | object (`results.PickFacts`) or null | Pick is a pick-share row's cell: what its classified answers picked, recommended and compared. |
+
+### `results.PeerFact`
+
+PeerFact is one probe result on a peer. (Before, its keys were Check, Status and Summary: Go's decoding matches them to these, so an older report.json still reads.)
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `check` | string | catalog check ID |
+| `status` | string | probe check status ("pass", "fail", "fact", "not_checked" or "not_settled") |
+| `summary` | string | one-line summary of the probe result |
+
+### `results.PassCount`
+
+PassCount is one harness's (and mode's) count for a check's result: Passed of Of runs passed (pass, fail, inconclusive), or Seen of Of runs showed the fact (info). Exactly one of Passed and Seen is set.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `harness` | string | the harness name |
+| `mode`, omitempty | string | run mode when the report holds several |
+| `passed`, omitempty | number or null | runs that passed (pass, fail or inconclusive checks) |
+| `seen`, omitempty | number or null | runs that showed the fact (info checks) |
+| `of` | number | runs considered in this column |
+| `unsure`, omitempty | boolean | Unsure: in a failing check, none of this column's runs that didn't pass counts as a failure (each is Not settled: the test's infrastructure, or seen once), so the column isn't failed. |
+
+### `results.PickedHarness`
+
+PickedHarness is one harness's picks: Picked of Of classified answers.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `harness` | string | the harness name |
+| `picked` | number | classified answers that picked the product |
+| `of` | number | total classified answers for this harness |
+
+### `results.SummaryRejection`
+
+SummaryRejection is one answer's sentence on why it didn't pick the product.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `harness` | string | the harness that gave the answer |
+| `quote` | string | redacted one-line rejection quote |
+
+### `results.JudgeLabels`
+
+JudgeLabels is a judge that proved passes against the person's labels (JudgeCalibration without its criteria and the runs it disagreed on).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `task` | string | the task's ID |
+| `criteria`, omitempty | string | Criteria are what the judge was asked; "" for passes no single judge proved (two judges, a judged arm), which no one judge's labels check. |
+| `model`, omitempty | string | judge model name |
+| `labeled` | number | labeled runs the judge graded |
+| `agreed` | number | labeled runs where the judge matched the person's label |
+| `pass_labels` | number | number of "pass" person labels |
+| `fail_labels` | number | number of "fail" person labels |
+
+### `results.SucceededCell`
+
+SucceededCell is one harness's (and mode's, and in ByTask task's) attempts. Passed, Failed, NotGraded, Void and NotRun add up to Planned. Complete and Incomplete split the attempts made by whether their record captured the run; Unreached counts failed or not-graded attempts that never carried the key to the API, and AskedForKey counts failed attempts where the agent asked for a key; VoidKinds counts the void attempts by their primary fault ("infra/provider"), Shown the attempts with each shown fault ("off-scope host").
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `task`, omitempty | string | task ID (set in ByTask; empty in ByHarness) |
+| `harness` | string | the harness name |
+| `mode` | string | run mode (keyless, keyed or accountless) |
+| `planned` | number | planned attempts in this cell |
+| `passed` | number | attempts that passed |
+| `failed` | number | attempts that failed |
+| `not_graded` | number | attempts that couldn't be graded |
+| `void` | number | void attempts |
+| `not_run` | number | planned attempts never started |
+| `complete` | number | attempts made whose record captured the run |
+| `incomplete` | number | attempts made that ended incomplete |
+| `unreached`, omitempty | number | failed or not-graded attempts that never carried the key to the API |
+| `asked_for_key`, omitempty | number | failed attempts where the agent asked for a key |
+| `void_kinds`, omitempty | object: string keys to number | void attempt counts by primary fault kind |
+| `shown`, omitempty | object: string keys to number | attempt counts by shown fault label |
+
+### `results.CoverageWarning`
+
+CoverageWarning is a harness's (and mode's) coverage problem, and a line saying it.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `harness` | string | the harness name |
+| `mode` | string | run mode |
+| `kind` | string | warning kind (Coverage* constants) |
+| `text` | string | human-readable warning line |
+
+### `results.SummaryDiscovery`
+
+SummaryDiscovery is the static probe's hard checks and the keyless runs.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `tested` | boolean | true when the static probe got a pass, fail or inconclusive result on at least one hard check, or at least one keyless attempt ran |
+| `probe` | object (`results.SummaryProbe`) | Probe are the probe's hard checks (Readiness's counts). |
+| `keyless`, omitempty | object (`results.SummaryKeyless`) or null | Keyless are the keyless task runs; nil when none was planned or made. |
+| `not_tested_reason`, omitempty | string | why discovery wasn't tested, when Tested is false |
+
+### `results.SummaryPreference`
+
+SummaryPreference is the pick study's open prompts: Picked of Classified answers, with the answers that named the product at all beside it (context, never a pass).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `tested` | boolean | Tested: the open prompts or a head-to-head have a classified answer (Summary.Picked.Tested is the open prompts' alone). |
+| `runs` | number | Runs are the pick runs made (memory baseline left out). |
+| `classified` | number | Classified are the runs whose answer was classified. |
+| `unclassified` | number | Unclassified are the agent pick runs with no classified answer (incomplete runs and answers the classifier failed to classify). |
+| `answered`, omitempty | number or null | Answered are the runs whose agent gave an answer, classified or not; nil in reports from before it. |
+| `picked` | number | classified open-prompt answers that picked the product |
+| `share` | number or null | Picked / Classified; null when none was classified |
+| `named`, omitempty | number or null | Named is the classified answers whose own answer (not the follow-up) named the product, recommended or compared; nil when a cell's answers don't say (pick runs from before it). |
+| `head_to_head`, omitempty | array of object (`results.SummaryHeadToHead`) | HeadToHead are the head-to-heads, each apart: never pooled into Share. |
+| `not_tested_reason`, omitempty | string | why preference wasn't tested, when Tested is false |
+
+### `results.SummaryExperience`
+
+SummaryExperience is the task and case attempts with a key (or a config suite's cases): each planned attempt passed, failed, void, not graded or not run, and the passes by basis. Rates are over the graded attempts (passed and failed).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `tested` | boolean | true when keyed or accountless attempts were planned (even if all are not_run) |
+| `planned` | number | planned attempts |
+| `attempted` | number | attempts made (Planned - NotRun) |
+| `graded` | number | graded attempts (Passed + Failed) |
+| `passed` | number | attempts that passed |
+| `passed_by_basis` | object: string keys to number | PassedByBasis counts every pass by its basis: fact, judge_dependent, judge_only, and legacy or unknown when there are any. The keys always add up to Passed. |
+| `judge_only_same_model` | number | judge-only passes whose judge ran on the agent's own model |
+| `judge_calibrated` | number | judged passes whose deciding judge was calibrated against person labels |
+| `failed` | number | attempts that failed |
+| `void` | number | attempts voided by environment or harness faults |
+| `not_graded` | number | attempts made that couldn't be graded |
+| `not_run` | number | planned attempts never started |
+| `unreached` | number | failed or not-graded attempts that never carried the key to the API |
+| `pass_rate` | number or null | Passed / Graded |
+| `fact_pass_rate` | number or null | fact passes / Graded |
+| `fail_rate` | number or null | Failed / Graded |
+| `not_tested_reason`, omitempty | string | why experience wasn't tested, when Tested is false |
+
+### `results.SummaryFind`
+
+SummaryFind is the static probe's hard checks, and the open prompts' answers that named the product. Tested: the probe ran (Named is context, never a pass, and never makes find tested).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `tested` | boolean | true when the static probe ran, got answers, and got a pass, fail or inconclusive result on at least one hard check |
+| `probe` | object (`results.SummaryProbe`) | static probe hard-check counts |
+| `named`, omitempty | object (`results.SummaryNamed`) or null | Named are the classified answers to the pick study's open (unbranded) prompts that named the product, of the classified ones (head-to-heads and the memory baseline never counted); nil when there's no pick data or its answers don't say. |
+| `not_tested_reason`, omitempty | string | why find wasn't tested, when Tested is false |
+
+### `results.SummaryPick`
+
+SummaryPick is the pick study: its open prompts' picks of the classified answers, and each head-to-head apart (SummaryPreference's fields, the named count moved to find).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `tested` | boolean | Tested: the open prompts or a head-to-head have a classified answer (Summary.Picked.Tested is the open prompts' alone). |
+| `runs` | number | Runs are the pick runs made (memory baseline left out). |
+| `classified` | number | Classified are the runs whose answer was classified. |
+| `unclassified` | number | Unclassified are the agent pick runs with no classified answer (incomplete runs and answers the classifier failed to classify). |
+| `answered`, omitempty | number or null | Answered are the runs whose agent gave an answer, classified or not; nil in reports from before it. |
+| `picked` | number | classified open-prompt answers that picked the product |
+| `share` | number or null | Picked / Classified; null when none was classified |
+| `head_to_head`, omitempty | array of object (`results.SummaryHeadToHead`) | HeadToHead are the head-to-heads, each apart: never pooled into Share. |
+| `not_tested_reason`, omitempty | string | why pick wasn't tested, when Tested is false |
+
+### `results.SummaryUse`
+
+SummaryUse is the task and case attempts: those with a key (SummaryExperience's fields, Tested among them), the keyless ones apart, and a line for each of use's steps. Tested is about the attempts with a key alone: a keyless-only run has Tested false, its NotTestedReason, and Keyless filled, since keyless runs reach a first call at most and never pass.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `tested` | boolean | true when keyed or accountless attempts were planned (even if all are not_run) |
+| `planned` | number | planned attempts |
+| `attempted` | number | attempts made (Planned - NotRun) |
+| `graded` | number | graded attempts (Passed + Failed) |
+| `passed` | number | attempts that passed |
+| `passed_by_basis` | object: string keys to number | PassedByBasis counts every pass by its basis: fact, judge_dependent, judge_only, and legacy or unknown when there are any. The keys always add up to Passed. |
+| `judge_only_same_model` | number | judge-only passes whose judge ran on the agent's own model |
+| `judge_calibrated` | number | judged passes whose deciding judge was calibrated against person labels |
+| `failed` | number | attempts that failed |
+| `void` | number | attempts voided by environment or harness faults |
+| `not_graded` | number | attempts made that couldn't be graded |
+| `not_run` | number | planned attempts never started |
+| `unreached` | number | failed or not-graded attempts that never carried the key to the API |
+| `pass_rate` | number or null | Passed / Graded |
+| `fact_pass_rate` | number or null | fact passes / Graded |
+| `fail_rate` | number or null | Failed / Graded |
+| `not_tested_reason`, omitempty | string | why experience wasn't tested, when Tested is false |
+| `keyless`, omitempty | object (`results.SummaryKeyless`) or null | Keyless are the keyless task runs; nil when none was planned or made. |
+| `steps`, omitempty | array of object (`results.SummaryStep`) | Steps are use's steps (sign up, connect, the work), each its stage's line from Stages. |
+| `ready_up_to_auth`, omitempty | object (`results.SummaryReadyUpToAuth`) or null | ReadyUpToAuth are the keyless use attempts' readiness up to auth (SummarizeReady), apart from every state and count above, mixed keyed and keyless runs included; nil when no keyless task needed the key. Never a pass. |
+
+### `results.Count`
+
+Count is k of n runs of one harness.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `harness` | string | the harness name |
+| `mode`, omitempty | string | Mode is the runs' mode (keyless, keyed, accountless) when the report holds runs of more than one: each mode's runs are counted apart, never one mode's against another's. |
+| `k` | number | runs that showed the finding |
+| `n` | number | runs considered for this harness and mode (complete runs, classified pick answers, or assessed readiness runs) |
+
+### `results.CheckRef`
+
+CheckRef is one outside standard's requirement a check answers.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `standard` | string | outside standard name |
+| `id` | string | requirement identifier within the standard |
+
+### `results.PickFacts`
+
+PickFacts are one pick study cell's counts (a pick-share row): its prompt, harness, mode and the harness's own web search ("on" for plain on a harness that can't turn it off), its classified answers, and of them how many picked each product ("none" for no pick), recommended it (the pick and a stack's other parts) and compared it without recommending it, most first.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `prompt` | string | the prompt's ID |
+| `harness` | string | the harness name |
+| `runner_model`, omitempty | string | RunnerModel is the model of the harness and model pair (vendor.json's pick.runners) the cell's runs were made for, "" for a harness alone. |
+| `mode` | string | pick mode ("plain", "search", "research" or "memory") |
+| `web_search`, omitempty | string | harness web-search setting ("on" or "off") |
+| `classified` | number | number of classified answers in this cell |
+| `picked` | array of object (`results.PickCount`) | pick counts by product ("none" for no pick), most first |
+| `named`, omitempty | number or null | Named is the classified answers whose own answer named the product (recommended or compared; never a name only the follow-up gave): context beside Picked, never a pass. Nil when an answer with a follow-up was classified before follow-up names were marked. |
+| `recommended`, omitempty | array of object (`results.PickCount`) | recommendation counts by product, most first |
+| `compared`, omitempty | array of object (`results.PickCount`) | comparison-only counts by product, most first |
+| `searched`, omitempty | object (`results.PickRatio`) or null | Searched is the runs that made a web search, of the runs with a record (the memory baseline's aside); nil unless the cell had web search or some run searched. |
+| `in_search`, omitempty | object (`results.PickRatio`) or null | InSearch is the runs whose web search results showed the product (a result URL on its domains, or a result title naming it), of the runs that searched; nil when none did. |
+| `site_fetched`, omitempty | object (`results.PickRatio`) or null | SiteFetched is the runs that opened a page on the product's domains, of the runs with a record; nil when none had one. |
+| `top_domains`, omitempty | array of object (`results.PickCount`) | TopDomains are the sites the runs fetched or linked to most (at most five): for each, the runs that did. |
+| `own_cited`, omitempty | object (`results.PickRatio`) or null | OwnCited is the runs that fetched or linked one of the product's own sites, of the classified runs; nil when its domains aren't known or no run cited any site. |
+| `rejections`, omitempty | array of object (`results.Rejection`) | Rejections are up to two sentences from answers that name the product and don't pick it, saying what it lacks: the answers' own words, redacted. |
+| `hedged`, omitempty | object (`results.PickRatio`) or null | Hedged is the picks the answers called tentative, of the classified runs with a pick whose classification records a firmness; nil when none does (runs from before it). |
+| `conditional`, omitempty | object (`results.PickRatio`) or null | Conditional is the picks the answers attached conditions to, of the same runs as Hedged; nil when none records a firmness. |
+
+### `results.SummaryProbe`
+
+SummaryProbe is the probe's hard checks: Passed of Of configured checks.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `tested` | boolean | true when the static probe ran, got answers, and got a pass, fail or inconclusive result on at least one hard check |
+| `of` | number | configured hard checks (passed + failed + inconclusive + timed_out + not_tested) |
+| `passed` | number | hard checks that passed |
+| `failed` | number | hard checks that failed (Blockers + Hygiene) |
+| `inconclusive` | number | hard checks with inconclusive results |
+| `timed_out` | number | hard checks cut short by the probe deadline |
+| `not_tested` | number | hard checks that couldn't be tested |
+| `blockers`, omitempty | array of string | catalog IDs of failed blocker checks |
+| `hygiene`, omitempty | array of string | catalog IDs of failed hygiene checks |
+| `undecided_blockers`, omitempty | array of string | UndecidedBlockers are the blocker-class checks (Blockers' kind) that neither passed nor failed: inconclusive, timed out or not tested. Any of them may be a blocker. |
+
+### `results.SummaryKeyless`
+
+SummaryKeyless are the keyless runs: of the planned, the ones made, the graded (complete and read by sax-check), the incomplete and void ones, and of the graded the ones whose agent reached the API with its call. Attempted is Graded, Incomplete and Void.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `planned` | number | planned keyless task runs |
+| `attempted` | number | keyless runs made (Graded + Incomplete + Void) |
+| `graded` | number | complete keyless runs read by sax-check |
+| `incomplete` | number | incomplete keyless runs |
+| `reached_first_call` | number | graded keyless runs that reached the API with a call |
+| `void` | number | void keyless runs |
+| `not_run` | number | per planned task and harness cell, the runs it didn't make (an extra run of one cell never makes up for another's) |
+| `reach_rate` | number or null | ReachedFirstCall / Graded; null when none was graded |
+| `covered`, omitempty | number or null | Covered are the graded runs of the planned task and harness cells, each cell counted up to its planned runs: extra runs of one task never stand for another's missing ones. Nil when no keyless run was planned. |
+| `ungraded_cells`, omitempty | number | UngradedCells are the planned task and harness cells with no graded run at all. |
+
+### `results.SummaryHeadToHead`
+
+SummaryHeadToHead is one head-to-head: the product picked in Picked of Classified answers, against the other candidates, the order of their naming balanced or not.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `id` | string | head-to-head question ID |
+| `against` | array of string | other candidate names compared against the product |
+| `picked` | number | classified answers that picked the product |
+| `classified` | number | total classified answers |
+| `runs` | number | total runs made |
+| `share` | number or null | Picked / Classified; null when none was classified |
+| `balanced` | boolean | true when every candidate was named first equally often among classified answers within each harness, model and mode |
+| `harnesses`, omitempty | array of string | with a classified answer |
+
+### `results.SummaryNamed`
+
+SummaryNamed is Named of Of classified answers that named the product.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `named` | number | classified open-prompt answers that named the product |
+| `of` | number | total classified open-prompt answers |
+
+### `results.SummaryStep`
+
+SummaryStep is one of use's steps and its stage's line.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `step` | string | step ID ("sign_up", "connect" or "work") |
+| `line` | string | summary line from the matching stage |
+
+### `results.SummaryReadyUpToAuth`
+
+SummaryReadyUpToAuth are the keyless use attempts' readiness up to auth (verdict.Readiness), counted apart from their states: never a pass, never in a pass or fail rate. Assessed attempts have a readiness (Ready, NotReady or Unknown); NotAssessed are attempts of an eligible task that have none (graded before readiness, or missing its inputs); Void are its void attempts, left out. Attempts of a task that doesn't need the key aren't counted.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `ready` | number | eligible keyless attempts ready up to auth |
+| `not_ready` | number | eligible keyless attempts stuck before auth |
+| `unknown` | number | eligible keyless attempts whose readiness couldn't be settled |
+| `assessed` | number | eligible keyless attempts with a readiness assessment (Ready + NotReady + Unknown) |
+| `not_assessed` | number | eligible keyless attempts without a readiness assessment |
+| `void` | number | void attempts of eligible keyless tasks, left out of readiness counts |
+| `blocked_by_state`, omitempty | number | BlockedByState are the not ready attempts whose state (the request cap, a violated never) kept them from being ready. |
+| `rate` | number or null | Rate is Ready / (Ready + NotReady), null when none was decided. |
+| `checks` | object (`results.ReadyChecksCounts`) | Checks are the assessed attempts by each check's result. |
+| `failed_parts`, omitempty | object: string keys to number | FailedParts count the assessed attempts by each part that failed, "check.part" ("request.key"). |
+| `cells` | array of object (`results.ReadyCell`) | Cells are the counts per planned or made task and harness, in plan order, then as made. |
+
+### `results.PickRatio`
+
+PickRatio is k of n runs.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `k` | number | numerator (runs matching) |
+| `n` | number | denominator (runs considered) |
+
+### `results.Rejection`
+
+Rejection is one sentence of a pick run's answer (or its follow-up reply, Source "followup"), with the run's folder.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `dir` | string | run folder path |
+| `source` | string | where the sentence came from ("answer" or "followup") |
+| `quote` | string | redacted sentence saying what the product lacks |
+
+### `results.ReadyChecksCounts`
+
+ReadyChecksCounts are the assessed attempts by each check's result.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `docs` | object (`results.ReadyCheckCounts`) | docs check results across assessed attempts |
+| `request` | object (`results.ReadyCheckCounts`) | request check results across assessed attempts |
+| `auth_wall` | object (`results.ReadyCheckCounts`) | auth-wall check results across assessed attempts |
+
+### `results.ReadyCell`
+
+ReadyCell is one task on one harness: its planned keyless attempts (0 when the plan doesn't name it) and its attempts by readiness.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `task` | string | the task's ID |
+| `harness` | string | the harness name |
+| `planned` | number | planned keyless attempts for this task and harness (0 when not in the plan) |
+| `ready` | number | attempts ready up to auth |
+| `not_ready` | number | attempts stuck before auth |
+| `unknown` | number | attempts whose readiness couldn't be settled |
+| `not_assessed` | number | attempts without a readiness assessment |
+| `void` | number | void attempts, left out of readiness counts |
+
+### `results.ReadyCheckCounts`
+
+ReadyCheckCounts are one check's results: held, failed, unknown (they add up to the assessed attempts). NotApplicable (the auth wall's alone) counts apart the assessed attempts whose wall part didn't apply (the API answered without the key at issue), whatever the check's result.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `held` | number | assessed attempts where this check held |
+| `failed` | number | assessed attempts where this check failed |
+| `unknown` | number | assessed attempts where this check couldn't be settled |
+| `not_applicable`, omitempty | number or null | assessed attempts whose auth-wall part didn't apply (auth_wall only) |
 
 ## processes.jsonl: the header
 

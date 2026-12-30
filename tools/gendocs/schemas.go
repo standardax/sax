@@ -34,6 +34,7 @@ var schemaFiles = []struct {
 	{"pick.json", "Pick", "A pick run's cells and spend.", reflect.TypeFor[results.Pick]()},
 	{"fix.json", "Fix", "A fix's manifest, estimate, arms and outcome.", reflect.TypeFor[results.Fix]()},
 	{"vendor-spend.json", "VendorSpend", "The run folder's spend on the product across runs, in total and by case.", reflect.TypeFor[results.VendorSpend]()},
+	{"report.json", "Report", "The check's summary report, written at the top of its run folder.", reflect.TypeFor[results.Report]()},
 	{"processes.jsonl: the header", "ProcessesHeader", "A traced run's process trace, JSON Lines: this first line, then one line per process (below). Every time is an offset from record.json's `started`, in nanoseconds; the file never holds an environment.", reflect.TypeFor[results.ProcessesHeader]()},
 	{"processes.jsonl: a process", "ProcessesLine", "One line per process after the header, in start order; a line's index (from 0, after the header) is what `parent` names.", reflect.TypeFor[results.ProcessesLine]()},
 	{"report -runs lines", "RunLine", "`report -runs <file>` writes one JSON object per case run, a line each (JSON Lines).", reflect.TypeFor[results.RunLine]()},
@@ -43,7 +44,7 @@ var schemaFiles = []struct {
 // the source under root.
 func renderSchemas(root string) ([]byte, error) {
 	src := &sources{root: root, pkgs: map[string]map[string]*typeDecl{}}
-	aliases, err := resultsAliases(filepath.Join(root, "results", "results.go"))
+	aliases, err := resultsAliases(filepath.Join(root, "results"))
 	if err != nil {
 		return nil, err
 	}
@@ -500,26 +501,40 @@ func parseDecls(dir string) (map[string]*typeDecl, error) {
 	return out, nil
 }
 
-// resultsAliases reads results.go's aliases: "rec.Harness" to "results.Harness".
-func resultsAliases(path string) (map[string]string, error) {
-	f, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+// resultsAliases reads the type aliases across dir's non-test Go files: "rec.Harness" to "results.Harness".
+func resultsAliases(dir string) (map[string]string, error) {
+	ents, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
 	}
-	m := map[string]string{}
-	for _, d := range f.Decls {
-		gd, ok := d.(*ast.GenDecl)
-		if !ok || gd.Tok != token.TYPE {
-			continue
+	var names []string
+	for _, e := range ents {
+		if n := e.Name(); strings.HasSuffix(n, ".go") && !strings.HasSuffix(n, "_test.go") {
+			names = append(names, n)
 		}
-		for _, sp := range gd.Specs {
-			ts := sp.(*ast.TypeSpec)
-			if !ts.Assign.IsValid() {
+	}
+	sort.Strings(names)
+	m := map[string]string{}
+	fset := token.NewFileSet()
+	for _, n := range names {
+		f, err := parser.ParseFile(fset, filepath.Join(dir, n), nil, 0)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range f.Decls {
+			gd, ok := d.(*ast.GenDecl)
+			if !ok || gd.Tok != token.TYPE {
 				continue
 			}
-			if sel, ok := ts.Type.(*ast.SelectorExpr); ok {
-				if x, ok := sel.X.(*ast.Ident); ok {
-					m[x.Name+"."+sel.Sel.Name] = "results." + ts.Name.Name
+			for _, sp := range gd.Specs {
+				ts := sp.(*ast.TypeSpec)
+				if !ts.Assign.IsValid() {
+					continue
+				}
+				if sel, ok := ts.Type.(*ast.SelectorExpr); ok {
+					if x, ok := sel.X.(*ast.Ident); ok {
+						m[x.Name+"."+sel.Sel.Name] = "results." + ts.Name.Name
+					}
 				}
 			}
 		}
@@ -527,11 +542,15 @@ func resultsAliases(path string) (map[string]string, error) {
 	return m, nil
 }
 
-// reencodesOnly reports whether t is a struct whose MarshalJSON only writes its sax:"json" fields
-// as rec.JSONValue (rec.ToolCall, rec.RejectedCall): its fields are documented as any struct's.
+// reencodesOnly reports whether t is a struct whose MarshalJSON keeps its fields' JSON shape:
+// writing sax:"json" fields as rec.JSONValue (rec.ToolCall, rec.RejectedCall), or normalizing
+// nil slices to [] (runfiles.Stage).
 func reencodesOnly(t reflect.Type) bool {
 	if t.Kind() != reflect.Struct {
 		return false
+	}
+	if t == reflect.TypeFor[results.Stage]() {
+		return true
 	}
 	for i := range t.NumField() {
 		if t.Field(i).Tag.Get("sax") == "json" {
