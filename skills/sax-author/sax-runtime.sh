@@ -65,7 +65,7 @@ case "$url" in
 *.tar.gz | *.tgz)
 	list=$(tar -tzf "$file")
 	tops=$(printf '%s\n' "$list" | cut -d/ -f1 | sort -u | wc -l)
-	if [ "$tops" -eq 1 ] && printf '%s\n' "$list" | grep -q /; then
+	if [ "$tops" -eq 1 ] && [[ "$list" == */* ]]; then
 		tar -xzf "$file" -C "$dest" --strip-components=1
 	else
 		tar -xzf "$file" -C "$dest"
