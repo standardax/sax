@@ -821,6 +821,7 @@ func checkSaxTestDocArgs(rest []string) ([]string, int) {
 		spec.addBools("full", "dry-run")
 		spec.addCheck()
 		spec.addCommand("run")
+		spec.remove("list", "keyless", "no-account")
 		return verifyFlags(rest, spec, "sax test")
 	default:
 		// `sax test <domain|url>` (authoring brief)
@@ -839,6 +840,7 @@ func checkSaxReportDocArgs(rest []string) ([]string, int) {
 	case hasFlag(rest, "rebuild"):
 		spec.addBools("rebuild", "regrade")
 		spec.addCheck()
+		spec.remove("report")
 		return verifyFlags(rest, spec, "sax report --rebuild")
 	case hasFlag(rest, "outcomes"):
 		spec.addBools("outcomes")
@@ -1078,11 +1080,13 @@ func TestDocsCommandFlagsCatches(t *testing.T) {
 		"sax test pick --accountless",
 		"sax test pick --assert x",
 		"sax test example.com --full",
+		"sax test --keyless",
 		"sax test use [--full] [--keyless|--no-account] [--bogus]",
 		"sax fix signup --autofix --max-usd 5",
 		"sax fix signup --case signup --max-usd 5",
 		"sax report out --bogus",
 		"sax report out --outcomes --compare",
+		"sax report out --rebuild --report",
 		"sax validate --autofix --live",
 		"sax validate --autofix --mode keyed",
 		"sax validate --autofix --status-only",
