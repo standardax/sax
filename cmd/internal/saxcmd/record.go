@@ -509,6 +509,13 @@ const maxSampleRead = 4 << 20
 // yamlQuote is s as a single-quoted YAML scalar.
 func yamlQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
+// samplesFlagSet registers samples import's flags on fs.
+func samplesFlagSet(fs *flag.FlagSet) {
+	fs.String("credential", "", "recorded=config: a credential's name in the record, then in the config (again for more)")
+	fs.String("redact", "", "a regexp whose matches are redacted from the sample (again for more)")
+	fs.String("o", "", "the sample file to write, inside the config's folder (default: print the sample)")
+}
+
 // casesHelp prints the help of a config suite's own command that internal/cli doesn't know (record, plan,
 // samples): its usage line and flags, on stdout. false for any other command (its help is printed elsewhere).
 func casesHelp(name string, stdout io.Writer) bool {
@@ -521,9 +528,7 @@ func casesHelp(name string, stdout io.Writer) bool {
 	case "plan":
 		fmt.Fprintln(stdout, "usage: sax config plan [-config F]: each case's setup, verify and cleanup steps, offline")
 	case "samples":
-		fs.String("credential", "", "recorded=config: a credential's name in the record, then in the config (again for more)")
-		fs.String("redact", "", "a regexp whose matches are redacted from the sample (again for more)")
-		fs.String("o", "", "the sample file to write, inside the config's folder (default: print the sample)")
+		samplesFlagSet(fs)
 		fmt.Fprintln(stdout, "usage: sax config samples import <record.json> [-credential recorded=config]... [-redact regexp]... [-o samples/case.json]")
 	default:
 		return false

@@ -22,25 +22,39 @@ import (
 // briefValueFlags are discover brief's flags that take a value (the rest are booleans).
 var briefValueFlags = []string{"o", "out-dir", "config", "openapi", "mcp", "docs", "probe-timeout", "cli", "cli-bin"}
 
+type briefOpts struct {
+	out, cfg, openapi, mcp, cliSpec, cliBin, outDir string
+	docs                                            multiFlag
+	local, force, print                             bool
+	timeout                                         time.Duration
+}
+
+func briefFlagSet(o *briefOpts) *flag.FlagSet {
+	fs := flag.NewFlagSet("sax test <domain>", flag.ContinueOnError)
+	fs.StringVar(&o.out, "o", "brief.md", "where brief.md goes; brief.json goes beside it")
+	fs.StringVar(&o.cfg, "config", "", "a vendor.json or sax.yaml to take the product's home, docs, domains (and, from a vendor.json, openapi and mcp) from")
+	fs.StringVar(&o.openapi, "openapi", "", "the OpenAPI spec: a URL, or a local file")
+	fs.StringVar(&o.mcp, "mcp", "", "the hosted MCP server's URL")
+	fs.Var(&o.docs, "docs", "a docs root or page to read (again for more)")
+	fs.BoolVar(&o.local, "local", false, "read a dev server on this machine: the target and every URL must be loopback (http allowed)")
+	fs.BoolVar(&o.force, "force", false, "replace a brief.md or brief.json already there")
+	fs.DurationVar(&o.timeout, "probe-timeout", 3*time.Minute, "the whole read's deadline")
+	fs.StringVar(&o.cliSpec, "cli", "", "a vendor CLI to read the --help tree of, in containers with no network: npm:<package>[@version] or image:<ref>")
+	fs.StringVar(&o.cliBin, "cli-bin", "", "the CLI's command name (with -cli)")
+	fs.BoolVar(&o.print, "print", false, "print brief.md's text on stdout and write no file (sax test <domain>)")
+	fs.StringVar(&o.outDir, "out-dir", "", "write brief.md and brief.json in this folder, made if needed (sax test <domain> --out)")
+	return fs
+}
+
 // runBriefCmd is sax-check discover brief <domain|url>: it reads the product (the static probe,
 // the OpenAPI spec, the MCP server's tools, llms.txt and the docs pages) and writes brief.md and
 // brief.json. It spends nothing.
 func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("sax test <domain>", flag.ContinueOnError)
+	var o briefOpts
+	fs := briefFlagSet(&o)
 	fs.SetOutput(stderr)
-	out := fs.String("o", "brief.md", "where brief.md goes; brief.json goes beside it")
-	cfg := fs.String("config", "", "a vendor.json or sax.yaml to take the product's home, docs, domains (and, from a vendor.json, openapi and mcp) from")
-	openapi := fs.String("openapi", "", "the OpenAPI spec: a URL, or a local file")
-	mcp := fs.String("mcp", "", "the hosted MCP server's URL")
-	var docs multiFlag
-	fs.Var(&docs, "docs", "a docs root or page to read (again for more)")
-	local := fs.Bool("local", false, "read a dev server on this machine: the target and every URL must be loopback (http allowed)")
-	force := fs.Bool("force", false, "replace a brief.md or brief.json already there")
-	timeout := fs.Duration("probe-timeout", 3*time.Minute, "the whole read's deadline")
-	cliSpec := fs.String("cli", "", "a vendor CLI to read the --help tree of, in containers with no network: npm:<package>[@version] or image:<ref>")
-	cliBin := fs.String("cli-bin", "", "the CLI's command name (with -cli)")
-	print := fs.Bool("print", false, "print brief.md's text on stdout and write no file (sax test <domain>)")
-	outDir := fs.String("out-dir", "", "write brief.md and brief.json in this folder, made if needed (sax test <domain> --out)")
+	out, cfg, openapi, mcp := &o.out, &o.cfg, &o.openapi, &o.mcp
+	local, force, timeout, cliSpec, cliBin, print, outDir := &o.local, &o.force, &o.timeout, &o.cliSpec, &o.cliBin, &o.print, &o.outDir
 	flags, positional, err := splitPositional(args, briefValueFlags)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -49,6 +63,7 @@ func runBriefCmd(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	if code, ok := parseFlags(fs, flags, stdout, stderr); !ok {
 		return code
 	}
+	docs := o.docs
 	if len(positional) > 1 {
 		fmt.Fprintln(stderr, "usage: sax test <domain|url> [--out dir] [-config file] [-openapi url|file] [-mcp url] [-docs url]... [-local] [-force]")
 		return 2

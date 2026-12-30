@@ -187,17 +187,27 @@ func suiteLive(s *sax.Suite, l cmdLine, refuse bool, stderr io.Writer) ([]string
 	return args, 0
 }
 
+// liveNoticeFlagSet builds sax-check live-notice's flag set.
+func liveNoticeFlagSet(config, mode *string, maxUSD *float64, validate, asJSON *bool) *flag.FlagSet {
+	fs := flag.NewFlagSet("sax-check live-notice", flag.ContinueOnError)
+	fs.StringVar(config, "config", "", "vendor.json (docs/check/config.md)")
+	fs.StringVar(mode, "mode", modeKeyed, "keyed (sax-check -keyed, and sax-check suite -mode keyed) or cases (a config suite's cases)")
+	fs.Float64Var(maxUSD, "max-usd", suiteDefaultBudgetUSD, "the command's -max-usd")
+	fs.BoolVar(validate, "validate", false, "the notice of validate -live, which runs no agent")
+	fs.BoolVar(asJSON, "json", false, "print the notice as JSON ({} when no credential is live)")
+	return fs
+}
+
 // runLiveNoticeCmd prints the live-key notice a command would need, offline and free:
 //
 //	sax-check live-notice -config vendor.json [-mode keyed|cases] [-max-usd 10] [-validate] [-json]
 func runLiveNoticeCmd(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("sax-check live-notice", flag.ContinueOnError)
+	var configVal, modeVal string
+	var maxUSDVal float64
+	var validateVal, asJSONVal bool
+	fs := liveNoticeFlagSet(&configVal, &modeVal, &maxUSDVal, &validateVal, &asJSONVal)
 	fs.SetOutput(stderr)
-	config := fs.String("config", "", "vendor.json (docs/check/config.md)")
-	mode := fs.String("mode", modeKeyed, "keyed (sax-check -keyed, and sax-check suite -mode keyed) or cases (a config suite's cases)")
-	maxUSD := fs.Float64("max-usd", suiteDefaultBudgetUSD, "the command's -max-usd")
-	validate := fs.Bool("validate", false, "the notice of validate -live, which runs no agent")
-	asJSON := fs.Bool("json", false, "print the notice as JSON ({} when no credential is live)")
+	config, mode, maxUSD, validate, asJSON := &configVal, &modeVal, &maxUSDVal, &validateVal, &asJSONVal
 	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
 		return code
 	}

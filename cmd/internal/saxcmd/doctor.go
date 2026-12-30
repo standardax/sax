@@ -67,14 +67,21 @@ var doctorResolve = func(ctx context.Context, ref string) error {
 	return nil
 }
 
-func runDoctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+func doctorFlagSet(forP, config, harnesses, saxDir, format *string) *flag.FlagSet {
 	fs := flag.NewFlagSet("sax-check doctor", flag.ContinueOnError)
+	fs.StringVar(forP, "for", "", "only what this stage needs: find, pick or use (default: all three; find needs no Docker and no key)")
+	fs.StringVar(config, "config", "", "the config (default: the one config file in this folder; none: the checks that need none)")
+	fs.StringVar(harnesses, "harness", "", "the agents, comma-separated (default: "+defaultHarnessList+")")
+	fs.StringVar(saxDir, "sax-dir", "", "a sax checkout's module folder, for a sax-check built from it (its proxy is built from there)")
+	fs.StringVar(format, "format", "text", "text or json")
+	return fs
+}
+
+func runDoctorCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	var forVal, configVal, harnessesVal, saxDirVal, formatVal string
+	fs := doctorFlagSet(&forVal, &configVal, &harnessesVal, &saxDirVal, &formatVal)
 	fs.SetOutput(stderr)
-	forP := fs.String("for", "", "only what this stage needs: find, pick or use (default: all three; find needs no Docker and no key)")
-	config := fs.String("config", "", "the config (default: the one config file in this folder; none: the checks that need none)")
-	harnesses := fs.String("harness", "", "the agents, comma-separated (default: "+defaultHarnessList+")")
-	saxDir := fs.String("sax-dir", "", "a sax checkout's module folder, for a sax-check built from it (its proxy is built from there)")
-	format := fs.String("format", "text", "text or json")
+	forP, config, harnesses, saxDir, format := &forVal, &configVal, &harnessesVal, &saxDirVal, &formatVal
 	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
 		return code
 	}

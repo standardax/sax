@@ -60,6 +60,35 @@ const configUsage = `usage: sax config check|expand|flatten|pack|schema|manifest
   crawl | inventory                    crawl the product's pages once; read the saved inventory
   live-notice                          the live-key notice for a command's credentials and cap`
 
+type configCmdOpts struct {
+	config, format, out               string
+	withMap, fix, dryRun, packAll, v1 bool
+}
+
+// configFlagSet builds the flag set for a sax-check config subcommand.
+func configFlagSet(sub string, o *configCmdOpts) (*flag.FlagSet, bool) {
+	fs := flag.NewFlagSet("sax-check config "+sub, flag.ContinueOnError)
+	fs.StringVar(&o.config, "config", "", "the config (default: the one config file in this folder: sax.yaml, sax.yml, sax.json or vendor.json)")
+	fs.StringVar(&o.format, "format", "text", "text or json")
+	switch sub {
+	case "check":
+		fs.BoolVar(&o.fix, "fix", false, "make the mechanical fixes (quoting a value, renaming a misspelled key), never one that touches a key's class, a secret, guards, allow, expect_errors or a proof fact")
+		fs.BoolVar(&o.dryRun, "dry-run", false, "with --fix, print the fixes and config check's findings on the fixed config, write nothing, and exit as config check would")
+	case "expand":
+		fs.BoolVar(&o.withMap, "map", false, "print the source map (JSON Pointer to file:line:col) instead of the document")
+	case "flatten":
+		fs.StringVar(&o.out, "o", "sax.flat.yaml", "the flattened config's file name, in the config's folder; its line map goes beside it (.map.json)")
+	case "pack":
+		fs.StringVar(&o.out, "o", "sax-assets", "the folder the archives and assets.json go in")
+		fs.BoolVar(&o.packAll, "all", false, "also the setup and grading folders, which only a local run reads")
+	case "schema":
+		fs.BoolVar(&o.v1, "v1", false, "the schema of v1 config suites")
+	default:
+		return nil, false
+	}
+	return fs, true
+}
+
 // runConfigCmd is sax-check config: the v2 format's commands.
 func runConfigCmd(args []string, stdout, stderr io.Writer) int {
 	// Help first, whatever follows it (sax-check --format json config -h passes the format on).
@@ -72,25 +101,16 @@ func runConfigCmd(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	sub, args := args[0], args[1:]
-	fs := flag.NewFlagSet("sax-check config "+sub, flag.ContinueOnError)
+	var o configCmdOpts
+	fs, ok := configFlagSet(sub, &o)
+	if !ok {
+		fmt.Fprintln(stderr, configUsage)
+		return 2
+	}
 	fs.SetOutput(stderr)
-	config := fs.String("config", "", "the config (default: the one config file in this folder: sax.yaml, sax.yml, sax.json or vendor.json)")
-	format := fs.String("format", "text", "text or json")
-	var out *string
-	var withMap, fix, dryRun, packAll *bool
-	switch sub {
-	case "check":
-		fix = fs.Bool("fix", false, "make the mechanical fixes (quoting a value, renaming a misspelled key), never one that touches a key's class, a secret, guards, allow, expect_errors or a proof fact")
-		dryRun = fs.Bool("dry-run", false, "with --fix, print the fixes and config check's findings on the fixed config, write nothing, and exit as config check would")
-	case "expand":
-		withMap = fs.Bool("map", false, "print the source map (JSON Pointer to file:line:col) instead of the document")
-	case "flatten":
-		out = fs.String("o", "sax.flat.yaml", "the flattened config's file name, in the config's folder; its line map goes beside it (.map.json)")
-	case "pack":
-		out = fs.String("o", "sax-assets", "the folder the archives and assets.json go in")
-		packAll = fs.Bool("all", false, "also the setup and grading folders, which only a local run reads")
-	case "schema":
-		isV1 := fs.Bool("v1", false, "the schema of v1 config suites")
+	config, format, out := &o.config, &o.format, &o.out
+	withMap, fix, dryRun, packAll := &o.withMap, &o.fix, &o.dryRun, &o.packAll
+	if sub == "schema" {
 		if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
 			return code
 		}
@@ -98,15 +118,12 @@ func runConfigCmd(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, configUsage)
 			return 2
 		}
-		if *isV1 {
+		if o.v1 {
 			stdout.Write(saxconfig.Schema())
 		} else {
 			stdout.Write(configv2.Schema())
 		}
 		return 0
-	default:
-		fmt.Fprintln(stderr, configUsage)
-		return 2
 	}
 	if code, ok := parseFlags(fs, args, stdout, stderr); !ok {
 		return code

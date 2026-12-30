@@ -210,6 +210,16 @@ func tlsFailed(err error) bool {
 	return errors.As(err, &unknown) || errors.As(err, &hostname) || errors.As(err, &invalid) || errors.As(err, &verify) || errors.As(err, &alert)
 }
 
+func keyUploadFlagSet(test, env, rawURL, class *string, viaProxy *bool) *flag.FlagSet {
+	fs := flag.NewFlagSet("key upload", flag.ContinueOnError)
+	fs.StringVar(test, "test", "", "the free test's ID")
+	fs.StringVar(env, "env", "", "the variable the test key is in")
+	fs.StringVar(rawURL, "url", "", "the start's key_upload_url")
+	fs.StringVar(class, "class", "test", "the key's class: only test")
+	fs.BoolVar(viaProxy, "via-proxy", false, "send the key through the proxy this shell names (HTTPS_PROXY)")
+	return fs
+}
+
 func runKeyCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || helpToken(args[:1]) {
 		fmt.Fprintln(stdout, keyUsage)
@@ -223,13 +233,11 @@ func runKeyCmd(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		fmt.Fprintf(stderr, "key: no such command (not shown); the only one is upload\n%s\n", keyUsage)
 		return 2
 	}
-	fs := flag.NewFlagSet("key upload", flag.ContinueOnError)
+	var testVal, envVal, rawURLVal, classVal string
+	var viaProxyVal bool
+	fs := keyUploadFlagSet(&testVal, &envVal, &rawURLVal, &classVal, &viaProxyVal)
 	fs.SetOutput(io.Discard)
-	test := fs.String("test", "", "the free test's ID")
-	env := fs.String("env", "", "the variable the test key is in")
-	rawURL := fs.String("url", "", "the start's key_upload_url")
-	class := fs.String("class", "test", "the key's class: only test")
-	viaProxy := fs.Bool("via-proxy", false, "send the key through the proxy this shell names (HTTPS_PROXY)")
+	test, env, rawURL, class, viaProxy := &testVal, &envVal, &rawURLVal, &classVal, &viaProxyVal
 	if err := fs.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			fmt.Fprintln(stdout, keyUsage)
