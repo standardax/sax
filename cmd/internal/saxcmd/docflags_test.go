@@ -79,6 +79,7 @@ var (
 	docFlagTokenRE = regexp.MustCompile(`^--?([a-z][a-z0-9-]*)(?:=(.*))?$`)
 	negNumberRE    = regexp.MustCompile(`^-[0-9]+(?:\.[0-9]+)?$`)
 	docFenceRE     = regexp.MustCompile("(?m)^(`{3,}|~{3,})([^\\n]*)\\n(?s:(.*?))^(`{3,}|~{3,})[ \\t]*$")
+	docSpanRE      = regexp.MustCompile("(?s)``.+?``|`([^`]+)`")
 )
 
 // nonSaxStandaloneFlags are backticked flags in docs/check/*.md that belong to an outside tool
@@ -107,7 +108,10 @@ func TestDocsFlagsTable(t *testing.T) {
 		if len(cols) < 3 {
 			continue
 		}
-		for _, m := range codeSpanRE.FindAllStringSubmatch(cols[1], -1) {
+		for _, m := range docSpanRE.FindAllStringSubmatch(cols[1], -1) {
+			if m[1] == "" {
+				continue
+			}
 			tok := strings.Fields(m[1])[0]
 			if !strings.HasPrefix(tok, "-") {
 				continue
@@ -144,7 +148,10 @@ func TestDocsStandaloneCheckFlags(t *testing.T) {
 		rel, _ := filepath.Rel(root, p)
 		rel = filepath.ToSlash(rel)
 		prose := stripFencesKeepLines(string(b))
-		for _, idx := range codeSpanRE.FindAllStringSubmatchIndex(prose, -1) {
+		for _, idx := range docSpanRE.FindAllStringSubmatchIndex(prose, -1) {
+			if idx[2] < 0 {
+				continue
+			}
 			span := prose[idx[2]:idx[3]]
 			if strings.Contains(span, "\n") {
 				continue
@@ -257,7 +264,7 @@ func TestDocsCommandFlagsCatches(t *testing.T) {
 			t.Errorf("unexpected error for %q: %v", line, errs)
 		}
 	}
-	wrapped := "Run `sax test use\n--full --bogus` and | `sax test use [--keyless\\|--no-account] --bad2` |"
+	wrapped := "See ``the command `c` passed`` then `sax test use\n--full --bogus` and | `sax test use [--keyless\\|--no-account] --bad2` |"
 	cmds := extractDocCommands("x.md", wrapped)
 	if len(cmds) != 2 {
 		t.Fatalf("extracted %d commands from wrapped/escaped doc, want 2: %+v", len(cmds), cmds)
@@ -356,7 +363,10 @@ func extractDocCommands(file, text string) []docCmd {
 		flush()
 	}
 	prose := stripFencesKeepLines(text)
-	for _, idx := range codeSpanRE.FindAllStringSubmatchIndex(prose, -1) {
+	for _, idx := range docSpanRE.FindAllStringSubmatchIndex(prose, -1) {
+		if idx[2] < 0 {
+			continue
+		}
 		span := prose[idx[2]:idx[3]]
 		if strings.Contains(span, "\n\n") {
 			continue
