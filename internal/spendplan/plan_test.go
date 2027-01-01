@@ -120,29 +120,78 @@ func TestPlanHardStops(t *testing.T) {
 func TestPlanConcurrentReserve(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "plan.json")
-	h, _ := Reserve(ctx, Request{Path: path, Create: 3, ID: id()}, 0.01, 0)
+	// $2.50 with $1.00 caps: the third command finds $0.50 left, under its cap, and is refused rather than held
+	// short (S3-SA3-1); every hold is exactly the cap its command runs with.
+	h, _ := Reserve(ctx, Request{Path: path, Create: 2.5, ID: id()}, 0.01, 0)
 	h.Settle(0, "")
 	var mu sync.Mutex
-	held := 0.0
+	held, n := 0.0, 0
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if h, err := Reserve(ctx, Request{Path: path, ID: id(), MaxUSD: 1}, 1, 0.5); err == nil {
+			if h, err := Reserve(ctx, Request{Path: path, ID: id(), MaxUSD: 1}, 1, 0.25); err == nil {
 				mu.Lock()
 				held += h.USD
+				n++
+				if h.USD != 1 {
+					t.Errorf("a command with a $1.00 cap held $%.2f", h.USD)
+				}
 				mu.Unlock()
+			} else if c, ok := refusedCap(err); !ok || !c {
+				t.Errorf("refused other than for the plan's money: %v", err)
 			}
 		}()
 	}
 	wg.Wait()
-	if held > 3+1e-9 {
-		t.Errorf("commands at once held $%.2f of a $3.00 plan", held)
+	if held > 2.5+1e-9 || n != 2 {
+		t.Errorf("commands at once held $%.2f of a $2.50 plan (%d holds, want 2)", held, n)
 	}
 	p, err := read(path)
-	if err != nil || p.Spent() > 3+1e-9 {
+	if err != nil || p.Spent() > 2.5+1e-9 {
 		t.Errorf("plan: %+v %v", p, err)
+	}
+}
+
+// S3-SA3-1: two commands peek before either reserves. A runs under -max-usd 2; B, uncapped, peeked the
+// whole $6.00. Once A holds $2.00, B's Reserve is refused (it would run with a $6.00 cap holding $4.00);
+// peeking again gives it $4.00, and it holds exactly that.
+func TestPlanHoldIsTheCap(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "plan.json")
+	h0, err := Reserve(ctx, Request{Path: path, Create: 6, ID: id()}, 0.01, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h0.Settle(0, "")
+	a, b := Request{Path: path, ID: id(), MaxUSD: 2}, Request{Path: path, ID: id()}
+	capA, _, _ := Peek(ctx, a)
+	capB, _, _ := Peek(ctx, b)
+	if capA != 2 || capB != 6 {
+		t.Fatalf("peeked caps $%.2f, $%.2f", capA, capB)
+	}
+	hA, err := Reserve(ctx, a, capA, 1)
+	if err != nil || hA.USD != capA {
+		t.Fatalf("A: %+v %v", hA, err)
+	}
+	if hB, err := Reserve(ctx, b, capB, 1); err == nil {
+		t.Fatalf("B runs with a $%.2f cap holding $%.2f", capB, hB.USD)
+	} else if c, ok := refusedCap(err); !ok || !c || !strings.Contains(err.Error(), "$4.00") || !strings.Contains(err.Error(), "$6.00") {
+		t.Fatalf("B: %v", err)
+	}
+	// The estimate is checked first: one over what's left says so.
+	if _, err := Reserve(ctx, b, capB, 5); err == nil || !strings.Contains(err.Error(), "the estimate") {
+		t.Fatalf("B's estimate over what's left: %v", err)
+	}
+	capB, _, _ = Peek(ctx, b)
+	hB, err := Reserve(ctx, b, capB, 1)
+	if err != nil || capB != 4 || hB.USD != 4 {
+		t.Fatalf("B again: cap $%.2f %+v %v", capB, hB, err)
+	}
+	p, _ := read(path)
+	if p.Spent() > 6+1e-9 {
+		t.Errorf("held past the plan: %+v", p)
 	}
 }
 
