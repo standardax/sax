@@ -55,3 +55,55 @@ func TestCompiledToNothingReported(t *testing.T) {
 		t.Errorf("got %v", l.problems)
 	}
 }
+
+// What would drop out ungraded is refused: an include of a define whose checks are empty, an
+// otherwise arm before another arm or twice, and a by-path filter naming no path ({} keeps every
+// event, so its selector reads as if it filtered).
+func TestFailOpenRemaindersRefused(t *testing.T) {
+	good := `{"require": {"exists": {"requests": {"to": "@notes"}}}}`
+	cond := `{"exists": {"requests": {"to": "@notes"}}}`
+	withDef := func(def, checks string) error {
+		src := strings.Replace(base, `"patterns"`, `"define": `+def+`, "patterns"`, 1)
+		_, err := Parse([]byte(strings.Replace(src, "CHECKS", checks, 1)), "/suite/vendor.json", nil)
+		return err
+	}
+	for _, c := range []struct {
+		name string
+		err  error
+		says string
+	}{
+		{"empty include", withDef(`{"empty": {"checks": []}}`, `[`+good+`, {"include": "empty"}]`), `the define "empty"'s checks are empty`},
+		{"otherwise first", func() error {
+			_, err := parse(t, `[`+good+`, {"switch": [{"otherwise": null}, {"when": `+cond+`, "checks": [`+good+`]}]}]`, nil)
+			return err
+		}(), "goes last, once"},
+		{"two otherwise", func() error {
+			_, err := parse(t, `[`+good+`, {"switch": [{"when": `+cond+`, "checks": []}, {"otherwise": null}, {"otherwise": [`+good+`]}]}]`, nil)
+			return err
+		}(), "goes last, once"},
+		{"empty with_resp", func() error {
+			_, err := parse(t, `[`+good+`, {"require": {"exists": {"requests": {"with_resp": {}}}}}]`, nil)
+			return err
+		}(), "with_resp: name at least one path"},
+		{"empty with_body", func() error {
+			_, err := parse(t, `[`+good+`, {"require": {"exists": {"requests": {"with_body": {}}}}}]`, nil)
+			return err
+		}(), "with_body: name at least one path"},
+	} {
+		if got := problems(c.err); !strings.Contains(got, c.says) {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.says)
+		}
+	}
+	// What these refuse is still taken written right.
+	for _, checks := range []string{
+		`[` + good + `, {"switch": [{"when": ` + cond + `, "checks": []}, {"otherwise": [` + good + `]}]}]`,
+		`[` + good + `, {"require": {"exists": {"requests": {"with_resp": {"id": {"present": true}}}}}}]`,
+	} {
+		if _, err := parse(t, checks, nil); err != nil {
+			t.Errorf("%s: %v", checks, err)
+		}
+	}
+	if err := withDef(`{"some": {"checks": [`+good+`]}}`, `[{"include": "some"}]`); err != nil {
+		t.Errorf("a define with checks: %v", err)
+	}
+}

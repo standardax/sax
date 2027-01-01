@@ -270,3 +270,18 @@ func TestPackageInstallsSeen(t *testing.T) {
 		}
 	}
 }
+
+// An empty body map is refused at the v2 key, in v2's words: it would filter nothing out.
+func TestEmptyMatcherMapRefused(t *testing.T) {
+	cfg := strings.Replace(base+"cases:\n"+good, "body: {last_event: bounced}", "body: {}", 1)
+	_, ds := load(t, cfg)
+	found := false
+	for _, d := range ds {
+		if d.Code == "V-FACT" && strings.Contains(d.Message, "empty map") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("got %v", ds)
+	}
+}

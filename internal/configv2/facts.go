@@ -109,6 +109,11 @@ var matcherOperands = map[string]string{"not": "m", "all_of": "ms", "any_of": "m
 // is a field named like a matcher word, written literally.
 func (e *expander) matcherMap(n *Node, cc *caseCtx, c tctx) (*obj, bool) {
 	out := newObj()
+	if n != nil && n.Kind == Map && len(n.Keys) == 0 {
+		// {} would read as a filter and filter nothing out.
+		e.d.errAt(n, "V-FACT", "an empty map matches anything: it checks nothing", "name at least one field and what it holds, or leave the key out")
+		return out, false
+	}
 	ok := true
 	for _, k := range n.Keys {
 		path := strings.TrimPrefix(k, "=")
